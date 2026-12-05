@@ -1,0 +1,71 @@
+# Exported from the running backend: curl -s localhost:8080/v3/api-docs.yaml
+# Regenerate after any API change and keep it in sync with the code.
+openapi: 3.1.0
+info:
+  title: Voxa API
+  description: Backend for the Voxa voice assistant. All AI provider calls go through
+    this API.
+  version: 0.1.0
+servers:
+- url: http://localhost:8080
+  description: Generated server url
+tags:
+- name: Health
+  description: Service liveness
+paths:
+  /api/v1/health:
+    get:
+      tags:
+      - Health
+      summary: Liveness check
+      description: "Returns UP, the backend version and the server time."
+      operationId: health
+      responses:
+        "200":
+          description: Service is up
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthResponse"
+        "500":
+          description: Unexpected server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+components:
+  schemas:
+    HealthResponse:
+      type: object
+      description: Backend liveness information
+      properties:
+        status:
+          type: string
+          description: Always UP when the service answers
+          example: UP
+        version:
+          type: string
+          description: Backend application version
+          example: 0.1.0
+        time:
+          type: string
+          format: date-time
+          description: Server time as an ISO-8601 UTC instant
+          example: 2026-12-05T21:30:00.123Z
+    ErrorResponse:
+      type: object
+      description: Error body returned by every failing /api endpoint
+      properties:
+        code:
+          type: string
+          description: Machine-readable UPPER_SNAKE error code
+          example: NOT_FOUND
+        message:
+          type: string
+          description: "Human-readable message, safe to show to users"
+          example: Resource not found.
+        timestamp:
+          type: string
+          format: date-time
+          description: "When the error occurred, ISO-8601 UTC instant"
+          example: 2026-12-05T21:30:00.123Z

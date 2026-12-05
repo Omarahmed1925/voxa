@@ -35,7 +35,11 @@ voxa:
     uploads-dir: ${UPLOADS_DIR:./uploads}
 
 springdoc:
+  # Explicitly on in every profile for now (also prod); revisit before a public deployment.
+  api-docs:
+    enabled: true
   swagger-ui:
+    enabled: true
     path: /swagger-ui.html
   # Document only the responses each endpoint declares, instead of attaching every
   # @RestControllerAdvice handler to every operation.
