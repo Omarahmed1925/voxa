@@ -13,26 +13,26 @@ concurrency:
 
 jobs:
   backend:
-    name: Backend (mvn verify)
+    name: Backend (mvnw verify)
+    # Runs directly on the runner (not in a container job) so Testcontainers can use the runner's
+    # native Docker for the *IntegrationTest classes. The Dockerfile keeps the
+    # maven:3.9-eclipse-temurin-21 build stage.
     runs-on: ubuntu-latest
-    # Same image as the local build: docker run ... maven:3.9-eclipse-temurin-21 mvn -B verify
-    container: maven:3.9-eclipse-temurin-21
     defaults:
       run:
         working-directory: backend
     steps:
       - uses: actions/checkout@v7
 
-      # Maven resolves ~ from the container user's home (/root), not the runner's $HOME.
-      - name: Cache Maven repository
-        uses: actions/cache@v6
+      - uses: actions/setup-java@v6
         with:
-          path: /root/.m2/repository
-          key: maven-${{ runner.os }}-${{ hashFiles('backend/pom.xml') }}
-          restore-keys: maven-${{ runner.os }}-
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+          cache-dependency-path: backend/pom.xml
 
-      - name: Build and test
-        run: mvn -B verify
+      - name: Build and test (unit, web slice and Testcontainers integration tests)
+        run: ./mvnw -B verify
 
   mobile:
     name: Mobile (format, analyze, test)
