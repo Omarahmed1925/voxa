@@ -1,0 +1,18 @@
+# Normalize line endings to LF in the repo so Dockerfiles, shell scripts and YAML
+# behave the same on the Windows dev host, in Linux containers and in CI.
+* text=auto eol=lf
+
+# Windows batch scripts must keep CRLF to run correctly under cmd.exe.
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Binary assets: never touch line endings.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.ico binary
+*.jar binary
+*.keystore binary
+*.jks binary
