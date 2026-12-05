@@ -1,6 +1,8 @@
 package com.omar.voxa.common.error;
 
+import jakarta.validation.ConstraintViolation;
 import jakarta.validation.ConstraintViolationException;
+import jakarta.validation.Path;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.stream.Collectors;
@@ -32,7 +34,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
     static final String NOT_FOUND = "NOT_FOUND";
     static final String METHOD_NOT_ALLOWED = "METHOD_NOT_ALLOWED";
-    static final String VALIDATION_ERROR = "VALIDATION_ERROR";
+    static final String VALIDATION_ERROR = ErrorCode.VALIDATION_ERROR.name();
     static final String INTERNAL_ERROR = "INTERNAL_ERROR";
 
     private final Clock clock;
@@ -41,10 +43,20 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         this.clock = clock;
     }
 
+    @ExceptionHandler(ApiException.class)
+    public ResponseEntity<ErrorResponse> handleApiException(ApiException ex) {
+        ErrorCode code = ex.errorCode();
+        ResponseEntity.BodyBuilder response = ResponseEntity.status(code.status());
+        if (code.status() == HttpStatus.UNAUTHORIZED) {
+            response.header(HttpHeaders.WWW_AUTHENTICATE, AuthChallenge.header(code, ex.challengeDescription()));
+        }
+        return response.body(error(code.name(), code.defaultMessage()));
+    }
+
     @ExceptionHandler(ConstraintViolationException.class)
     public ResponseEntity<ErrorResponse> handleConstraintViolation(ConstraintViolationException ex) {
         String message = ex.getConstraintViolations().stream()
-                .map(violation -> violation.getPropertyPath() + ": " + violation.getMessage())
+                .map(violation -> leafName(violation) + ": " + violation.getMessage())
                 .sorted()
                 .collect(Collectors.joining("; "));
         return ResponseEntity.badRequest().body(error(VALIDATION_ERROR, message));
@@ -64,7 +76,8 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         if (statusCode.is5xxServerError()) {
             log.error("Request failed with status {}", statusCode.value(), ex);
         } else {
-            log.debug("Request rejected with status {}: {}", statusCode.value(), ex.toString());
+            // Only the type: validation exception text contains rejected values (e.g. a submitted password).
+            log.debug("Request rejected with status {}: {}", statusCode.value(), ex.getClass().getSimpleName());
         }
         ErrorResponse error = error(codeFor(statusCode), messageFor(ex, statusCode));
         // Headers are kept so that, for example, 405 responses still carry the Allow header.
@@ -73,6 +86,17 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
     private ErrorResponse error(String code, String message) {
         return new ErrorResponse(code, message, Instant.now(clock));
+    }
+
+    /** {@code register.request.email} becomes {@code email}: clients need the field, not the call path. */
+    private static String leafName(ConstraintViolation<?> violation) {
+        String leaf = null;
+        for (Path.Node node : violation.getPropertyPath()) {
+            if (node.getName() != null) {
+                leaf = node.getName();
+            }
+        }
+        return leaf != null ? leaf : "request";
     }
 
     private static String codeFor(HttpStatusCode statusCode) {
@@ -94,6 +118,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
     private static String messageFor(Exception ex, HttpStatusCode statusCode) {
         if (ex instanceof MethodArgumentNotValidException invalid) {
+            // Field name + the constraint's own message; rejected values are never echoed.
             return invalid.getBindingResult().getFieldErrors().stream()
                     .map(fieldError -> fieldError.getField() + ": " + fieldError.getDefaultMessage())
                     .sorted()
@@ -106,7 +131,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
             return "Resource not found.";
         }
         if (statusCode.value() == HttpStatus.BAD_REQUEST.value()) {
-            return "The request is malformed or invalid.";
+            return ErrorCode.VALIDATION_ERROR.defaultMessage();
         }
         if (statusCode.is5xxServerError()) {
             return "An unexpected error occurred.";

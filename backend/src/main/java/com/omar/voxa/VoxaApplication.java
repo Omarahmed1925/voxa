@@ -5,7 +5,7 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.boot.autoconfigure.security.servlet.UserDetailsServiceAutoConfiguration;
 
 // UserDetailsServiceAutoConfiguration is excluded so Boot does not create an in-memory user
-// and log a "generated security password". Stage 2 replaces this with JWT authentication.
+// and log a "generated security password". Requests are authenticated by JwtAuthenticationFilter instead.
 @SpringBootApplication(exclude = UserDetailsServiceAutoConfiguration.class)
 public class VoxaApplication {
 

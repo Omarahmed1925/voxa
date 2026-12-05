@@ -1,28 +1,68 @@
 package com.omar.voxa.config;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.omar.voxa.security.JwtAuthenticationFilter;
+import com.omar.voxa.security.JwtProperties;
+import com.omar.voxa.security.JwtService;
+import com.omar.voxa.security.RestAccessDeniedHandler;
+import com.omar.voxa.security.RestAuthenticationEntryPoint;
+import com.omar.voxa.security.SecurityErrorWriter;
+import java.time.Clock;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.env.Environment;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 
+/**
+ * Stateless JWT security. Auth endpoints, health and Swagger are public; everything else needs a valid
+ * access token. Web slice tests import this class to run against the real chain.
+ */
 @Configuration
+@EnableConfigurationProperties(JwtProperties.class)
 public class SecurityConfig {
 
+    private static final String[] SWAGGER_PATHS = {
+        "/v3/api-docs/**", "/v3/api-docs.yaml", "/swagger-ui/**", "/swagger-ui.html"
+    };
+
     @Bean
-    public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+    public JwtService jwtService(JwtProperties properties, Clock clock, Environment environment) {
+        return new JwtService(properties, clock, environment);
+    }
+
+    @Bean
+    public SecurityFilterChain securityFilterChain(HttpSecurity http, JwtService jwtService, ObjectMapper objectMapper,
+                                                   Clock clock) throws Exception {
+        SecurityErrorWriter errorWriter = new SecurityErrorWriter(objectMapper, clock);
         http
-                // Stateless JSON API without cookies, so CSRF tokens add nothing.
+                // Bearer tokens in a header, no cookies: there is no ambient credential for CSRF to abuse.
                 .csrf(AbstractHttpConfigurer::disable)
                 // Uses the Spring MVC CORS mappings (DevCorsConfig in the dev profile; none in prod).
                 .cors(Customizer.withDefaults())
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .requestCache(AbstractHttpConfigurer::disable)
                 .httpBasic(AbstractHttpConfigurer::disable)
                 .formLogin(AbstractHttpConfigurer::disable)
-                // TODO(stage 2): replace permit-all with JWT authentication; keep /api/v1/health, /api/v1/auth/**, Swagger public.
-                .authorizeHttpRequests(auth -> auth.anyRequest().permitAll());
+                .logout(AbstractHttpConfigurer::disable)
+                .authorizeHttpRequests(auth -> auth
+                        .requestMatchers(HttpMethod.POST, "/api/v1/auth/**").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/health").permitAll()
+                        .requestMatchers(SWAGGER_PATHS).permitAll()
+                        // Container error forwards must not be turned into 401s.
+                        .requestMatchers("/error").permitAll()
+                        .anyRequest().authenticated())
+                .exceptionHandling(errors -> errors
+                        .authenticationEntryPoint(new RestAuthenticationEntryPoint(errorWriter))
+                        .accessDeniedHandler(new RestAccessDeniedHandler(errorWriter)))
+                // Not a bean on purpose: a Filter bean would also be registered as a servlet filter and run twice.
+                .addFilterBefore(new JwtAuthenticationFilter(jwtService), UsernamePasswordAuthenticationFilter.class);
         return http.build();
     }
 }
