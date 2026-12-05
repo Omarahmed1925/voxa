@@ -1,0 +1,64 @@
+# Common settings for every profile. Secrets come only from environment variables:
+# DB_PASSWORD and JWT_SECRET have no default here, and GEMINI_API_KEY defaults to empty (no key).
+spring:
+  application:
+    name: voxa-backend
+  profiles:
+    active: ${SPRING_PROFILES_ACTIVE:dev}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  flyway:
+    enabled: true
+
+server:
+  port: ${SERVER_PORT:8080}
+  error:
+    # Errors that bypass GlobalExceptionHandler (e.g. thrown in filters) must not leak internals either.
+    include-stacktrace: never
+    include-message: never
+    include-exception: false
+
+voxa:
+  # Filtered from pom.xml <version> at build time by the Spring Boot parent's resource filtering.
+  version: '@project.version@'
+  # Bound now, used from stage 2 (JWT) and stage 4 (Gemini). Never log these values.
+  jwt:
+    secret: ${JWT_SECRET}
+  gemini:
+    api-key: ${GEMINI_API_KEY:}
+    chat-model: ${GEMINI_CHAT_MODEL:}
+    image-model: ${GEMINI_IMAGE_MODEL:}
+  image-generation-enabled: ${IMAGE_GENERATION_ENABLED:false}
+  storage:
+    uploads-dir: ${UPLOADS_DIR:./uploads}
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+  # Document only the responses each endpoint declares, instead of attaching every
+  # @RestControllerAdvice handler to every operation.
+  override-with-generic-response: false
+
+---
+# dev: local Postgres (docker compose or a host install). CORS for /api/** via DevCorsConfig.
+spring:
+  config:
+    activate:
+      on-profile: dev
+  datasource:
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:voxa}
+    username: ${DB_USERNAME:voxa}
+    password: ${DB_PASSWORD}
+
+---
+# prod: every connection setting must come from the environment (fails fast when missing). No CORS.
+spring:
+  config:
+    activate:
+      on-profile: prod
+  datasource:
+    url: jdbc:postgresql://${DB_HOST}:${DB_PORT}/${DB_NAME}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}

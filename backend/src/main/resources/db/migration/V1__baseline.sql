@@ -1,0 +1,3 @@
+-- Stage 1 baseline - domain tables arrive in stage 2+.
+-- This migration intentionally contains no statements. It gives Flyway a first version
+-- so later stages add V2__..., V3__... on top. Never edit a migration after it has been applied.
