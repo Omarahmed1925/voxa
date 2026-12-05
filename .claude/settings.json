@@ -1,11 +1,32 @@
 {
   "permissions": {
     "allow": [
-      "Bash(git:*)",
-      "Bash(npm test:*)",
+      "Bash(git status:*)",
+      "Bash(git diff:*)",
+      "Bash(git log:*)",
+      "Bash(git show:*)",
+      "Bash(git branch:*)",
+      "Bash(git checkout:*)",
+      "Bash(git add:*)",
+      "Bash(git commit:*)",
+      "Bash(flutter analyze:*)",
+      "Bash(flutter test:*)",
+      "Bash(flutter pub get:*)",
       "Write(factory/**)",
-      "Write(.claude/agents/**)",
-      "Edit"
+      "Edit(factory/**)",
+      "Write(backend/**)",
+      "Edit(backend/**)",
+      "Write(mobile/**)",
+      "Edit(mobile/**)"
+    ],
+    "deny": [
+      "Bash(git -c:*)",
+      "Bash(git config:*)",
+      "Bash(git push:*)",
+      "Edit(.claude/settings*.json)",
+      "Write(.claude/settings*.json)",
+      "Edit(.git/**)",
+      "Write(.git/**)"
     ]
   }
 }
