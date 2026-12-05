@@ -1,0 +1,11 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(git:*)",
+      "Bash(npm test:*)",
+      "Write(factory/**)",
+      "Write(.claude/agents/**)",
+      "Edit"
+    ]
+  }
+}

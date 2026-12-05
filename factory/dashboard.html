@@ -1,0 +1,537 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Software Factory Dashboard</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', sans-serif;
+            background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+            color: #e2e8f0;
+            padding: 2rem;
+            min-height: 100vh;
+        }
+
+        body.light-mode {
+            background: linear-gradient(135deg, #f8fafc 0%, #f1f5f9 100%);
+            color: #1e293b;
+        }
+
+        .container {
+            max-width: 1600px;
+            margin: 0 auto;
+        }
+
+        header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 3rem;
+        }
+
+        h1 {
+            font-size: 2rem;
+            font-weight: 700;
+        }
+
+        .theme-toggle {
+            background: none;
+            border: 1px solid #475569;
+            color: inherit;
+            padding: 0.5rem 1rem;
+            border-radius: 0.5rem;
+            cursor: pointer;
+            font-size: 0.875rem;
+            transition: all 0.2s;
+        }
+
+        .theme-toggle:hover {
+            background: rgba(100, 116, 139, 0.2);
+            border-color: #64748b;
+        }
+
+        .body.light-mode .theme-toggle {
+            border-color: #cbd5e1;
+        }
+
+        .body.light-mode .theme-toggle:hover {
+            background: rgba(203, 213, 225, 0.3);
+        }
+
+        .board {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 2rem;
+        }
+
+        .lane {
+            background: rgba(30, 41, 59, 0.5);
+            border: 1px solid #334155;
+            border-radius: 1rem;
+            padding: 1.5rem;
+            backdrop-filter: blur(10px);
+        }
+
+        body.light-mode .lane {
+            background: rgba(248, 250, 252, 0.8);
+            border: 1px solid #cbd5e1;
+        }
+
+        .lane-title {
+            font-size: 1rem;
+            font-weight: 600;
+            margin-bottom: 1rem;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        .lane-title::before {
+            content: '';
+            display: inline-block;
+            width: 0.5rem;
+            height: 0.5rem;
+            border-radius: 50%;
+            background: #60a5fa;
+        }
+
+        .lane.spec .lane-title::before { background: #f59e0b; }
+        .lane.build .lane-title::before { background: #3b82f6; }
+        .lane.review .lane-title::before { background: #8b5cf6; }
+        .lane.decide .lane-title::before { background: #ec4899; }
+        .lane.merged .lane-title::before { background: #10b981; }
+        .lane.needs-human .lane-title::before { background: #ef4444; }
+
+        .cards {
+            display: flex;
+            flex-direction: column;
+            gap: 1rem;
+        }
+
+        .card {
+            background: rgba(15, 23, 42, 0.8);
+            border-left: 4px solid #60a5fa;
+            border-radius: 0.5rem;
+            padding: 1rem;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        body.light-mode .card {
+            background: rgba(255, 255, 255, 0.9);
+            border-color: #3b82f6;
+        }
+
+        .card:hover {
+            transform: translateX(4px);
+            box-shadow: 0 4px 12px rgba(96, 165, 250, 0.2);
+        }
+
+        .card-title {
+            font-weight: 600;
+            margin-bottom: 0.5rem;
+            font-size: 0.95rem;
+        }
+
+        .card-id {
+            font-size: 0.75rem;
+            color: #94a3b8;
+            font-family: 'Monaco', monospace;
+            margin-bottom: 0.5rem;
+        }
+
+        body.light-mode .card-id {
+            color: #64748b;
+        }
+
+        .reviews {
+            display: flex;
+            gap: 0.5rem;
+            margin-top: 0.75rem;
+            flex-wrap: wrap;
+        }
+
+        .review-chip {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.25rem;
+            font-size: 0.75rem;
+            padding: 0.25rem 0.5rem;
+            border-radius: 0.25rem;
+            background: rgba(100, 116, 139, 0.3);
+            color: #94a3b8;
+        }
+
+        body.light-mode .review-chip {
+            background: rgba(203, 213, 225, 0.3);
+            color: #64748b;
+        }
+
+        .review-chip.pass {
+            background: rgba(16, 185, 129, 0.3);
+            color: #6ee7b7;
+        }
+
+        .review-chip.changes {
+            background: rgba(239, 68, 68, 0.3);
+            color: #fca5a5;
+        }
+
+        .review-chip.pending {
+            background: rgba(96, 165, 250, 0.3);
+            color: #93c5fd;
+        }
+
+        .detail-panel {
+            position: fixed;
+            top: 0;
+            right: 0;
+            width: 400px;
+            height: 100vh;
+            background: rgba(15, 23, 42, 0.95);
+            border-left: 1px solid #334155;
+            padding: 2rem;
+            overflow-y: auto;
+            transform: translateX(100%);
+            transition: transform 0.3s ease;
+            z-index: 1000;
+        }
+
+        body.light-mode .detail-panel {
+            background: rgba(255, 255, 255, 0.95);
+            border-left: 1px solid #cbd5e1;
+        }
+
+        .detail-panel.open {
+            transform: translateX(0);
+        }
+
+        .detail-panel-close {
+            position: absolute;
+            top: 1rem;
+            right: 1rem;
+            background: none;
+            border: none;
+            color: inherit;
+            font-size: 1.5rem;
+            cursor: pointer;
+            padding: 0;
+            width: 2rem;
+            height: 2rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .detail-content {
+            margin-top: 2rem;
+        }
+
+        .detail-content h2 {
+            margin-bottom: 1rem;
+            font-size: 1.25rem;
+        }
+
+        .detail-tabs {
+            display: flex;
+            gap: 0;
+            border-bottom: 1px solid #334155;
+            margin-bottom: 1rem;
+        }
+
+        body.light-mode .detail-tabs {
+            border-color: #cbd5e1;
+        }
+
+        .detail-tab {
+            background: none;
+            border: none;
+            color: #94a3b8;
+            padding: 0.75rem 1rem;
+            cursor: pointer;
+            font-size: 0.875rem;
+            border-bottom: 2px solid transparent;
+            transition: all 0.2s;
+        }
+
+        body.light-mode .detail-tab {
+            color: #64748b;
+        }
+
+        .detail-tab.active {
+            color: #60a5fa;
+            border-bottom-color: #60a5fa;
+        }
+
+        .detail-tab-content {
+            display: none;
+        }
+
+        .detail-tab-content.active {
+            display: block;
+        }
+
+        .markdown-content {
+            font-size: 0.875rem;
+            line-height: 1.6;
+            color: #cbd5e1;
+        }
+
+        body.light-mode .markdown-content {
+            color: #475569;
+        }
+
+        .markdown-content h3 {
+            margin-top: 1rem;
+            margin-bottom: 0.5rem;
+            font-size: 1rem;
+        }
+
+        .markdown-content ul, .markdown-content ol {
+            margin-left: 1rem;
+            margin-bottom: 0.5rem;
+        }
+
+        .markdown-content li {
+            margin-bottom: 0.25rem;
+        }
+
+        .markdown-content code {
+            background: rgba(100, 116, 139, 0.3);
+            padding: 0.2rem 0.4rem;
+            border-radius: 0.25rem;
+            font-family: 'Monaco', monospace;
+            font-size: 0.8em;
+        }
+
+        body.light-mode .markdown-content code {
+            background: rgba(203, 213, 225, 0.3);
+        }
+
+        .empty-state {
+            text-align: center;
+            padding: 2rem 1rem;
+            color: #64748b;
+        }
+
+        body.light-mode .empty-state {
+            color: #94a3b8;
+        }
+
+        .empty-state p {
+            margin: 0.5rem 0;
+        }
+
+        @media (max-width: 1024px) {
+            .detail-panel {
+                width: 100%;
+            }
+
+            .board {
+                grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>🏭 Software Factory</h1>
+            <button class="theme-toggle" onclick="toggleTheme()">☀️ Light</button>
+        </header>
+
+        <div class="board" id="board"></div>
+    </div>
+
+    <div class="detail-panel" id="detailPanel">
+        <button class="detail-panel-close" onclick="closeDetail()">✕</button>
+        <div class="detail-content" id="detailContent"></div>
+    </div>
+
+    <script>
+        const STAGE_ORDER = ['spec', 'build', 'review', 'decide', 'merged', 'needs-human'];
+        const STAGE_NAMES = {
+            spec: 'Spec Writing',
+            build: 'Implementation',
+            review: 'Review',
+            decide: 'Decision',
+            merged: 'Merged ✓',
+            'needs-human': 'Needs Human Review ⚠️'
+        };
+
+        let currentBoard = { jobs: [] };
+        let selectedJob = null;
+
+        async function loadBoard() {
+            try {
+                const response = await fetch('board.json');
+                currentBoard = await response.json();
+                renderBoard();
+            } catch (error) {
+                console.error('Failed to load board:', error);
+            }
+        }
+
+        function renderBoard() {
+            const boardEl = document.getElementById('board');
+            boardEl.innerHTML = '';
+
+            const lanes = {};
+            STAGE_ORDER.forEach(stage => {
+                lanes[stage] = [];
+            });
+
+            currentBoard.jobs.forEach(job => {
+                if (lanes[job.stage]) {
+                    lanes[job.stage].push(job);
+                }
+            });
+
+            STAGE_ORDER.forEach(stage => {
+                const lane = document.createElement('div');
+                lane.className = `lane ${stage}`;
+
+                const title = document.createElement('div');
+                title.className = 'lane-title';
+                title.textContent = STAGE_NAMES[stage];
+                lane.appendChild(title);
+
+                const cards = document.createElement('div');
+                cards.className = 'cards';
+
+                if (lanes[stage].length === 0) {
+                    const empty = document.createElement('div');
+                    empty.className = 'empty-state';
+                    empty.innerHTML = '<p>No jobs</p>';
+                    cards.appendChild(empty);
+                } else {
+                    lanes[stage].forEach(job => {
+                        const card = document.createElement('div');
+                        card.className = 'card';
+                        card.onclick = () => showDetail(job);
+
+                        const idEl = document.createElement('div');
+                        idEl.className = 'card-id';
+                        idEl.textContent = job.id;
+                        card.appendChild(idEl);
+
+                        const titleEl = document.createElement('div');
+                        titleEl.className = 'card-title';
+                        titleEl.textContent = job.title || 'Untitled';
+                        card.appendChild(titleEl);
+
+                        if (job.reviews) {
+                            const reviews = document.createElement('div');
+                            reviews.className = 'reviews';
+
+                            Object.entries(job.reviews).forEach(([name, verdict]) => {
+                                const chip = document.createElement('div');
+                                chip.className = `review-chip ${verdict.toLowerCase()}`;
+                                chip.textContent = `${name}: ${verdict}`;
+                                reviews.appendChild(chip);
+                            });
+
+                            card.appendChild(reviews);
+                        }
+
+                        cards.appendChild(card);
+                    });
+                }
+
+                lane.appendChild(cards);
+                boardEl.appendChild(lane);
+            });
+        }
+
+        async function showDetail(job) {
+            selectedJob = job;
+            const detailContent = document.getElementById('detailContent');
+            detailContent.innerHTML = `
+                <h2>${job.title || job.id}</h2>
+                <div class="detail-tabs">
+                    <button class="detail-tab active" onclick="switchTab('spec')">Spec</button>
+                    <button class="detail-tab" onclick="switchTab('build')">Build</button>
+                    <button class="detail-tab" onclick="switchTab('decision')">Decision</button>
+                </div>
+                <div class="detail-tab-content active" id="spec"></div>
+                <div class="detail-tab-content" id="build"></div>
+                <div class="detail-tab-content" id="decision"></div>
+            `;
+
+            await loadJobFile(job, 'spec');
+            await loadJobFile(job, 'build');
+            if (job.stage === 'decide' || job.stage === 'merged' || job.stage === 'needs-human') {
+                await loadJobFile(job, 'decision');
+            }
+
+            document.getElementById('detailPanel').classList.add('open');
+        }
+
+        async function loadJobFile(job, type) {
+            try {
+                const path = `${job.id}/${type}.md`;
+                const response = await fetch(path);
+                if (response.ok) {
+                    const text = await response.text();
+                    const html = markdownToHtml(text);
+                    document.getElementById(type).innerHTML = `<div class="markdown-content">${html}</div>`;
+                } else {
+                    document.getElementById(type).innerHTML = '<div class="empty-state"><p>Not yet available</p></div>';
+                }
+            } catch (error) {
+                document.getElementById(type).innerHTML = '<div class="empty-state"><p>Error loading file</p></div>';
+            }
+        }
+
+        function markdownToHtml(md) {
+            let html = md
+                .replace(/^### (.*?)$/gm, '<h3>$1</h3>')
+                .replace(/^## (.*?)$/gm, '<h2>$1</h2>')
+                .replace(/^\* (.*?)$/gm, '<li>$1</li>')
+                .replace(/(<li>.*?<\/li>)/s, '<ul>$1</ul>')
+                .replace(/`([^`]+)`/g, '<code>$1</code>')
+                .replace(/\n\n/g, '</p><p>')
+                .replace(/^(?!<[a-z])/gm, '<p>');
+            return html;
+        }
+
+        function switchTab(tab) {
+            document.querySelectorAll('.detail-tab').forEach(t => t.classList.remove('active'));
+            document.querySelectorAll('.detail-tab-content').forEach(c => c.classList.remove('active'));
+            event.target.classList.add('active');
+            document.getElementById(tab).classList.add('active');
+        }
+
+        function closeDetail() {
+            document.getElementById('detailPanel').classList.remove('open');
+            selectedJob = null;
+        }
+
+        function toggleTheme() {
+            document.body.classList.toggle('light-mode');
+            localStorage.setItem('factory-theme', document.body.classList.contains('light-mode') ? 'light' : 'dark');
+        }
+
+        // Load saved theme
+        if (localStorage.getItem('factory-theme') === 'light') {
+            document.body.classList.add('light-mode');
+        }
+
+        // Poll for updates every 2 seconds
+        loadBoard();
+        setInterval(loadBoard, 2000);
+
+        // Close detail panel on escape
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') closeDetail();
+        });
+    </script>
+</body>
+</html>
