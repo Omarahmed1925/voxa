@@ -32,7 +32,7 @@ docker-compose.yml      Postgres 16 + backend
 ## Prerequisites
 
 - Docker with Docker Compose v2
-- Flutter 3.35.4 (stable, Dart 3.9) and an Android emulator, to run the app
+- Flutter 3.50.2 (stable, Dart 3.14) and an Android emulator, to run the app
 - Optional: JDK 21 to run the backend outside Docker. Not needed otherwise, because the build and tests run in the `maven:3.9-eclipse-temurin-21` image.
 
 ## Setup

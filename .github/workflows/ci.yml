@@ -47,7 +47,7 @@ jobs:
         with:
           channel: stable
           # Pinned to the version used for local development; bump both together.
-          flutter-version: 3.35.4
+          flutter-version: 3.50.2
           cache: true
 
       - name: Install dependencies

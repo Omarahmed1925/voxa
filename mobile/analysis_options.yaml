@@ -1,5 +1,10 @@
 # Base: the Flutter team's recommended lints. A few stricter rules on top match the
 # project conventions (single quotes, package imports, final locals).
+analyzer:
+  exclude:
+    - build/**
+    - android/**
+    - ios/**
 include: package:flutter_lints/flutter.yaml
 
 linter:

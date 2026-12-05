@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// The app's single theme source: one seed color drives both Material 3 schemes.
 /// Widgets read colors and text styles from `Theme.of(context)`, never literals.

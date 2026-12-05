@@ -6,6 +6,31 @@ This is a summary. For detailed guidance, see `.claude/skills/flutter/SKILL.md`.
 
 ---
 
+## Toolchain Baseline
+
+- **Pin one Flutter version across local dev and CI**: current baseline is Flutter 3.50.2 (stable) / Dart 3.14.2; bump `.github/workflows/ci.yml`, `README.md`, and `pubspec.yaml` `environment.sdk` together.
+  - **Why**: Analyzer and dependency resolution differ between versions; a mismatch makes CI and local results disagree.
+  - **Source(s)**: `flutter --version` on the dev host, 2026-12-05 (toolchain, not a web page)
+  - **Scope**: [flutter]
+  - **Added**: 2026-12-05
+  - **Last verified**: 2026-12-05
+
+- **Import Material from `package:material_ui/material_ui.dart`**, not `package:flutter/material.dart`.
+  - **Why**: Material moved out of the framework; the old import is deprecated after v3.47.0-0.0.pre and `flutter analyze` reports it.
+  - **Source(s)**: Flutter 3.50.2 analyzer `deprecated_member_use` message, 2026-12-05 (toolchain; official docs page not yet fetched — re-verify in next /improve cycle)
+  - **Scope**: [flutter]
+  - **Added**: 2026-12-05
+  - **Last verified**: 2026-12-05
+
+- **After a Flutter upgrade, rebuild Android, not just analyze/test**: new Flutter releases raise the minimum Gradle/AGP; compare `android/` against a fresh `flutter create` template.
+  - **Why**: Analyzer and widget tests pass while `assembleDebug` fails on an outdated Gradle wrapper.
+  - **Source(s)**: Flutter Gradle plugin error ("Gradle 8.12.0 is lower than Flutter's minimum supported version of 9.3.1"), 2026-12-05
+  - **Scope**: [flutter] [android]
+  - **Added**: 2026-12-05
+  - **Last verified**: 2026-12-05
+
+---
+
 ## Architecture
 
 - **MVVM + Clean Architecture (mandatory)**: Layers: Presentation (UI) → Domain (entities, repos, use cases) ← Data (data sources, repos impl). Domain must not import Flutter or external libraries.
