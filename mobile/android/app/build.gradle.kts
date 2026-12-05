@@ -7,7 +7,8 @@ plugins {
 
 android {
     namespace = "com.omar.voxa"
-    compileSdk = flutter.compileSdkVersion
+    // Pinned explicitly (not flutter.*) so SDK levels are reviewable for store compliance.
+    compileSdk = 36
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
@@ -20,12 +21,11 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
         applicationId = "com.omar.voxa"
-        // You can update the following values to match your application needs.
-        // For more information, see: https://flutter.dev/to/review-gradle-config.
-        minSdk = flutter.minSdkVersion
-        targetSdk = flutter.targetSdkVersion
+        // 24 = Flutter 3.35's default minimum (Android 7.0).
+        minSdk = 24
+        // Google Play: from Aug 31 2026 new apps and updates must target API 36 (Android 16).
+        targetSdk = 36
         versionCode = flutter.versionCode
         versionName = flutter.versionName
     }
