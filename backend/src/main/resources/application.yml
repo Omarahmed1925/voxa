@@ -9,6 +9,9 @@ spring:
     open-in-view: false
     hibernate:
       ddl-auto: validate
+    properties:
+      # Instants are written and read as UTC regardless of the JVM or container time zone.
+      hibernate.jdbc.time_zone: UTC
   flyway:
     enabled: true
 
@@ -23,9 +26,12 @@ server:
 voxa:
   # Filtered from pom.xml <version> at build time by the Spring Boot parent's resource filtering.
   version: '@project.version@'
-  # Bound now, used from stage 2 (JWT) and stage 4 (Gemini). Never log these values.
+  # Never log these values. JwtProperties validates the secret at startup (length, unresolved
+  # placeholder) and the prod profile refuses the .env.example placeholder.
   jwt:
     secret: ${JWT_SECRET}
+    access-token-ttl: ${JWT_ACCESS_TOKEN_TTL:PT15M}
+    refresh-token-ttl: ${JWT_REFRESH_TOKEN_TTL:P30D}
   gemini:
     api-key: ${GEMINI_API_KEY:}
     chat-model: ${GEMINI_CHAT_MODEL:}
