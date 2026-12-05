@@ -197,8 +197,8 @@ Format:
 ## Test Results
 
 ```
-npm test: 142 tests passed (old)
-npm test: 142 tests passed (new)
+backend ./mvnw test: 142 tests passed (old) / 142 passed (new)
+mobile flutter analyze && flutter test: 0 issues, 58 passed (old) / 0 issues, 58 passed (new)
 ✓ All tests pass with new factory
 ```
 

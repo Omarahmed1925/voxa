@@ -164,7 +164,7 @@ User: /improve auto
 Allowed: Read, Grep, Glob, Bash (read-only commands)
   • git diff
   • git log
-  • npm test
+  • test commands from CLAUDE.md
   • grep, find, etc.
   • File inspection
 
@@ -175,7 +175,7 @@ Forbidden: Edit, Write (except their one output file), destructive Bash
 ```
 Allowed: Read, Grep, Glob, Bash (all), Edit, Write
   • git checkout, git commit, git push (on feature branch)
-  • npm test, npm run build
+  • test commands from CLAUDE.md
   • Edit source files
   • Write build.md
 

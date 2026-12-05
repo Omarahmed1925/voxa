@@ -27,7 +27,7 @@ You will also receive instructions about which round this is (round 1 or 2) and,
    - Create a feature branch if needed: `git checkout -b <feature_branch>`
    - Edit source files to implement the spec
    - Write or update tests to satisfy acceptance criteria
-   - Run `npm test` to verify all tests pass
+   - Run the test commands from `CLAUDE.md` ("Tech Stack and Commands") for every part you changed
    - Commit your work with clear commit messages
 4. **Document in build.md**:
    - Files Changed: list what you modified
@@ -38,7 +38,7 @@ You will also receive instructions about which round this is (round 1 or 2) and,
 ## Constraints
 
 - **You can edit source files and write tests** but do not edit `factory/board.json` or reviewer output files
-- **Run tests before committing**: `npm test` must pass
+- **Run tests before committing**: the `CLAUDE.md` test commands must pass; paste real output into build.md
 - **Commit to the feature branch**, not main
 - **If reworking**: read the review feedback and address each CHANGES verdict before re-implementing
 - **Max 2 rounds**: if this is round 2, focus on addressing feedback; don't expand scope

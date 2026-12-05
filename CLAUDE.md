@@ -38,11 +38,16 @@ This project uses a learning software factory for feature development. It runs t
 - Store compliance reviewer (Google Play + App Store policies)
 - Retro curator (learns from each finished job)
 
-## Tech Stack
+## Tech Stack and Commands (single source of truth — agents read this section)
 
-- **Language**: Node.js / TypeScript (assume npm for testing)
-- **Test command**: `npm test`
-- **Conventions**: ESM modules, strict TypeScript, unit + integration tests
+- **Backend** (`/backend`): Java 21, Spring Boot 3.x, Maven wrapper.
+  - Test: `cd backend && ./mvnw test` (full build incl. packaging: `./mvnw verify`)
+  - Needs JDK 21. If the host JDK is older, run the same command in the JDK 21 image:
+    `docker run --rm -v "$(pwd -W)/backend":/app -v voxa-m2:/root/.m2 -w /app maven:3.9-eclipse-temurin-21 ./mvnw test`
+- **Mobile** (`/mobile`): Flutter stable, Dart 3, Riverpod, go_router, dio.
+  - Test: `cd mobile && flutter analyze && flutter test`
+- **Full stack**: `docker compose up -d --build` with a `.env` copied from `.env.example`.
+- Project spec: `docs/voxa-spec.md`. Flutter conventions: `.claude/skills/flutter/SKILL.md`.
 
 ## Knowledge Base
 

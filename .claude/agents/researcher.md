@@ -1,7 +1,7 @@
 ---
 name: researcher
 description: Research best practices on a topic for the improvement loop. Write to research/<topic>.md files. Runs in parallel with other researchers.
-tools: Read, Grep, Glob, Bash, Write
+tools: Read, Grep, Glob, Bash, Write, WebSearch, WebFetch
 model: opus
 effort: high
 ---

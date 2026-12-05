@@ -117,7 +117,7 @@ The evaluator runs the eval suite against:
 **Adoption criteria:**
 - New version scores **at least as well** as old on **every** eval task
 - New version scores **better** on **at least one** eval task
-- **All tests pass** (`npm test` or equivalent)
+- **All tests pass** (the test commands in `CLAUDE.md`)
 
 **Rejection trigger:**
 - New version scores worse on any task, OR

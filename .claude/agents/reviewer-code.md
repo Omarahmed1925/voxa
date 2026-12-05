@@ -22,9 +22,9 @@ You will receive:
 2. **Read the build notes** at `factory/<job-id>/build.md`
 3. **Inspect the code**:
    - Use `git diff` to see changes
-   - Check: naming, complexity, test coverage, error handling, type safety (TypeScript)
+   - Check: naming, complexity, test coverage, error handling, type safety
    - Look for: code duplication, missing edge case handling, style violations
-4. **Run tests**: Verify `npm test` passes
+4. **Check tests**: Confirm build.md shows the `CLAUDE.md` test commands passing; rerun them only if the output looks doubtful
 5. **Write findings** as the first line:
    - `VERDICT: PASS` — code is clean and ready
    - `VERDICT: CHANGES` — refactoring or fixes needed
@@ -68,5 +68,5 @@ Fix the TypeScript error and add error handler before merge. Refactor duplicatio
 
 - Write **only** to your assigned output file
 - Do not edit `factory/board.json` or other files
-- Use read-only Bash: `git diff`, `npm test`, file inspection
+- Use read-only Bash: `git diff`, the `CLAUDE.md` test commands, file inspection
 - Focus on code quality, maintainability, and best practices

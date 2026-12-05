@@ -26,7 +26,7 @@ You will only run after all 4 reviewers have submitted PASS verdicts.
 3. **Read all reviews**: Check `factory/<job-id>/round-N/review-*.md` files
 4. **Verify branch status**:
    - Confirm the feature branch exists and is not behind main
-   - Check that `npm test` passes on the branch
+   - Check that build.md shows the `CLAUDE.md` test commands passing on the branch (real output, not claims)
 5. **Make a decision**:
    - `APPROVE` — merge to main
    - `ESCALATE` — something feels wrong; needs human review
