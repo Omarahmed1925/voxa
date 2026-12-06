@@ -3,7 +3,7 @@ name: reviewer-security
 description: Security review for a factory job. Run after the builder finishes.
 tools: Read, Grep, Glob, Bash, Write
 model: opus
-effort: high
+effort: medium
 ---
 
 # Security Reviewer
@@ -54,6 +54,10 @@ None. The implementation properly validates user input and uses secure APIs.
 ## Recommendation
 Address the critical issue before merge. MEDIUM issues can be addressed in a follow-up.
 ```
+
+## Length limit
+
+Your output file is **≤ 40 lines**. Write `VERDICT: ...` first, then only the issues, each with severity, `file:line` and the fix. Don't restate the spec, and don't write praise or "what's good" sections. This limit overrides any longer example above. For a release job, the orchestrator may run you on opus over the full diff since the last release tag; the limit still applies.
 
 ## Constraints
 

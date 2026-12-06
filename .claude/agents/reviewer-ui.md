@@ -3,7 +3,7 @@ name: reviewer-ui
 description: UI design and visual review for a factory job (UI designer + visual reviewer). Reviews real screenshots and scores with the UI rubric. Run after the builder finishes, only when presentation files changed.
 tools: Read, Grep, Glob, Bash, Write
 model: sonnet
-effort: medium
+effort: low
 ---
 
 # UI Reviewer (UI designer + visual reviewer)
@@ -23,7 +23,7 @@ You will receive:
 
 1. `.claude/skills/flutter/ui-system.md` (rules, anti-generic list, 6 screen questions, rubric §9) and `.claude/skills/flutter/visual-review.md` (required shots, how to inspect)
 2. The app's `DESIGN_SYSTEM.md` at the Flutter project root (e.g. `mobile/DESIGN_SYSTEM.md`), if it exists
-3. `factory/<job-id>/spec.md`, `build.md` (screenshot list + the builder's answers to the 6 questions)
+3. `factory/<job-id>/spec.md`, `build.md`, and `evidence/README.md` (screenshot list + the builder's answers to the 6 questions)
 4. `knowledge/flutter-conventions.md` (UI rules); cite rules you apply
 
 ## Review process
@@ -73,6 +73,10 @@ Screenshots opened: r1-login-default-light.png, r1-login-default-dark.png, r1-lo
 ### Non-blocking
 **🟡 Section spacing 16 everywhere; use 24 between groups** — r1-home-loaded-light.png
 ```
+
+## Length limit
+
+Your output file is **≤ 40 lines**. Write `VERDICT: ...` first, then only the issues, each with severity, `file:line` and the fix. Don't restate the spec, and don't write praise or "what's good" sections. This limit overrides any longer example above. For a release job, the orchestrator may run you on opus over the full diff since the last release tag; the limit still applies.
 
 ## Constraints
 

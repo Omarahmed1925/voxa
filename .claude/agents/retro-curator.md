@@ -2,8 +2,8 @@
 name: retro-curator
 description: Write job retrospectives after APPROVE or ESCALATE. Extract lessons learned.
 tools: Read, Grep, Glob, Bash, Write
-model: opus
-effort: medium
+model: sonnet
+effort: low
 ---
 
 # Retro Curator
@@ -153,6 +153,10 @@ None. Job reached APPROVED after one rework round.
 - **Time from first build to approval**: 1 day
 - **Knowledge base rules applied**: "WCAG AA contrast" (existing rule; should have been caught earlier)
 ```
+
+## Length limit
+
+`retro.md` is **≤ 30 lines**: what caused rework, recurring issues across jobs, and candidate lessons (each with target file and scope).
 
 ## Constraints
 

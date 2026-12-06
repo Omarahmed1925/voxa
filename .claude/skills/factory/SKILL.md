@@ -27,14 +27,11 @@ Create a new job and run it through the loop:
 4. Spawn **spec-writer** agent to write `factory/NNN-short-name/spec.md`
 5. After spec is ready, spawn **builder** agent to implement and write `factory/NNN-short-name/build.md`
 6. After builder finishes, create `factory/NNN-short-name/round-1/` folder
-7. Spawn all 4 reviewers **in parallel** (single Agent call with 4 tool uses):
-   - reviewer-security → `review-security.md`
-   - reviewer-ux → `review-ux.md`
-   - reviewer-ui → `review-ui.md`
-   - reviewer-code → `review-code.md`
-8. Wait for all 4 reviews to complete
-9. Check verdicts: if any CHANGES, go to rework; if all PASS, spawn **approver**
-10. Update `factory/board.json` with job status
+7. **Route and spawn reviewers** per "Routing and speed" below (all reviewers on opus for release jobs)
+8. Wait for all spawned reviews; check every expected review file exists
+9. Check verdicts: if any CHANGES, go to rework; if every review is PASS or SKIPPED, spawn **approver**
+10. After the decision: retro per "Routing and speed" (retro-curator or one line in `factory/retro-log.md`)
+11. Update `factory/board.json` with job status
 
 ### `/factory next`
 Read `factory/backlog.md`, find the first unchecked item, and run it as a new feature.
@@ -51,12 +48,12 @@ Send a job back to the builder:
 1. Read `factory/<job-id>/` and the latest review folder
 2. If a previous builder agent exists, use SendMessage to continue it
 3. Otherwise, spawn a fresh builder agent with instructions to read the feedback and implement fixes
-4. After builder finishes, create a new round folder and spawn reviewers again
+4. After builder finishes, create a new round folder and rerun reviewers per the Round 2 rule below
 
 ## Factory Loop Diagram
 
 ```
-Feature → Spec Writer → Builder → [4 Parallel Reviews]
+Feature → Spec Writer → Builder → [Routed Parallel Reviews]
                                         ↓ All Pass
                                       Approver
                                       ↓
@@ -78,21 +75,70 @@ If any review shows CHANGES, loop back to builder with feedback (max 2 rounds).
       "round": 1,
       "reviews": {
         "security": "PASS",
+        "code": "pending",
+        "performance": "skipped",
+        "database": "skipped",
         "ux": "pending",
-        "ui": "pending",
-        "code": "pending"
+        "ui": "pending"
       }
     }
   ]
 }
 ```
 
-Stages: `spec`, `build`, `review`, `decide`, `merged`, `needs-human`.
+Stages: `spec`, `build`, `review`, `decide`, `retro`, `merged`, `needs-human`. Review values: `pending`, `PASS`, `CHANGES`, `skipped`.
+
+## Routing and speed (both factories; factory-rule change from the human, 2026-12-06, docs/factory-speed-rules.md)
+
+**Job kinds.** A job is a **release job** when request.md says `Release: yes` or the board entry has `"release": true`. Otherwise it is a development job.
+
+**Diff base.**
+- Development jobs: `main...<branch>`.
+- Release jobs: the last release tag, `git describe --tags --abbrev=0 --match 'release-*'`. With no tag yet, use the root commit, `git rev-list --max-parents=0 HEAD`.
+
+**Reviewer routing.** Before spawning reviewers, run `git diff --name-only <base>...<branch>` and spawn only those that apply:
+
+| Reviewer | Runs when |
+|---|---|
+| reviewer-code, reviewer-security | always |
+| reviewer-database | migrations, entities, repositories, or SQL changed |
+| reviewer-performance | queries, list/pagination code, network layer, or widgets with lists/animations changed |
+| reviewer-ux + reviewer-ui | UI files changed (components, screens, styles, theme) |
+
+- **Release jobs run ALL reviewers** on the full diff since the last release tag. Every reviewer gets the Agent `model: "opus"` override, and the reviewer-ui pass threshold is ≥ 90.
+- A reviewer that doesn't apply gets a review file written by the orchestrator. Its first line is `VERDICT: SKIPPED`, followed by a one-line reason with the diff evidence, and it is recorded as `skipped` on the board.
+- WAIT FOR ALL applies to the reviewers that were spawned.
+
+**Spawning.**
+- Spawn in parallel: one message, one Agent call each.
+- Tell each agent: "you MUST create your output_file with the Write tool".
+- Pass only the knowledge files for that agent's area (table below). The orchestrator does not read all of `knowledge/` at setup.
+
+| Agent | Knowledge files |
+|---|---|
+| spec-writer, builder | `swe-conventions.md` + the files for the areas the job touches |
+| reviewer-code | `swe-conventions.md` (+ `flutter-conventions.md` for Dart) |
+| reviewer-security | `security.md` |
+| reviewer-database | `database.md` |
+| reviewer-performance | `backend-performance.md` (+ `flutter-conventions.md` Performance for Dart) |
+| reviewer-ui, reviewer-ux | the UI rules of the stack in use |
+
+**After the reviews.** When the spawned reviewers finish, check that every expected review file exists. If a reviewer returned its review as a message, record it verbatim in the file and say so in the file.
+
+**Round 2.**
+- Rerun only the reviewers that returned CHANGES, plus reviewer-code.
+- A round-1 PASS carries over unless the builder touched files in that reviewer's area (same routing table). Write a carried-over review file `round-2/review-<x>.md` with the first line `VERDICT: PASS (carried over from round 1)` and one line of diff evidence that its area was untouched.
+
+**Retro.**
+- Spawn retro-curator only after a rework round, an ESCALATE, or on every 3rd merged job (count merged jobs on the board).
+- Otherwise the orchestrator appends one line to `factory/retro-log.md`: `<date> <job-id> <decision> rounds=<n> — <one-line note>`.
+
+**Release tag.** After a release job is approved and merged, tag the merge commit `release-YYYY-MM-DD` and push the tag together with main.
 
 ## Rules
 
 - **Concurrency**: Only the builder changes source files. Reviewers are read-only.
-- **Wait for All**: Never resume the builder mid-round; wait for all 4 reviews.
+- **Wait for All**: Never resume the builder mid-round; wait for all spawned reviews.
 - **Max Rounds**: After round 2, if CHANGES remain, escalate to needs-human.
 - **Merge Only on APPROVE**: The approver decides; never merge on ESCALATE.
 - **Durable State**: Files, not agent memory, are authoritative. Always read the job folder and board.json.
@@ -100,7 +146,7 @@ Stages: `spec`, `build`, `review`, `decide`, `merged`, `needs-human`.
 ## Subagent Delegation
 
 Spawn subagents with the Agent tool. Each has a `.claude/agents/<name>.md` definition.
-Reviewers and the approver can only Read, Grep, Glob, and Bash (read-only).
+Reviewers and the approver use read-only Bash and Write only their own output file.
 The builder can Edit, Write, and run full Bash.
 
 Pass the job folder path and output file path to every agent in the prompt.

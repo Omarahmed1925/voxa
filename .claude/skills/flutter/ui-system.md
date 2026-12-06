@@ -177,7 +177,7 @@ static bool reduced(BuildContext c) =>
 
 ## 8. Screen checklist: the 6 questions
 
-The builder answers these in build.md for every new or changed screen, and the reviewers check them:
+The builder answers these in `factory/<job-id>/evidence/README.md` for every new or changed screen, and the reviewers check them:
 1. **Job:** what is the one thing the user comes here to do, and what is the primary action?
 2. **States:** what does each state look like (loading skeleton, empty, error with recovery, partial, success), and how do they transition?
 3. **Hierarchy:** what is seen first, second and third, and does the layout make that obvious within one second?

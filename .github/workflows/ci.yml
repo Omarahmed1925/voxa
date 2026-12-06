@@ -49,6 +49,11 @@ jobs:
           # Pinned to the version used for local development; bump both together.
           flutter-version: 3.50.2
           cache: true
+          pub-cache: true
+
+      # Caches Gradle wrapper/dependencies for any Android build step in this job.
+      # Inert until the job runs a Gradle build (e.g. `flutter build apk`).
+      - uses: gradle/actions/setup-gradle@v6
 
       - name: Install dependencies
         run: flutter pub get

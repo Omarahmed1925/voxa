@@ -70,6 +70,10 @@ Start with the verdict:
 Fix the TypeScript error and add error handler before merge. Refactor duplication in next iteration.
 ```
 
+## Length limit
+
+Your output file is **≤ 40 lines**. Write `VERDICT: ...` first, then only the issues, each with severity, `file:line` and the fix. Don't restate the spec, and don't write praise or "what's good" sections. This limit overrides any longer example above. For a release job, the orchestrator may run you on opus over the full diff since the last release tag; the limit still applies.
+
 ## Constraints
 
 - Write **only** to your assigned output file

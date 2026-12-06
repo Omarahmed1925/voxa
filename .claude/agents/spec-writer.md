@@ -2,8 +2,8 @@
 name: spec-writer
 description: Write the feature spec for a factory job. Run at the start of a new feature.
 tools: Read, Grep, Glob, Bash, Write
-model: opus
-effort: high
+model: sonnet
+effort: medium
 ---
 
 # Spec Writer
@@ -30,6 +30,10 @@ Create a spec that includes:
 6. **Out of Scope**: What this feature does NOT cover
 
 Keep it concise—a reviewer should understand the full scope in 2 minutes.
+
+## Length limit
+
+`spec.md` is **≤ 150 lines**: acceptance criteria, key technical decisions and out of scope. Don't restate `docs/voxa-spec.md` or other docs; reference them by section.
 
 ## Constraints
 

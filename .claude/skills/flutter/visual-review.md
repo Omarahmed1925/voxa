@@ -72,7 +72,7 @@ After implementing and before handing off to review:
 1. Capture the required shots (§1).
 2. Open each one and check the anti-generic list and the 6 screen questions (`ui-system.md` §1, §8): overflow, clipped text, contrast in dark mode, skeleton shape, toast position, spacing rhythm.
 3. Fix the obvious issues and re-shoot only what changed.
-4. List every screenshot in build.md with a one-line note each, and answer the 6 questions per screen.
+4. List every screenshot in `evidence/README.md` with a one-line note each, and answer the 6 questions per screen there. build.md links to it, keeping build.md ≤ 60 lines.
 
 One pass only. Anything subtle is the reviewers' job.
 

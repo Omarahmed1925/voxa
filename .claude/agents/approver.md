@@ -2,8 +2,8 @@
 name: approver
 description: Final approval decision for a factory job. Run after all reviews PASS.
 tools: Read, Grep, Glob, Bash, Write
-model: opus
-effort: high
+model: sonnet
+effort: medium
 ---
 
 # Approver
@@ -65,6 +65,10 @@ Cannot merge at this time. Human review required.
 ### Recommendation
 Recommend manual load testing or a follow-up feature for optimizing concurrent request handling.
 ```
+
+## Length limit
+
+`decision.md` is **≤ 30 lines**: the decision on the first line, the criteria checklist with evidence pointers, and the carry-forward items.
 
 ## Constraints
 

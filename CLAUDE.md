@@ -30,13 +30,13 @@ This project uses a learning software factory for feature development. It runs t
 ## Factories
 
 **Both factories include:**
-- 6 parallel reviewers (security, code, UX, UI, performance, database)
+- Routed parallel reviewers: code + security always; database, performance, UX/UI (and store-compliance) only when their files change; **release jobs** run all reviewers on opus over the diff since the last `release-*` tag (see `docs/factory-speed-rules.md`)
 - Knowledge-based reviews citing best practices from `knowledge/*.md`
-- Max 2 rework rounds; escalate to needs-human if issues remain
+- Max 2 rework rounds (round 2 reruns only CHANGES reviewers + code); escalate to needs-human if issues remain
 
 **Flutter factory adds:**
 - Store compliance reviewer (Google Play + App Store policies)
-- Retro curator (learns from each finished job)
+- Retro curator after a rework round, an ESCALATE, or every 3rd merged job; otherwise one line in `factory/retro-log.md`
 
 ## Tech Stack and Commands (single source of truth — agents read this section)
 
@@ -52,7 +52,7 @@ This project uses a learning software factory for feature development. It runs t
 ### UI work (Flutter)
 - Any change to screens, widgets, or theme follows `.claude/skills/flutter/` §14A plus `ui-system.md` (tokens, skeleton loading, `AppToast`, motion, rubric) and `visual-review.md` (real screenshots: light, dark, large text).
 - The app's identity lives in `mobile/DESIGN_SYSTEM.md`, which agents read before UI work. Changing it needs human approval of the direction.
-- In `/flutter-factory`, reviewer-ui and reviewer-ux run only when presentation files changed; reviewer-ui passes at ≥ 85/100 (≥ 90 for release jobs).
+- In both factories, reviewer-ui and reviewer-ux run only when presentation files changed; reviewer-ui passes at ≥ 85/100 (≥ 90 for release jobs).
 
 ## Knowledge Base
 
@@ -81,7 +81,7 @@ Cycles run on demand (`/improve auto`, `/improve <topic>`) or when rules are out
 ## Factory Rules (Protected)
 
 Never weaken without human approval:
-- **WAIT FOR ALL**: never resume builder mid-round
+- **WAIT FOR ALL**: never resume builder mid-round (all spawned reviewers)
 - **Max 2 rounds**: escalate unresolved to needs-human
 - **Never merge on ESCALATE**: only APPROVE merges
 - **Only orchestrator writes board.json**

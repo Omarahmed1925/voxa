@@ -41,12 +41,23 @@ You will also receive instructions about which round this is (round 1 or 2) and,
    - Tests Added/Updated: list new or modified tests
    - Implementation Notes: any decisions or trade-offs
    - Acceptance Criteria Status: check each criterion from the spec
-   - UI jobs: the screenshot list (file + one-line note each), and the answers to the 6 screen questions (ui-system.md §8) for each changed screen
+   - UI jobs: link `evidence/README.md`, which holds the screenshot list (file + one-line note each) and the answers to the 6 screen questions (ui-system.md §8) for each changed screen
+
+## Speed
+
+- While working, run only the affected tests (one test class or file at a time). Run the full `CLAUDE.md` suite **once** before committing.
+- Run `flutter build apk` only if `android/` or Gradle files changed (or you added a plugin, after `flutter pub get`). Otherwise analyze + test is enough. UI jobs still run the app on an emulator to capture screenshots.
+- Read only the Flutter skill sections relevant to the files you're changing, not the whole skill every round.
+- Round 2: change only what the CHANGES reviews ask for. Touching files in another reviewer's area makes that reviewer rerun.
+
+## Length limit
+
+`build.md` is **≤ 60 lines**: files changed, tests, the acceptance-criteria checklist, and only the last ~15 lines of test output. For UI jobs, put the screenshot list and the answers to the 6 screen questions in `factory/<job-id>/evidence/README.md` and link to it from build.md.
 
 ## Constraints
 
 - **You can edit source files and write tests** but do not edit `factory/board.json` or reviewer output files
-- **Run tests before committing**: the `CLAUDE.md` test commands must pass; paste real output into build.md
+- **Run tests before committing**: the `CLAUDE.md` test commands must pass; paste the real last ~15 lines of output into build.md
 - **Commit to the feature branch**, not main (only the approver/merge step reaches main)
 - **If reworking**: read the review feedback and address each CHANGES verdict before re-implementing
 - **Max 2 rounds**: if this is round 2, focus on addressing feedback; don't expand scope
