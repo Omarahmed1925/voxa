@@ -3,10 +3,15 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
+import 'package:voxa/core/error/api_error_codes.dart';
+import 'package:voxa/core/error/app_exception.dart';
 import 'package:voxa/core/storage/token_storage.dart';
 import 'package:voxa/data/data_sources/auth_remote_data_source.dart';
+import 'package:voxa/data/data_sources/conversation_remote_data_source.dart';
 import 'package:voxa/domain/models/auth_session.dart';
 import 'package:voxa/domain/models/backend_health.dart';
+import 'package:voxa/domain/models/conversation.dart';
+import 'package:voxa/domain/models/conversation_page.dart';
 import 'package:voxa/domain/models/login_request.dart';
 import 'package:voxa/domain/models/register_request.dart';
 import 'package:voxa/domain/models/user.dart';
@@ -172,5 +177,106 @@ class FakeAuthRemoteDataSource implements AuthRemoteDataSource {
   Future<void> logout(String refreshToken) {
     logoutCalls.add(refreshToken);
     return (onLogout ?? (_) async {})(refreshToken);
+  }
+}
+
+// ---- conversations ----
+
+/// The fixed "now" of Home tests: Sunday 2026-12-06, 15:00 local time.
+final DateTime testNow = DateTime(2026, 12, 6, 15);
+
+/// [count] conversations, newest first, one hour apart from [testNow] back.
+List<Conversation> sampleConversations(int count, {String prefix = 'Chat'}) => [
+  for (var i = 0; i < count; i++)
+    Conversation(
+      id: 'conv-$i',
+      title: '$prefix $i',
+      createdAt: testNow.subtract(Duration(hours: i + 1)),
+      updatedAt: testNow.subtract(Duration(hours: i + 1)),
+    ),
+];
+
+const ServerException conversationNotFound = ServerException(
+  message: 'This conversation no longer exists.',
+  statusCode: 404,
+  code: ApiErrorCodes.conversationNotFound,
+);
+
+/// An in-memory `/conversations` backend with the server's paging and 404
+/// rules. Each `on*` hook replaces one call; calls are recorded.
+class FakeConversationRemoteDataSource implements ConversationRemoteDataSource {
+  FakeConversationRemoteDataSource([List<Conversation>? items])
+    : items = [...?items];
+
+  /// Newest first, like the server's order.
+  final List<Conversation> items;
+
+  Future<ConversationPage> Function(int page, int size)? onList;
+  Future<Conversation> Function()? onCreate;
+  Future<Conversation> Function(String id, String title)? onRename;
+  Future<void> Function(String id)? onDelete;
+
+  final List<int> listCalls = [];
+  int createCalls = 0;
+  final List<(String, String)> renameCalls = [];
+  final List<String> deleteCalls = [];
+  int _created = 0;
+
+  @override
+  Future<ConversationPage> list({required int page, required int size}) {
+    listCalls.add(page);
+    final hook = onList;
+    if (hook != null) return hook(page, size);
+    return Future.value(pageOf(page, size));
+  }
+
+  ConversationPage pageOf(int page, int size) {
+    final start = (page * size).clamp(0, items.length);
+    final end = (start + size).clamp(0, items.length);
+    return ConversationPage(
+      items: items.sublist(start, end),
+      page: page,
+      size: size,
+      hasNext: end < items.length,
+    );
+  }
+
+  @override
+  Future<Conversation> create({String? title}) async {
+    createCalls++;
+    final hook = onCreate;
+    if (hook != null) return hook();
+    final created = Conversation(
+      id: 'new-${_created++}',
+      title: title ?? 'New chat',
+      createdAt: testNow,
+      updatedAt: testNow,
+    );
+    items.insert(0, created);
+    return created;
+  }
+
+  @override
+  Future<Conversation> rename(String id, String title) async {
+    renameCalls.add((id, title));
+    final hook = onRename;
+    if (hook != null) return hook(id, title);
+    final index = items.indexWhere((c) => c.id == id);
+    if (index < 0) throw conversationNotFound;
+    final renamed = items
+        .removeAt(index)
+        .copyWith(title: title, updatedAt: testNow);
+    items.insert(0, renamed);
+    return renamed;
+  }
+
+  @override
+  Future<void> delete(String id) async {
+    deleteCalls.add(id);
+    final hook = onDelete;
+    if (hook != null) return hook(id);
+    final index = items.indexWhere((c) => c.id == id);
+    if (index < 0) throw conversationNotFound;
+    items.removeAt(index);
   }
 }

@@ -9,6 +9,7 @@ class ApiErrorCodes {
   static const String tokenExpired = 'TOKEN_EXPIRED';
   static const String tokenInvalid = 'TOKEN_INVALID';
   static const String unauthorized = 'UNAUTHORIZED';
+  static const String conversationNotFound = 'CONVERSATION_NOT_FOUND';
 
   static const String sessionEndedMessage =
       'Your session has ended. Please log in again.';
@@ -22,6 +23,7 @@ class ApiErrorCodes {
     tokenExpired: sessionEndedMessage,
     tokenInvalid: sessionEndedMessage,
     unauthorized: sessionEndedMessage,
+    conversationNotFound: 'This conversation no longer exists.',
   };
 
   /// The app's own text for [code], or `null` when the code has none.

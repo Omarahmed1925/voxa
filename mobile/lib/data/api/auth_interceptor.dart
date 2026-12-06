@@ -12,8 +12,10 @@ import 'package:voxa/data/dto/refresh_token_request_dto.dart';
 /// - Only requests with `extra[requiresAuth] == true` get `Authorization`.
 /// - A 401 `TOKEN_EXPIRED` on such a request triggers **one** shared refresh
 ///   (single flight), then the request is replayed once (`extra[retried]`).
-/// - A rejected refresh (401/400), or any other 401 code, clears the tokens and
-///   emits one "session ended" event. A refresh that fails in transit keeps the
+/// - A rejected refresh (401/400), or any other 401 code for the token that is
+///   still stored, clears the tokens and emits one "session ended" event. A
+///   401 for an older token (a refresh or re-login happened meanwhile) is
+///   replayed once with the current token and never ends the new session. A refresh that fails in transit keeps the
 ///   tokens: being offline must not log the user out.
 /// - `/api/v1/auth/*` requests never trigger a refresh.
 ///
@@ -63,20 +65,22 @@ class AuthInterceptor extends Interceptor {
       handler.next(err);
       return;
     }
-    final code = ErrorInterceptor.errorCode(err.response?.data);
-    if (code != ApiErrorCodes.tokenExpired) {
-      // TOKEN_INVALID, UNAUTHORIZED, ...: refreshing cannot help.
-      await _endSession();
-      handler.next(err);
-      return;
-    }
-
-    // A refresh may have finished after this request was sent: then just
-    // replay with the newer token instead of refreshing again.
+    // A refresh or a new login may have finished after this request was
+    // sent: the 401 (expired *or* invalid) is about an old token, so it must
+    // not end the new session. Replay once with the current token instead.
     final storedAccessToken = await _tokenStorage.readAccessToken();
     if (storedAccessToken != null &&
         storedAccessToken != _sentAccessToken(err.requestOptions)) {
       await _replay(err, storedAccessToken, handler);
+      return;
+    }
+
+    final code = ErrorInterceptor.errorCode(err.response?.data);
+    if (code != ApiErrorCodes.tokenExpired) {
+      // TOKEN_INVALID, UNAUTHORIZED, ... for the token we still hold:
+      // refreshing cannot help.
+      await _endSession();
+      handler.next(err);
       return;
     }
 

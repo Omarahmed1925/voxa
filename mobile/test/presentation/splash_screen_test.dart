@@ -125,7 +125,7 @@ void main() {
     );
     await app.pump(tester);
 
-    expect(find.text('Hi, Omar'), findsOneWidget);
+    expect(find.text('Conversations'), findsOneWidget);
     expect(app.remote.getCurrentUserCalls, 1);
   });
 
@@ -144,7 +144,7 @@ void main() {
     app.remote.onGetCurrentUser = null; // back online
     await tester.tap(_retry);
     await AppHarness.settle(tester);
-    expect(find.text('Hi, Omar'), findsOneWidget);
+    expect(find.text('Conversations'), findsOneWidget);
   });
 
   testWidgets('/me 401 that survived the interceptor: goes to Login', (

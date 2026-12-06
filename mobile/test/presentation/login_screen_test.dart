@@ -129,7 +129,7 @@ void main() {
 
       pending.complete(FakeAuthRemoteDataSource.session());
       await AppHarness.settle(tester);
-      expect(find.text('Hi, Omar'), findsOneWidget);
+      expect(find.text('Conversations'), findsOneWidget);
     },
   );
 
@@ -193,7 +193,7 @@ void main() {
     await _enter(tester, '  omar@example.com ', 's3cretpass');
     await _tapLogIn(tester);
 
-    expect(find.text('Hi, Omar'), findsOneWidget);
+    expect(find.text('Conversations'), findsOneWidget);
     expect(app.remote.loginCalls.single.email, 'omar@example.com');
     expect(app.remote.loginCalls.single.password, 's3cretpass');
     expect(app.storage.refreshToken, 'refresh-1');

@@ -3,10 +3,14 @@ import 'package:voxa/core/error/app_exception.dart';
 import 'package:voxa/data/api/api_endpoints.dart';
 import 'package:voxa/data/api/auth_interceptor.dart';
 import 'package:voxa/data/dto/auth_response_dto.dart';
+import 'package:voxa/data/dto/conversation_dto.dart';
+import 'package:voxa/data/dto/conversation_page_dto.dart';
+import 'package:voxa/data/dto/create_conversation_request_dto.dart';
 import 'package:voxa/data/dto/health_response_dto.dart';
 import 'package:voxa/data/dto/login_request_dto.dart';
 import 'package:voxa/data/dto/refresh_token_request_dto.dart';
 import 'package:voxa/data/dto/register_request_dto.dart';
+import 'package:voxa/data/dto/rename_conversation_request_dto.dart';
 import 'package:voxa/data/dto/user_dto.dart';
 
 /// Thin hand-written wrapper over [Dio]: one method per endpoint, DTOs only.
@@ -62,6 +66,48 @@ class WebServices {
       options: _authenticated(),
     );
     return UserDto.fromJson(_jsonObject(response.data));
+  }
+
+  Future<ConversationPageDto> getConversations({
+    required int page,
+    required int size,
+  }) async {
+    final response = await dio.get<Object?>(
+      ApiEndpoints.conversations,
+      queryParameters: {'page': page, 'size': size},
+      options: _authenticated(),
+    );
+    return ConversationPageDto.fromJson(_jsonObject(response.data));
+  }
+
+  Future<ConversationDto> createConversation(
+    CreateConversationRequestDto request,
+  ) async {
+    final response = await dio.post<Object?>(
+      ApiEndpoints.conversations,
+      data: request.toJson(),
+      options: _authenticated(),
+    );
+    return ConversationDto.fromJson(_jsonObject(response.data));
+  }
+
+  Future<ConversationDto> renameConversation(
+    String id,
+    RenameConversationRequestDto request,
+  ) async {
+    final response = await dio.patch<Object?>(
+      ApiEndpoints.conversation(id),
+      data: request.toJson(),
+      options: _authenticated(),
+    );
+    return ConversationDto.fromJson(_jsonObject(response.data));
+  }
+
+  Future<void> deleteConversation(String id) async {
+    await dio.delete<Object?>(
+      ApiEndpoints.conversation(id),
+      options: _authenticated(),
+    );
   }
 
   static Map<String, dynamic> _jsonObject(Object? data) {

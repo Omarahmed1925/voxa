@@ -2,33 +2,47 @@ import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:voxa/core/auth/session_events.dart';
 import 'package:voxa/core/config/app_config.dart';
+import 'package:voxa/core/storage/cached_token_storage.dart';
 import 'package:voxa/core/storage/secure_token_storage.dart';
 import 'package:voxa/core/storage/token_storage.dart';
 import 'package:voxa/data/api/dio_factory.dart';
 import 'package:voxa/data/api/web_services.dart';
 import 'package:voxa/data/data_sources/auth_remote_data_source.dart';
 import 'package:voxa/data/data_sources/auth_remote_data_source_impl.dart';
+import 'package:voxa/data/data_sources/conversation_remote_data_source.dart';
+import 'package:voxa/data/data_sources/conversation_remote_data_source_impl.dart';
 import 'package:voxa/data/data_sources/health_remote_data_source.dart';
 import 'package:voxa/data/data_sources/health_remote_data_source_impl.dart';
 import 'package:voxa/data/repositories/auth_repo_impl.dart';
+import 'package:voxa/data/repositories/conversation_repo_impl.dart';
 import 'package:voxa/data/repositories/health_repo_impl.dart';
 import 'package:voxa/domain/repositories/auth_repo.dart';
+import 'package:voxa/domain/repositories/conversation_repo.dart';
 import 'package:voxa/domain/repositories/health_repo.dart';
 import 'package:voxa/domain/use_cases/check_backend_health_use_case.dart';
+import 'package:voxa/domain/use_cases/create_conversation_use_case.dart';
+import 'package:voxa/domain/use_cases/delete_conversation_use_case.dart';
 import 'package:voxa/domain/use_cases/get_current_user_use_case.dart';
 import 'package:voxa/domain/use_cases/has_stored_session_use_case.dart';
+import 'package:voxa/domain/use_cases/list_conversations_use_case.dart';
 import 'package:voxa/domain/use_cases/login_use_case.dart';
 import 'package:voxa/domain/use_cases/logout_use_case.dart';
 import 'package:voxa/domain/use_cases/register_use_case.dart';
+import 'package:voxa/domain/use_cases/rename_conversation_use_case.dart';
 
 // The dependency graph lives here and only here. Implementations are wired once;
 // everything else depends on the abstractions. Tests swap any layer with overrides.
 
 // ---- core ----
 
+/// Secure storage behind an in-memory cache: one platform read per token per
+/// app run, written through on save and clear.
 final tokenStorageProvider = Provider<TokenStorage>(
-  (ref) => const SecureTokenStorage(),
+  (ref) => CachedTokenStorage(const SecureTokenStorage()),
 );
+
+/// The clock for relative dates ("Today", "Yesterday"); tests pin it.
+final clockProvider = Provider<DateTime Function()>((ref) => DateTime.now);
 
 final sessionEventsProvider = Provider<SessionEvents>((ref) {
   final events = SessionEvents();
@@ -109,4 +123,43 @@ final getCurrentUserUseCaseProvider = Provider<GetCurrentUserUseCase>(
 
 final hasStoredSessionUseCaseProvider = Provider<HasStoredSessionUseCase>(
   (ref) => HasStoredSessionUseCase(authRepo: ref.watch(authRepoProvider)),
+);
+
+// ---- conversations ----
+
+final conversationRemoteDataSourceProvider =
+    Provider<ConversationRemoteDataSource>(
+      (ref) => ConversationRemoteDataSourceImpl(
+        webServices: ref.watch(webServicesProvider),
+      ),
+    );
+
+final conversationRepoProvider = Provider<ConversationRepo>(
+  (ref) => ConversationRepoImpl(
+    remoteDataSource: ref.watch(conversationRemoteDataSourceProvider),
+  ),
+);
+
+final listConversationsUseCaseProvider = Provider<ListConversationsUseCase>(
+  (ref) => ListConversationsUseCase(
+    conversationRepo: ref.watch(conversationRepoProvider),
+  ),
+);
+
+final createConversationUseCaseProvider = Provider<CreateConversationUseCase>(
+  (ref) => CreateConversationUseCase(
+    conversationRepo: ref.watch(conversationRepoProvider),
+  ),
+);
+
+final renameConversationUseCaseProvider = Provider<RenameConversationUseCase>(
+  (ref) => RenameConversationUseCase(
+    conversationRepo: ref.watch(conversationRepoProvider),
+  ),
+);
+
+final deleteConversationUseCaseProvider = Provider<DeleteConversationUseCase>(
+  (ref) => DeleteConversationUseCase(
+    conversationRepo: ref.watch(conversationRepoProvider),
+  ),
 );

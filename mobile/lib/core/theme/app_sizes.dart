@@ -42,6 +42,12 @@ abstract final class AppSizes {
   /// decision, 2026-12-06).
   static const int maxVisibleToasts = 1;
 
+  /// Space under the last row so the FAB (56 + 16 margin) never covers it.
+  static const double fabClearance = 88;
+
+  /// Skeleton rows shown while a list's first page loads.
+  static const int listSkeletonRows = 8;
+
   /// Skeleton rows shown in a list footer while the next page loads.
   static const int footerSkeletonRows = 2;
 

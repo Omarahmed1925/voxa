@@ -279,6 +279,59 @@ void main() {
     );
   });
 
+  test('a late TOKEN_INVALID for an old token after re-login leaves the new session intact', () async {
+    late _Harness h;
+    h = _Harness(
+      main: (options) {
+        if (authorizationOf(options) == 'Bearer A1') {
+          // The user logged out and in again while this request was in
+          // flight; the server now rejects the revoked old session's token.
+          h.storage.accessToken = 'A9';
+          h.storage.refreshToken = 'R9';
+          return jsonResponse(401, errorJson('TOKEN_INVALID'));
+        }
+        return jsonResponse(200, userJson());
+      },
+      refresh: (_) => throw StateError('no refresh expected'),
+    );
+
+    final response = await h.getMe();
+    await Future<void>.delayed(Duration.zero);
+
+    expect(response.statusCode, 200);
+    expect(authorizationOf(h.mainAdapter.requests.last), 'Bearer A9');
+    expect(h.storage.accessToken, 'A9');
+    expect(h.storage.refreshToken, 'R9');
+    expect(h.sessionEndedCount, 0);
+    expect(h.refreshCalls, 0);
+  });
+
+  test('a late TOKEN_INVALID for an old token after a refresh is not a logout, even if the replay fails', () async {
+    late _Harness h;
+    h = _Harness(
+      main: (options) {
+        if (authorizationOf(options) == 'Bearer A1') {
+          h.storage.accessToken = 'A2';
+          h.storage.refreshToken = 'R2';
+        }
+        return jsonResponse(401, errorJson('TOKEN_INVALID'));
+      },
+      refresh: (_) => throw StateError('no refresh expected'),
+    );
+
+    final error = await h.getMe().then<Object>(
+      (_) => 'no error',
+      onError: (Object e) => e,
+    );
+    await Future<void>.delayed(Duration.zero);
+
+    // The replay (with A2) failed too, but it is marked retried, so it does
+    // not loop; the first, stale 401 never cleared the new tokens.
+    expect(h.mainAdapter.requests, hasLength(2));
+    expect(_appExceptionOf(error), isA<ServerException>());
+    expect(h.storage.refreshToken, 'R2');
+  });
+
   test('401 on /auth/login: no refresh, tokens untouched', () async {
     final h = _Harness(
       main: (_) => jsonResponse(401, errorJson('INVALID_CREDENTIALS')),

@@ -6,6 +6,7 @@ import 'package:voxa/widgets/app_toast.dart';
 
 /// Pumps [child] in a themed app, the same way `VoxaApp` builds (theme,
 /// skeleton config), with the given text scale, motion setting and theme.
+/// [wrap] wraps the whole app (e.g. in a `ProviderScope`).
 Future<void> pumpThemed(
   WidgetTester tester,
   Widget child, {
@@ -13,23 +14,24 @@ Future<void> pumpThemed(
   bool reduceMotion = false,
   bool dark = false,
   bool wrapInScaffold = true,
+  Widget Function(Widget app)? wrap,
 }) async {
   addTearDown(AppToast.dismissAll);
-  await tester.pumpWidget(
-    MaterialApp(
-      theme: AppTheme.light,
-      darkTheme: AppTheme.dark,
-      themeMode: dark ? ThemeMode.dark : ThemeMode.light,
-      builder: (context, inner) => MediaQuery(
-        data: MediaQuery.of(context).copyWith(
-          textScaler: TextScaler.linear(textScale),
-          disableAnimations: reduceMotion,
-        ),
-        child: Builder(builder: (context) => appSkeletonConfig(context, inner)),
+  final app = MaterialApp(
+    theme: AppTheme.light,
+    darkTheme: AppTheme.dark,
+    themeMode: dark ? ThemeMode.dark : ThemeMode.light,
+    builder: (context, inner) => MediaQuery(
+      data: MediaQuery.of(context).copyWith(
+        textScaler: TextScaler.linear(textScale),
+        disableAnimations: reduceMotion,
       ),
-      home: wrapInScaffold ? Scaffold(body: child) : child,
+      child: Builder(builder: (context) => appSkeletonConfig(context, inner)),
     ),
+    home: wrapInScaffold ? Scaffold(body: child) : child,
   );
+  // [wrap] puts e.g. a ProviderScope above the app.
+  await tester.pumpWidget(wrap == null ? app : wrap(app));
 }
 
 /// Sets the test window to [size] logical pixels for the rest of the test.
