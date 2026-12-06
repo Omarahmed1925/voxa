@@ -1,22 +1,52 @@
 # Factory Backlog
 
-Queue of features waiting for `/factory next` to process them.
+Queue of features waiting for `/factory next` / `/flutter-factory next`. Each processes the first unchecked item under **Backlog Items**. Improve items are run with `/improve` and live in their own section, so `next` never picks them.
 
 ## Backlog Items
 
-Add items below using the checkbox format. The `/factory next` command processes the first unchecked item.
+- [ ] **Voxa stage 3 — Conversations CRUD + Home screen** (docs/voxa-spec.md build order step 3)
+  - Carry forward: factory/002-voxa-auth/decision.md "Carry-forward to next job" and the follow-ups in factory/improvements/2026-12-06-output-files-log-capture/decision.md:
+    - in-memory secure-storage token cache
+    - the stale-session TOKEN_INVALID race
+    - the mobile log-capture test through `debugPrint`, with error paths and a negative control
+    - the unexplained device-log line
+    - Postgres `log_error_verbosity=terse`
+- [ ] **Voxa design system + component library** (AppToast, skeletons, motion tokens). Design direction gets approval first:
+  - Propose the brand, palette (light/dark + StatusColors), typography and component look in mobile/DESIGN_SYSTEM.md, following the design-direction sequence in .claude/skills/flutter/ui-system.md §11.
+  - Get human approval of the direction before implementing.
+  - Then build the AppTheme tokens, AppMotion, skeleton config, AppToast and shared components per ui-system.md.
+  - Don't redesign existing screens beyond adopting the components.
+- [ ] **Voxa stage 4 — Non-streaming Gemini chat + Assistant screen with text input** (spec step 4). The Gemini key stays backend-only; the app never calls the AI provider.
+- [ ] **Voxa stage 5 — Voice input (STT) + TTS replies** (spec step 5)
+- [ ] **Voxa stage 6 — Streaming chat via SSE** (spec step 6)
+- [ ] **Voxa stage 7 — Image generation (feature-flagged) + /assist intent routing + Gallery** (spec step 7)
+- [ ] **Voxa stage 8 — Rate limiting + usage screen** (spec step 8). Includes login/register rate limiting and lockout, carried from job 002.
+- [ ] **Voxa stage 9 — Tests, CI, README, polish** (spec step 9)
+- [ ] **Account deletion** (store requirement, before release): in-app account deletion plus a web deletion link (Google Play and App Store). Deletes the account and all user data, and revokes tokens. Re-check the store rules first (see the improve queue).
+- [ ] **Release job** (`Release: yes`): all reviewers on opus over the full diff since the last `release-*` tag; reviewer-ui threshold ≥ 90.
+  - Release blockers to clear: privacy policy, Data safety / App Privacy, iOS privacy manifest, App Review demo account, release signing with an upload key, HTTPS, iOS deployment target 15.0, a fresh release-manifest check, Android auto-backup exclusion for secure storage.
+  - Tag `release-YYYY-MM-DD` on merge.
 
-- [ ] improve: google play target sdk rule — `/improve google play target sdk`: confirm the current Play target API requirement from Google's official Play Console Help / developer policy page (cite URL), update knowledge/store-google-play.md (source + verified date; it still says API 34), check mobile targetSdk matches. Single sourced rule: record "eval skipped: single sourced rule, no eval tasks yet" in eval.md.
-  - Also flagged by job 002 store review (factory/002-voxa-auth/round-1/review-store-compliance.md), re-verify with official sources: Play account-deletion policy incl. web deletion link (store-google-play.md:61-66); Apple 5.1.1(v) account deletion (store-app-store.md:50-55); Apple 4.8 Sign in with Apple wording (store-app-store.md:111-116); unsourced Play "standard sign-in options" rule (store-google-play.md:115-120, source or delete); "sign-in only when core" rules (store-app-store.md:118-123, store-google-play.md:122-127); min API "21" → "Flutter SDK default (24)" (store-google-play.md:18-23); add iOS deployment target ≥ Flutter minimum (15.0) + Apple minimum Xcode/SDK for uploads; Play upload-key signing; privacy manifest / privacy policy / Data safety / App Privacy rules.
-- [ ] Voxa design system + component library (AppToast, skeletons, motion tokens) — design direction for approval first: propose brand, palette (light/dark + StatusColors), typography and component look in mobile/DESIGN_SYSTEM.md and get human approval of the direction before implementing; then build AppTheme tokens, AppMotion, skeleton config, AppToast, shared components per .claude/skills/flutter/ui-system.md. Do not redesign existing screens beyond adopting the components.
-- [ ] Add dark mode toggle
-- [ ] Implement rate limiting on API endpoints
-- [ ] Add user authentication via OAuth
-- [ ] Create admin dashboard
-- [ ] Add export to CSV functionality
+## Improve Queue (`/improve`)
+
+- [ ] improve: google play target sdk rule — `/improve google play target sdk`:
+  - Confirm the current Play target API requirement from Google's official Play Console Help / developer policy page (cite the URL).
+  - Update knowledge/store-google-play.md with the source and verified date; it still says API 34.
+  - Check that the mobile targetSdk matches.
+  - It's a single sourced rule: record "eval skipped: single sourced rule, no eval tasks yet" in eval.md.
+  - The job 002 store review (factory/002-voxa-auth/round-1/review-store-compliance.md) also flagged these for re-verification with official sources:
+    - Play account-deletion policy, including the web deletion link (store-google-play.md:61-66)
+    - Apple 5.1.1(v) account deletion (store-app-store.md:50-55)
+    - Apple 4.8 Sign in with Apple wording (store-app-store.md:111-116)
+    - the unsourced Play "standard sign-in options" rule (store-google-play.md:115-120): source it or delete it
+    - the "sign-in only when core" rules (store-app-store.md:118-123, store-google-play.md:122-127)
+    - min API "21" → "Flutter SDK default (24)" (store-google-play.md:18-23)
+    - add: iOS deployment target ≥ the Flutter minimum (15.0), and Apple's minimum Xcode/SDK for uploads
+    - Play upload-key signing
+    - privacy manifest / privacy policy / Data safety / App Privacy rules
 
 ## Completed
 
-Checked items are archived here after they move through the factory.
-
 - [x] 001-voxa-scaffold — Voxa stage 1: scaffold + health check (APPROVE, merged 2026-12-05)
+- [x] 002-voxa-auth — Voxa stage 2: authentication (APPROVE after 2 rounds, merged 2026-12-06)
+- [x] improve 2026-12-06-output-files-log-capture — agent output contract + real-stack log-capture tests (ADOPT, eval skipped: no eval tasks yet)
