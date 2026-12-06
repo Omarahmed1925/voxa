@@ -4,7 +4,7 @@ Load this file for any job that touches `presentation/`, theme, or widgets. It i
 
 Examples use `package:material_ui/material_ui.dart` (Material moved out of the framework; `package:flutter/material.dart` is deprecated from Flutter 3.47). `material_ui` does not re-export everything: `SemanticsService` needs `package:flutter/semantics.dart`, and `HapticFeedback` needs `package:flutter/services.dart`.
 
-Provenance: drafted 2026-12-06 from Material Design 3, the Apple HIG, the package sources and a compile probe on Flutter 3.50.2. The anti-generic rules (§1), the 6 screen questions (§8) and the rubric (§9) were drafted by the assistant and are **pending human review**.
+Provenance: the owner's UI/UX system (`docs/ui-ux-system.md`) is the source for the principles, the anti-generic rules (§1), the component list (§4), the package candidates (§10), the 6 screen questions (§8), the rubric (§9) and the design-system contents (§11). It was reconciled 2026-12-06. Material 3, the Apple HIG and package sources add the concrete numbers and Flutter specifics, and a compile probe on Flutter 3.50.2 backs the package choices.
 
 ---
 
@@ -18,18 +18,47 @@ Provenance: drafted 2026-12-06 from Material Design 3, the Apple HIG, the packag
 6. **Accessible by construction**: 48dp targets, semantics, 4.5:1 contrast, 200% text, dark mode.
 7. **Verified with real pixels.** No visual claim without screenshots (see `visual-review.md`).
 
-### Anti-generic design rules
-A screen fails review when it looks like an unstyled template. Check each:
-- [ ] A clear focal point and a visible type hierarchy (at most 3 text sizes per screen), not a stack of same-weight text.
-- [ ] Brand color used with intent: the primary action plus accents, not every surface.
-- [ ] Surfaces are layered with the M3 surface-container roles, not white-on-white or grey boxes.
-- [ ] Spacing follows the scale with rhythm (related items closer, groups further apart), not uniform 16dp everywhere.
-- [ ] Shapes and radii are consistent per component type, from tokens.
-- [ ] Icons come from one family, at consistent size and weight, each with a meaning.
-- [ ] Empty and error states have an icon or illustration, a one-line explanation and a next action, never just "No data".
-- [ ] Copy is specific and human ("Couldn't save your note"), never developer text ("Error 500", "backend").
-- [ ] No default-looking widgets left unthemed: raw `SnackBar`, bare `CircularProgressIndicator` on a page, unstyled `TextField` underline, default blue.
-- [ ] Dark theme designed, not inverted: check contrast and elevation tint in dark mode too.
+### Anti-generic design rules (owner's rules)
+Every design decision must serve a purpose. Don't confuse minimalism with an empty or boring app.
+
+**Strictly avoid:**
+- excessive gradients
+- random colors
+- excessive rounded cards
+- cards inside cards
+- unnecessary borders
+- excessive shadows
+- random spacing
+- inconsistent typography
+- generic dashboard layouts
+- excessive pill-shaped components
+- unnecessary decorative icons
+- excessive animations
+- poorly aligned elements
+- unnecessary text
+- generic placeholder content
+- visual clutter
+
+**Prioritize:**
+- strong visual hierarchy
+- intentional whitespace
+- professional typography
+- consistent alignment
+- purposeful use of color
+- high-quality imagery
+- clear information architecture
+- a distinctive visual identity
+- appropriate information density
+- natural interactions
+- polished micro-interactions
+
+Don't copy another app; establish this app's own identity (DESIGN_SYSTEM.md).
+
+**Project additions** (enforce the rules above in Flutter terms):
+- [ ] No unthemed defaults: no raw `SnackBar`, no page-level spinner, no default underline fields, no default blue.
+- [ ] Surfaces are layered with the M3 surface-container roles, not ad-hoc greys or extra borders and shadows.
+- [ ] Empty and error states have an icon, one line of text and a next action. Copy is human, never developer text ("Error 500", "backend").
+- [ ] The dark theme is designed and checked in a real screenshot, not just inverted.
 
 ---
 
@@ -77,15 +106,16 @@ abstract final class AppTheme {
 
 ## 4. Component library (shared widgets, `presentation/widgets/`)
 
-Build these once per app, styled only from tokens, and record their look in DESIGN_SYSTEM.md:
-- `AppButton` (primary / secondary / text / destructive, with loading state; the spinner lives *inside* the button)
-- `AppTextField` (+ email/password/name variants: keyboard type, autofill hints, input action)
-- `AppToast` (§6)
-- Skeletons: `AppSkeleton` wrapper + per-list skeleton item builders (§5)
+Create or improve these where the app needs them. They follow the design system only, and none are built speculatively; avoid abstractions without a practical benefit.
+- Buttons: primary, secondary, icon. Loading spinners live *inside* buttons.
+- Text fields (+ email/password/name variants with keyboard type, autofill hints and input action) and search bars
+- Navigation bars, app bars, bottom sheets, dialogs (confirm / destructive confirm)
+- Cards (no cards inside cards), chips and filters, list items, section headers, image components (cached, with placeholder and error states)
+- Skeleton loaders (§5), empty states, error states
+- `AppToast` (§6), which replaces the default toasts and snackbars
 - `StateView` / `AsyncStateSwitcher`: an AnimatedSwitcher over loading → content → empty → error (§7)
-- `EmptyState`, `ErrorState` (icon, title, one line, action)
-- `AppDialog` (confirm / destructive confirm), `AppBottomSheet`
-- `SectionHeader`, `AppListTile`, `AppCard`, `AppAvatar` (only what the app actually needs; no speculative components)
+
+Record each component's look (radius, padding, variants) in DESIGN_SYSTEM.md.
 
 ## 5. Loading = skeletons (rule)
 
@@ -175,53 +205,90 @@ static bool reduced(BuildContext c) =>
 - **Press feedback**: Material ink or a scale ≥ 0.97 over `short`. Add **light haptics** on key actions only (submit, toggle, destructive confirm), via `HapticFeedback.selectionClick()` / `lightImpact()`, never on every tap.
 - **No jank**: animate transforms and opacity, not layout. In lists, animate the item widget, not the whole list. Never call `setState` per frame on a parent of the list. Wrap heavy animated subtrees in `RepaintBoundary`. Apple HIG: "Add motion purposefully … Don't add motion for the sake of adding motion"; "Make motion optional."
 
-## 8. Screen checklist: the 6 questions
+## 8. Screen checklist: the 6 questions (owner's)
 
-The builder answers these in `factory/<job-id>/evidence/README.md` for every new or changed screen, and the reviewers check them:
-1. **Job:** what is the one thing the user comes here to do, and what is the primary action?
-2. **States:** what does each state look like (loading skeleton, empty, error with recovery, partial, success), and how do they transition?
-3. **Hierarchy:** what is seen first, second and third, and does the layout make that obvious within one second?
-4. **Feedback:** for every action, what is shown on press, while in progress, on success and on failure? Can the user undo or retry?
-5. **Adaptivity:** does it hold at 320dp wide, on a tablet, in landscape, at 200% text and in dark mode, without overflow or clipped text?
-6. **Accessibility:** 48dp targets, semantic labels on icons and images, logical focus/reading order, 4.5:1 text contrast (3:1 large text), reduced motion honored?
+Every screen must answer these. The builder writes the answers in `factory/<job-id>/evidence/README.md` for each new or changed screen, and the reviewers check them:
+1. What is the purpose of this screen?
+2. What should the user notice first?
+3. What is the primary action?
+4. Is the information easy to understand?
+5. Can the user complete their task with minimal friction?
+6. What happens when something goes wrong?
 
-## 9. Scoring rubric (reviewer-ui, out of 100)
+Checked alongside (M3/HIG specifics):
+- loading uses a skeleton (§5);
+- empty and error states have a recovery action;
+- touch targets ≥ 48dp;
+- text contrast ≥ 4.5:1 (3:1 for large text);
+- no overflow at 320dp, on tablet or at 200% text;
+- reduced motion honored.
 
-| Area | Points | Full marks when |
+## 9. Scoring rubric (owner's; reviewer-ui, out of 100)
+
+Score each **changed screen**, 10 points per area:
+
+| Area | /10 | Look for (observable evidence) |
 |---|---|---|
-| Hierarchy & layout | 15 | Clear focal point and primary action; spacing rhythm on the scale; aligned grid |
-| Tokens & consistency | 15 | No literals; shared components reused; radii and icons consistent with DESIGN_SYSTEM.md |
-| Typography | 10 | TextTheme roles only; ≤ 3 sizes per screen; readable line length and height |
-| Color & contrast (light + dark) | 15 | Scheme roles used with intent; AA contrast in both themes; dark mode designed |
-| States | 15 | Skeleton loading, empty, error with recovery and success all present and styled |
-| Feedback & motion | 10 | AppToast and dialogs used correctly; motion tokens; reduced motion honored; press feedback |
-| Responsiveness & text scale | 10 | No overflow at 320dp, tablet or 200% text (widget tests + large-text screenshot) |
-| Accessibility | 10 | 48dp targets, semantics labels, focus order, announcements |
+| Visual hierarchy | 10 | The focal point and primary action are obvious within one second |
+| Typography | 10 | TextTheme roles only; a clear scale; readable line length and height |
+| Color consistency | 10 | Scheme roles used with intent; no random colors; dark mode designed |
+| Spacing and alignment | 10 | On the spacing scale with rhythm; consistent alignment and grid |
+| Component quality | 10 | Shared components, consistent with DESIGN_SYSTEM.md; no unthemed defaults |
+| Usability | 10 | The 6 questions answered well; minimal friction; good feedback; recovery from errors |
+| Accessibility | 10 | ≥ 48dp targets; AA contrast (4.5:1 text, 3:1 large); semantics labels; announcements; reduced motion |
+| Responsiveness | 10 | No overflow at 320dp, on tablet or at 200% text (tests + large-text screenshot) |
+| Visual originality | 10 | A distinctive identity; none of the "strictly avoid" patterns (§1) |
+| Overall polish | 10 | Micro-interactions, states and details feel finished in light and dark |
 
-- **PASS** needs ≥ 85 during development and ≥ 90 for release jobs.
-- **Any blocking finding forces CHANGES regardless of score**: AA contrast failure, overflow or clipped text, a missing designed state, a page-level spinner, raw SnackBar, hardcoded color/size/duration, or no real screenshots for changed screens.
-- Show the per-area score with evidence (screenshot file or file:line) for each deduction.
+- Scores must be justified with observable evidence: a screenshot file, or `file:line`. Never inflate scores to declare completion.
+- **Factory thresholds:** PASS needs ≥ 85 during development and ≥ 90 for release jobs. The owner's aim is ≥ 90, so a development PASS between 85 and 89 lists what would reach 90.
+- **Any blocking finding forces CHANGES regardless of score:**
+  - an AA contrast failure
+  - overflow or clipped text
+  - a missing designed state
+  - a page-level spinner
+  - a raw SnackBar
+  - a hardcoded color, size or duration
+  - no real screenshots for a changed screen
 
 ## 10. Packages policy
 
-- Approved UI packages (verified on Flutter 3.50.2 + material_ui 1.12.0 on 2026-12-06): `skeletonizer` ^3.0.0, `animations` ^3.0.0, `flutter_animate` ^4.5.2. No toast package (custom `AppToast`).
-- Adding any other UI package needs four things:
-  1. a pub.dev check: publisher, points, last release date and SDK constraints;
-  2. a compile-and-test probe on the pinned Flutter version;
-  3. a reason a ~200-line widget can't do the job;
-  4. a line in DESIGN_SYSTEM.md.
-- Prefer packages published by `flutter.dev` or verified publishers. Avoid any package that hardcodes `package:flutter/material.dart` colors you can't theme.
+- **Approved** (verified on Flutter 3.50.2 + material_ui 1.12.0 on 2026-12-06): `skeletonizer` ^3.0.0, `animations` ^3.0.0, `flutter_animate` ^4.5.2. No toast package; `AppToast` is a custom widget.
+- **Candidates** (evaluate when a job needs them; not yet verified): `google_fonts`, `flutter_svg`, `cached_network_image`, `lucide_icons_flutter`, `shadcn_ui`. `shadcn_ui` brings its own design language and theming; adopt it only as a deliberate DESIGN_SYSTEM.md decision, not alongside Material by accident.
+- Before adding any package, check four things:
+  1. compatibility, maintenance status (publisher, points, last release) and existing dependencies;
+  2. performance and app-size implications;
+  3. a compile-and-test probe on the pinned Flutter version;
+  4. a reason a native Flutter solution of equivalent quality isn't enough.
+
+  Record the package in DESIGN_SYSTEM.md. Don't install unnecessary dependencies.
 - Re-verify the approved list whenever Flutter is upgraded (knowledge/flutter-conventions.md: after a Flutter upgrade, rebuild).
 
 ## 11. Per-app `DESIGN_SYSTEM.md` (at the Flutter project root)
 
-It holds the identity, not the method:
-- Brand: personality in 3 words and a do/don't mood list.
-- Palette: seed and brand colors, `StatusColors` values for light and dark, and contrast checks.
-- Typography: font families, licensing, the TextTheme role mapping.
-- Tokens: the concrete spacing, radius and elevation choices for this app (subset or extension of §3).
-- Components: the look of each §4 component (radius, padding, variants) with a screenshot per component once built.
-- Motion: any app-specific transitions (still from §7 tokens).
-- Approved packages actually used, with versions.
+It holds the identity, not the method. It defines and documents:
+- brand identity
+- primary, secondary and semantic colors (`StatusColors`)
+- background and surface colors
+- light and dark themes
+- typography scale, font families and weights
+- spacing, radius and elevation/shadow scales
+- iconography (one family)
+- animation durations and curves (from §7)
+- responsive breakpoints
+- accessibility requirements
+- component styling (a screenshot per §4 component once built)
+- navigation patterns
+- the approved packages actually used, with versions
 
-Agents read it before any UI work. Changing it is a design decision, so it goes through the factory and needs human approval of the direction.
+Implement it with `ThemeData`, `ColorScheme`, `TextTheme`, `ThemeExtension` and tokens (§2), with no hardcoded styling.
+
+**Design direction comes first.** The design-system job runs in this order:
+1. Research references (Mobbin, Dribbble, Refero, Figma Community, the Apple HIG, Material 3). Analyze their hierarchy, type, color, spacing, navigation, components, density, interactions, accessibility and micro-interactions. If browsing is unavailable, ask the owner for references.
+2. Propose a distinctive visual direction, never a copy.
+3. Get the owner's approval before building on it.
+4. Build the tokens and components.
+5. Build one representative screen as a proof, with screenshots and review.
+6. Roll it out in small, reviewable jobs.
+
+Agents read DESIGN_SYSTEM.md before any UI work. Changing it is a design decision, so it goes through the factory and needs the owner's approval of the direction.

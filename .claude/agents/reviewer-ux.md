@@ -28,13 +28,13 @@ You will receive:
 ## Review process
 
 1. **Acceptance criteria**: is each one satisfied, with evidence?
-2. **The 6 screen questions** for every new or changed screen. Check the builder's answers against the code and the screenshots (open them with Read):
-   1. the job and primary action
-   2. the states
-   3. the hierarchy
-   4. feedback
-   5. adaptivity
-   6. accessibility
+2. **The 6 screen questions** (ui-system.md §8) for every new or changed screen. Check the builder's answers in `evidence/README.md` against the code and the screenshots (open them with Read):
+   1. What is the purpose of this screen?
+   2. What should the user notice first?
+   3. What is the primary action?
+   4. Is the information easy to understand?
+   5. Can the user complete their task with minimal friction?
+   6. What happens when something goes wrong?
 3. **States**:
    - Loading is a skeleton shaped like the content, never a page spinner.
    - Empty and error states have a next action, and errors can be recovered.

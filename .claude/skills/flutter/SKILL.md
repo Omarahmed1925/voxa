@@ -496,13 +496,10 @@ For any work touching screens, widgets, or theme, also read [ui-system.md](ui-sy
 - **Motion = tokens** (`AppMotion` short 150 / medium 250 / long 400ms, M3 easing). Page transitions are set once (animations package); entrances via flutter_animate; `AnimatedSwitcher` for state changes; light haptics only on key actions. When `MediaQuery.disableAnimationsOf || reduceMotionOf` is true, use instant or fade only. No jank in lists.
 - Touch targets ≥ 48dp; text contrast ≥ 4.5:1; layouts survive 320dp, tablet, and 200% text (widget tests).
 
-**Anti-generic checklist:**
-- [ ] Clear focal point; ≤ 3 text sizes per screen from TextTheme roles
-- [ ] Brand color used with intent, not on every surface; surfaces layered with M3 container roles
-- [ ] Spacing on the scale with rhythm; consistent radii and one icon family
-- [ ] Empty and error states have an icon, one line of text and an action; human copy, no developer text
-- [ ] No unthemed defaults (raw SnackBar, page spinner, default underline fields, default blue)
-- [ ] Dark theme designed and checked in a real screenshot
+**Anti-generic rules** (owner's, full list in ui-system.md §1). Every decision serves a purpose.
+- **Avoid:** excess gradients, shadows, borders, pills and rounded cards; cards in cards; random colors and spacing; inconsistent type; generic dashboards; decorative icons; excess animation; misalignment; filler text or placeholders; clutter.
+- **Prioritize:** hierarchy, intentional whitespace, professional type, alignment, purposeful color, quality imagery, clear information architecture, distinctive identity, right density, natural and polished interactions.
+- Each screen answers the 6 questions (§8 there): purpose, what the user notices first, primary action, clarity, friction, what happens when something goes wrong.
 
 **Verification:** never claim visual verification without real screenshots (light, dark and large text for each changed screen). The reviewer-ui score (rubric in ui-system.md §9) must be ≥ 85 to PASS during development and ≥ 90 for release.
 

@@ -4,6 +4,25 @@
 
 ---
 
+## 2026-12-06 — UI/UX system reconciled with the owner's document
+
+**Improvements**: `.claude/skills/flutter/ui-system.md`, SKILL.md §14A, reviewer-ux
+
+**Changes**:
+- The 6 screen questions, the anti-generic rules ("strictly avoid" / "prioritize") and the rubric (10 areas × 10) now come from `docs/ui-ux-system.md` and replace the assistant's drafts.
+- The M3/HIG specifics are kept as project additions: 48dp targets, AA contrast, 200% text, reduced motion, M3 surface roles, and no unthemed defaults.
+- The component list and DESIGN_SYSTEM.md contents were extended from the owner's document. A design-direction sequence was added for the design-system job. Package candidates were added but not yet verified: google_fonts, flutter_svg, cached_network_image, lucide_icons_flutter, shadcn_ui.
+- Unchanged:
+  - the factory thresholds (≥ 85 development, ≥ 90 release);
+  - the blocking findings that force CHANGES;
+  - the one-pass builder self-check;
+  - the AppToast rules, which remain the owner's deliberate choices.
+- The "pending human review" marks were removed.
+
+**Sources**: `docs/ui-ux-system.md` (owner), plus the sources in the entry below.
+
+---
+
 ## 2026-12-06 — Flutter UI/UX system (human-directed factory-rule change)
 
 **Improvements**: flutter-conventions, .claude/skills/flutter (ui-system.md, visual-review.md, §14A), reviewer-ui/ux/code/performance, builder, approver, flutter-factory routing
@@ -21,7 +40,7 @@
 - A compile and widget-test probe on Flutter 3.50.2 + material_ui 1.12.0.
 - All read or run 2026-12-06.
 
-**Rationale**: Directed by the project owner as a factory-rule change, so no eval cycle was run (no eval tasks exist yet). The 6 screen questions, the anti-generic rules and the UI rubric in `ui-system.md` were drafted by the assistant from these sources, because the intended source document was not available. They are pending human review.
+**Rationale**: Directed by the project owner as a factory-rule change, so no eval cycle was run (no eval tasks exist yet). The 6 screen questions, the anti-generic rules and the UI rubric in `ui-system.md` were drafted by the assistant from these sources, because the intended source document was not available. They were reconciled with the owner's document on 2026-12-06 (see the entry above).
 
 ---
 
