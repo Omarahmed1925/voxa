@@ -9,7 +9,7 @@ The app never talks to the AI provider directly. The Gemini API key lives only o
 | Stage | Scope | Status |
 |---|---|---|
 | 1 | Scaffold both projects + docker compose + health endpoint, Flutter hits it | Done |
-| 2 | Auth (register/login/refresh/logout) backend + Flutter screens + token storage | Pending |
+| 2 | Auth (register/login/refresh/logout) backend + Flutter screens + token storage | Done |
 | 3 | Conversations CRUD + Home screen | Pending |
 | 4 | Non-streaming Gemini chat + Assistant screen with text input | Pending |
 | 5 | Voice input (STT) + TTS replies | Pending |
@@ -68,17 +68,48 @@ flutter run --dart-define=API_BASE_URL=http://192.168.1.20:8080
 
 Cleartext HTTP is allowed only in debug builds (`android/app/src/debug/AndroidManifest.xml`). Release builds need an HTTPS backend.
 
-The stage-1 app shows a splash screen with `Backend connected · v<version>`. If the backend is unreachable, it shows an error with a **Retry** button.
+The app starts on a splash screen that checks the backend. If the backend is unreachable, it shows an error with a **Retry** button.
+Otherwise it restores the stored session (`GET /api/v1/me`) and opens Home (`Hi, <name>` + **Log out**), or Login / Register when there is no session.
+Tokens are kept only in `flutter_secure_storage` (Keychain / Android Keystore).
+
+## Auth
+
+| Endpoint | Auth | Success | Errors |
+|---|---|---|---|
+| `POST /api/v1/auth/register` `{email, password, displayName}` | public | 201 `{accessToken, refreshToken, user}` | 400 `VALIDATION_ERROR`, 409 `EMAIL_TAKEN` |
+| `POST /api/v1/auth/login` `{email, password}` | public | 200 same shape | 400, 401 `INVALID_CREDENTIALS` |
+| `POST /api/v1/auth/refresh` `{refreshToken}` | public | 200 new pair | 400, 401 `TOKEN_EXPIRED` / `TOKEN_INVALID` |
+| `POST /api/v1/auth/logout` `{refreshToken}` | public | 204 (idempotent) | 400 |
+| `GET /api/v1/me` | `Authorization: Bearer <accessToken>` | 200 `{id, email, displayName, createdAt}` | 401 `UNAUTHORIZED` / `TOKEN_EXPIRED` / `TOKEN_INVALID` |
+
+```bash
+curl -s -X POST localhost:8080/api/v1/auth/register -H 'Content-Type: application/json'   -d '{"email":"omar@example.com","password":"s3cretpass","displayName":"Omar"}'
+curl -s localhost:8080/api/v1/me -H "Authorization: Bearer <accessToken>"
+```
+
+Rules: email is trimmed and lower-cased (unique in any letter case); password 8+ characters, at most 72 UTF-8 bytes, with a letter and a digit; display name 2-50 characters.
+In Swagger UI, use **Authorize** and paste the `accessToken` to call `/api/v1/me`.
+
+Access tokens are HS256 JWTs valid for 15 minutes; refresh tokens are random, stored only as SHA-256 hashes, and valid for 30 days.
+Every refresh revokes the presented refresh token and returns a new pair; presenting an already-used refresh token is treated as theft and revokes every session of that user.
+
+Security decisions (stage 2):
+- Login never reveals whether an email exists: both failures return the same 401, and the unknown-email path still runs a BCrypt check.
+- There is no refresh grace window. A client that loses a refresh response and retries with the old token ends all its sessions; the app's single-flight refresh keeps this rare.
+- Rotating `JWT_SECRET` invalidates all access tokens (clients refresh); refresh tokens are not affected because they are not JWTs.
+- Account lockout is deferred to stage 8 rate limiting: per-account lockout would let anyone lock out any user.
 
 ## Running tests
 
-Backend (no local JDK needed; the named volume caches Maven dependencies):
+Backend (no local JDK needed; the named volume caches Maven dependencies). The `*IntegrationTest` classes start
+`postgres:16-alpine` with Testcontainers, so Docker must be running and the container needs the Docker socket:
 
 ```bash
-docker run --rm -v "$PWD/backend":/app -v voxa-m2:/root/.m2 -w /app maven:3.9-eclipse-temurin-21 mvn -B verify
+docker run --rm -v "$PWD/backend":/app -v voxa-m2:/root/.m2   -v /var/run/docker.sock:/var/run/docker.sock -e TESTCONTAINERS_HOST_OVERRIDE=host.docker.internal   -w /app maven:3.9-eclipse-temurin-21 ./mvnw -B test
 ```
 
-On Windows Git Bash, use `MSYS_NO_PATHCONV=1` and `"$(pwd -W)/backend"` for the mount path.
+On Windows Git Bash, use `MSYS_NO_PATHCONV=1`, `"$(pwd -W)/backend"` for the mount path and `//var/run/docker.sock` for the socket.
+With a local JDK 21, `cd backend && ./mvnw test` works directly. Without Docker the integration tests fail (they are never skipped silently).
 
 Mobile:
 
@@ -89,7 +120,7 @@ flutter analyze
 flutter test
 ```
 
-CI (`.github/workflows/ci.yml`) runs the same commands on every push and pull request.
+CI (`.github/workflows/ci.yml`) runs the same commands on every push and pull request. The backend job runs `./mvnw -B verify` directly on the runner (JDK 21 via `actions/setup-java`), where Testcontainers uses the runner's Docker.
 
 ## Environment variables
 
@@ -100,7 +131,9 @@ CI (`.github/workflows/ci.yml`) runs the same commands on every push and pull re
 | `POSTGRES_PASSWORD` | `change-me-local-only` | postgres, backend (`DB_PASSWORD`) | Placeholder; works locally as-is |
 | `POSTGRES_HOST_PORT` | *(unset, default 5432)* | compose | Optional; host port for Postgres on 127.0.0.1 |
 | `SPRING_PROFILES_ACTIVE` | `dev` | backend | Use `prod` for deployments |
-| `JWT_SECRET` | `change-me-to-a-long-random-string` | backend | Not used until stage 2 |
+| `JWT_SECRET` | `change-me-to-a-long-random-string` | backend | HS256 signing key, at least 32 bytes; generate with `openssl rand -base64 48`. The placeholder is accepted only in the `dev` profile (with a warning); `prod` refuses to start with it |
+| `JWT_ACCESS_TOKEN_TTL` | *(unset, default `PT15M`)* | backend | Optional ISO-8601 duration |
+| `JWT_REFRESH_TOKEN_TTL` | *(unset, default `P30D`)* | backend | Optional ISO-8601 duration |
 | `GEMINI_API_KEY` | *(empty)* | backend | Never commit it; get one from Google AI Studio |
 | `GEMINI_CHAT_MODEL` | `TODO-confirm-current-model-id` | backend | Confirm current IDs at https://ai.google.dev/gemini-api/docs/models (stage 4) |
 | `GEMINI_IMAGE_MODEL` | `TODO-confirm-current-model-id` | backend | As above (stage 7) |
@@ -108,5 +141,14 @@ CI (`.github/workflows/ci.yml`) runs the same commands on every push and pull re
 
 `docker-compose.yml` passes these to the backend as `DB_HOST=postgres`, `DB_PORT=5432`, `DB_NAME`, `DB_USERNAME`, `DB_PASSWORD` and `UPLOADS_DIR=/app/uploads`.
 In the `prod` profile, every database variable is required and has no default.
+The backend refuses to start when `JWT_SECRET` or a database variable is missing, and the error names the variable.
+
+## Pending before release
+
+- In-app account deletion (required by the App Store and Google Play once accounts exist), planned for a later stage (proposed: stage 8 Profile screen, `DELETE /api/v1/me`).
+- Privacy policy and the Play Data Safety / App Store App Privacy declarations (email and display name are collected).
+- Cleanup job for expired and revoked refresh tokens.
+- Rate limiting / brute-force protection (stage 8).
+- HTTPS for release builds; require `SPRING_PROFILES_ACTIVE=prod` explicitly (the default `dev` profile accepts the placeholder secret).
 
 The full README (architecture diagram, Gemini key guide, security decisions) arrives in stage 9.

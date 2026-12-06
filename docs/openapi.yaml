@@ -10,9 +10,159 @@ servers:
 - url: http://localhost:8080
   description: Generated server url
 tags:
+- name: Me
+  description: The signed-in user
+- name: Auth
+  description: "Register, log in, refresh tokens, log out"
 - name: Health
   description: Service liveness
 paths:
+  /api/v1/auth/register:
+    post:
+      tags:
+      - Auth
+      summary: Create an account
+      description: Creates the user and returns a first token pair.
+      operationId: register
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RegisterRequest"
+        required: true
+      responses:
+        "201":
+          description: Account created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthResponse"
+        "400":
+          description: "VALIDATION_ERROR: invalid or missing field, or malformed JSON"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: "EMAIL_TAKEN: the email exists (in any letter case)"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/auth/refresh:
+    post:
+      tags:
+      - Auth
+      summary: Rotate the token pair
+      description: Revokes the presented refresh token and returns a new pair. Presenting
+        a token that was already used revokes every token of the user.
+      operationId: refresh
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RefreshRequest"
+        required: true
+      responses:
+        "200":
+          description: New token pair
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthResponse"
+        "400":
+          description: "VALIDATION_ERROR: blank or missing refreshToken"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: "TOKEN_EXPIRED: the refresh token expired. TOKEN_INVALID: unknown,\
+            \ revoked or reused refresh token"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/auth/logout:
+    post:
+      tags:
+      - Auth
+      summary: Log out
+      description: "Revokes only the presented refresh token. Idempotent: unknown,\
+        \ revoked or expired tokens also return 204. Needs no access token."
+      operationId: logout
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LogoutRequest"
+        required: true
+      responses:
+        "204":
+          description: Logged out (or nothing to do)
+        "400":
+          description: "VALIDATION_ERROR: blank or missing refreshToken"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/auth/login:
+    post:
+      tags:
+      - Auth
+      summary: Log in
+      description: "Each login creates a new refresh token, so several devices can\
+        \ be logged in at once."
+      operationId: login
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginRequest"
+        required: true
+      responses:
+        "200":
+          description: Logged in
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthResponse"
+        "400":
+          description: "VALIDATION_ERROR: blank or missing field, or malformed JSON"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: "INVALID_CREDENTIALS: unknown email or wrong password (the\
+            \ response does not say which)"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/me:
+    get:
+      tags:
+      - Me
+      summary: Current user
+      description: Used by the app on start to check the stored session.
+      operationId: me
+      responses:
+        "200":
+          description: The signed-in user
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserResponse"
+        "401":
+          description: "UNAUTHORIZED: no access token. TOKEN_EXPIRED: refresh and\
+            \ retry. TOKEN_INVALID: log in again"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+      security:
+      - bearerAuth: []
   /api/v1/health:
     get:
       tags:
@@ -35,23 +185,65 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
 components:
   schemas:
-    HealthResponse:
+    RegisterRequest:
       type: object
-      description: Backend liveness information
+      description: New account. Email is trimmed and lower-cased; the display name
+        is trimmed.
       properties:
-        status:
+        email:
           type: string
-          description: Always UP when the service answers
-          example: UP
-        version:
+          example: omar@example.com
+          maxLength: 254
+          minLength: 0
+          pattern: "^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$"
+        password:
           type: string
-          description: Backend application version
-          example: 0.1.0
-        time:
+          format: password
+          description: "8+ characters, at most 72 UTF-8 bytes, at least one letter\
+            \ and one digit"
+          example: s3cretpass
+          minLength: 1
+        displayName:
+          type: string
+          example: Omar
+          maxLength: 50
+          minLength: 2
+      required:
+      - displayName
+      - email
+      - password
+    AuthResponse:
+      type: object
+      description: A new token pair and the signed-in user
+      properties:
+        accessToken:
+          type: string
+          description: "JWT for the Authorization: Bearer header; valid for 15 minutes\
+            \ by default"
+        refreshToken:
+          type: string
+          description: Opaque single-use token for POST /api/v1/auth/refresh; valid
+            for 30 days by default
+        user:
+          $ref: "#/components/schemas/UserResponse"
+    UserResponse:
+      type: object
+      description: The signed-in user
+      properties:
+        id:
+          type: string
+          format: uuid
+          example: 0b6f7c3e-5d0a-4c1e-9a52-3f0f3b9e2a11
+        email:
+          type: string
+          example: omar@example.com
+        displayName:
+          type: string
+          example: Omar
+        createdAt:
           type: string
           format: date-time
-          description: Server time as an ISO-8601 UTC instant
-          example: 2026-12-05T21:30:00.123Z
+          example: 2026-12-06T10:00:00Z
     ErrorResponse:
       type: object
       description: Error body returned by every failing /api endpoint
@@ -69,3 +261,65 @@ components:
           format: date-time
           description: "When the error occurred, ISO-8601 UTC instant"
           example: 2026-12-05T21:30:00.123Z
+    RefreshRequest:
+      type: object
+      description: "The refresh token from the last AuthResponse. It is single-use:\
+        \ a successful refresh revokes it."
+      properties:
+        refreshToken:
+          type: string
+          example: 9fQ1m2...
+          maxLength: 256
+          minLength: 0
+      required:
+      - refreshToken
+    LogoutRequest:
+      type: object
+      description: The refresh token of the session to end. Only this token is revoked.
+      properties:
+        refreshToken:
+          type: string
+          example: 9fQ1m2...
+          maxLength: 256
+          minLength: 0
+      required:
+      - refreshToken
+    LoginRequest:
+      type: object
+      description: Credentials. Email is trimmed and lower-cased; the password is
+        used exactly as sent.
+      properties:
+        email:
+          type: string
+          example: omar@example.com
+          minLength: 1
+        password:
+          type: string
+          format: password
+          example: s3cretpass
+          minLength: 1
+      required:
+      - email
+      - password
+    HealthResponse:
+      type: object
+      description: Backend liveness information
+      properties:
+        status:
+          type: string
+          description: Always UP when the service answers
+          example: UP
+        version:
+          type: string
+          description: Backend application version
+          example: 0.1.0
+        time:
+          type: string
+          format: date-time
+          description: Server time as an ISO-8601 UTC instant
+          example: 2026-12-05T21:30:00.123Z
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
