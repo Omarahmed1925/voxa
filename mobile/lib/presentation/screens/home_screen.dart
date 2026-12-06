@@ -2,7 +2,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:voxa/core/theme/app_spacing.dart';
 import 'package:voxa/presentation/providers/auth_state_notifier.dart';
-import 'package:voxa/presentation/widgets/submit_button.dart';
 
 /// Stage-2 placeholder for the signed-in area; stage 3 replaces it with the
 /// conversation list.
@@ -25,7 +24,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     final auth = ref.watch(authStateProvider);
-    final displayName = auth is Authenticated ? auth.user.displayName : '';
+    final displayName = auth is Authenticated
+        ? auth.user.displayName.trim()
+        : '';
+    // The name is only empty for a frame while logging out; never show "Hi, ".
+    final greeting = displayName.isEmpty ? 'Hi!' : 'Hi, $displayName';
 
     return Scaffold(
       body: SafeArea(
@@ -36,15 +39,16 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
-                  'Hi, $displayName',
+                  greeting,
                   style: Theme.of(context).textTheme.headlineMedium,
                   textAlign: TextAlign.center,
                 ),
                 const SizedBox(height: AppSpacing.section),
-                SubmitButton(
-                  label: 'Log out',
-                  loading: _loggingOut,
-                  onPressed: _logout,
+                // A secondary action, so not the filled primary style.
+                OutlinedButton.icon(
+                  onPressed: _loggingOut ? null : _logout,
+                  icon: const Icon(Icons.logout),
+                  label: const Text('Log out'),
                 ),
               ],
             ),
