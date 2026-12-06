@@ -2,6 +2,8 @@ package com.omar.voxa.security;
 
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.ExpiredJwtException;
+import io.jsonwebtoken.Header;
+import io.jsonwebtoken.Jws;
 import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.JwtParser;
 import io.jsonwebtoken.Jwts;
@@ -25,6 +27,8 @@ public class JwtService {
 
     static final String TYPE_CLAIM = "type";
     static final String ACCESS_TYPE = "access";
+    /** The only accepted header {@code alg}. verifyWith(key) alone would also accept HS384/HS512 for a long key. */
+    static final String ALGORITHM = Jwts.SIG.HS256.getId();
 
     private final SecretKey key;
     private final Duration accessTokenTtl;
@@ -59,16 +63,25 @@ public class JwtService {
             return new AccessTokenResult.Invalid();
         }
         try {
-            Claims claims = parser.parseSignedClaims(token).getPayload();
+            Jws<Claims> jws = parser.parseSignedClaims(token);
+            if (!isHs256(jws.getHeader())) {
+                return new AccessTokenResult.Invalid();
+            }
+            Claims claims = jws.getPayload();
             if (!ACCESS_TYPE.equals(claims.get(TYPE_CLAIM, String.class)) || claims.getSubject() == null) {
                 return new AccessTokenResult.Invalid();
             }
             return new AccessTokenResult.Valid(UUID.fromString(claims.getSubject()));
         } catch (ExpiredJwtException e) {
-            return new AccessTokenResult.Expired();
+            // Thrown after the signature check; still only an HS256 token counts as "expired" (refreshable).
+            return isHs256(e.getHeader()) ? new AccessTokenResult.Expired() : new AccessTokenResult.Invalid();
         } catch (JwtException | IllegalArgumentException e) {
             // Malformed, bad signature, unsigned, wrong algorithm, missing or non-UUID subject.
             return new AccessTokenResult.Invalid();
         }
+    }
+
+    private static boolean isHs256(Header header) {
+        return header != null && ALGORITHM.equals(header.getAlgorithm());
     }
 }

@@ -140,4 +140,27 @@ class JwtServiceTest {
 
         assertThat(longSecret.parse(longSecret.issueAccessToken(USER_ID))).isEqualTo(new AccessTokenResult.Valid(USER_ID));
     }
+
+    @Test
+    void hs384AndHs512TokensSignedWithTheSameSecretAreInvalid() {
+        // A 64-byte secret (like `openssl rand -base64 48`) is strong enough for HS384/HS512 too, so
+        // verifyWith(key) alone would accept them. Only HS256 is accepted, valid or expired.
+        String secret = "b".repeat(64);
+        JwtService service = serviceAt(NOW, secret);
+        SecretKey longKey = Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));
+
+        for (var algorithm : java.util.List.of(Jwts.SIG.HS384, Jwts.SIG.HS512)) {
+            String valid = Jwts.builder().subject(USER_ID.toString()).claim("type", "access")
+                    .issuedAt(Date.from(NOW)).expiration(Date.from(NOW.plusSeconds(900)))
+                    .signWith(longKey, algorithm).compact();
+            String expired = Jwts.builder().subject(USER_ID.toString()).claim("type", "access")
+                    .issuedAt(Date.from(NOW.minusSeconds(1000))).expiration(Date.from(NOW.minusSeconds(100)))
+                    .signWith(longKey, algorithm).compact();
+
+            assertThat(service.parse(valid)).as(algorithm.getId()).isInstanceOf(AccessTokenResult.Invalid.class);
+            assertThat(service.parse(expired)).as(algorithm.getId() + " expired")
+                    .isInstanceOf(AccessTokenResult.Invalid.class);
+        }
+        assertThat(service.parse(service.issueAccessToken(USER_ID))).isEqualTo(new AccessTokenResult.Valid(USER_ID));
+    }
 }
