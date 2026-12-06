@@ -122,7 +122,7 @@ This is a summary. For detailed guidance, see `.claude/skills/flutter/SKILL.md`.
   - **Added**: 2026-12-06
   - **Last verified**: 2026-12-06
 
-- **Feedback via one top `AppToast`, never default SnackBars; critical decisions use a dialog**: top, below the safe area, themed semantic colors, swipe-dismiss, 4s auto-dismiss (longer with an action), max 2 visible, screen-reader announcement via `SemanticsService.sendAnnouncement`. No `showSnackBar` in feature code.
+- **Feedback via one top `AppToast`, never default SnackBars; critical decisions use a dialog**: top, below the safe area, themed semantic colors, swipe-dismiss, 4s auto-dismiss (longer with an action), one visible at a time (a new one replaces it; owner's choice 2026-12-06), screen-reader announcement via `SemanticsService.sendAnnouncement`. No `showSnackBar` in feature code.
   - **Why**: One consistent, accessible, themeable feedback surface.
     - M3 ranks dialogs "High priority… block app usage until the user takes a dialog action", and snackbars "Low priority".
     - `SemanticsService.announce` is deprecated in Flutter 3.50 in favor of `sendAnnouncement`.
