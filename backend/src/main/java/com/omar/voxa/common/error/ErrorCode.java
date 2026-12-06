@@ -13,8 +13,9 @@ public enum ErrorCode {
     TOKEN_EXPIRED(HttpStatus.UNAUTHORIZED, "The token has expired."),
     TOKEN_INVALID(HttpStatus.UNAUTHORIZED, "The token is invalid."),
     UNAUTHORIZED(HttpStatus.UNAUTHORIZED, "Authentication is required."),
-    // No roles exist yet; this keeps the shape ready for the stage-3 ownership checks.
-    FORBIDDEN(HttpStatus.FORBIDDEN, "You do not have permission to access this resource.");
+    // Unused: ownership checks answer 404 CONVERSATION_NOT_FOUND so other users' ids are never confirmed.
+    FORBIDDEN(HttpStatus.FORBIDDEN, "You do not have permission to access this resource."),
+    CONVERSATION_NOT_FOUND(HttpStatus.NOT_FOUND, "Conversation not found.");
 
     private final HttpStatus status;
     private final String defaultMessage;

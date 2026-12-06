@@ -20,8 +20,13 @@ import org.testcontainers.containers.PostgreSQLContainer;
 @TestPropertySource(properties = TestSecrets.JWT_SECRET_PROPERTY)
 public abstract class PostgresIntegrationTestBase {
 
+    /**
+     * Same server setting as docker compose: {@code log_error_verbosity=terse} keeps the DETAIL line (which can
+     * hold row values such as emails) out of the Postgres server log. fsync=off is the Testcontainers default.
+     */
     @ServiceConnection
-    static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine");
+    protected static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine")
+            .withCommand("postgres", "-c", "fsync=off", "-c", "log_error_verbosity=terse");
 
     static {
         POSTGRES.start();
