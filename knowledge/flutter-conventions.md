@@ -29,6 +29,13 @@ This is a summary. For detailed guidance, see `.claude/skills/flutter/SKILL.md`.
   - **Added**: 2026-12-05
   - **Last verified**: 2026-12-05
 
+- **Use the `-bin` Gradle distribution for app projects** (`distributionUrl=...gradle-<version>-bin.zip` in `android/gradle/wrapper/gradle-wrapper.properties`); `-all` only adds sources/docs.
+  - **Why**: `-all` is only useful for IDE navigation into Gradle sources; it is a much larger first download for every dev machine and CI runner with no build benefit (job 002 waited on a slow `-all` download before the first APK build).
+  - **Source(s)**: Gradle User Manual, "Gradle Wrapper" (https://docs.gradle.org/current/userguide/gradle_wrapper.html) — not fetched in this change; re-verify in next /improve cycle. Observed on this host 2026-12-05/06.
+  - **Scope**: [flutter] [android]
+  - **Added**: 2026-12-06
+  - **Last verified**: unverified (pending /improve)
+
 ---
 
 ## Architecture
