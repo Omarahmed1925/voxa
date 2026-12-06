@@ -513,3 +513,125 @@ After the app's access token expired (> 30 s), I relaunched. The app's `/me` got
 - iOS build/run: not possible on this Windows host.
 - The Swagger UI "Authorize" click-through (spec §7.4 step 4, screenshot optional) was not performed in a browser.
 - Unverified seed from spec §9: the Apple guideline 4.8 wording for "Sign in with Apple" was not re-checked. It does not trigger here, because sign-in is email/password only.
+
+## Round 2
+
+Scope: only the items the coordinator listed from the round-1 reviews (`factory/002-voxa-auth/round-1/`, committed in `b188ade`). Nothing else was changed.
+
+### Item → commit → test → evidence
+| ID | Source | Change (file:line) | Commit | Test | Evidence |
+|---|---|---|---|---|---|
+| **D1** (blocking) | review-database MEDIUM; also closes security LOW-2 | `spring.datasource.hikari.data-source-properties.logServerErrorDetail: false` in the common section, `backend/src/main/resources/application.yml:19-23`. `AuthService.isEmailUniqueViolation` is now package-private for the test; the mapping logic is unchanged. | `11c1659` | `backend/src/test/java/com/omar/voxa/auth/DuplicateEmailIntegrationTest.java:36` and `:59` (see below) | Local + CI test output; compose race (below) |
+| U1 | review-ui 1 | `mobile/lib/presentation/widgets/app_text_field.dart`: `AppTextField` with `.email` / `.name`. Used at `login_screen.dart:96` and `register_screen.dart:98,104`. The hand-built TextFormFields are gone. | `2121e88` | `register_screen_test.dart:62` (shared config of both fields), `login_screen_test.dart:49` | `r2-01-login.png`, `r2-02a-register-hint.png` |
+| U2 | review-ui 2 | `mobile/lib/core/theme/app_theme.dart:23`: `inputDecorationTheme` with `OutlineInputBorder(borderRadius: AppSpacing.cornerRadius)`, built in `_build` for both brightnesses | `2121e88` | `mobile/test/core/theme/app_theme_test.dart` (light and dark) | outlined fields in all r2 screenshots |
+| U3 | review-ui 3 | `mobile/lib/presentation/widgets/auth_header.dart`: brand + headline. `login_screen.dart:83` ("Log in to your account"), `register_screen.dart:87` ("Create your account") | `2121e88` | `login_screen_test.dart` (first test also checks the headline), `register_screen_test.dart:37` | `r2-01-login.png`, `r2-02-register-validation.png` |
+| U4 | review-ui 4 | `AppConfig.appName` (`mobile/lib/core/config/app_config.dart:6`), used by `app.dart:13`, `auth_header.dart:19`, `splash_screen.dart:16,31`. `LoginScreen.appName` and `SplashScreen.appName` are removed. | `2121e88`, `01474f4` (splash) | login / register / splash tests find `Voxa` | screenshots |
+| U5 | review-ui 5 | `home_screen.dart:48`: `OutlinedButton.icon` Log out. `:31`: `'Hi!'` when the name is empty, never `"Hi, "`. | `98bd5ab` | `home_screen_test.dart:28` (outlined, not filled), `:69` (no `"Hi, "` when unauthenticated) | `r2-03-home.png` |
+| S1 | review-security LOW-1 | `JwtService.java:31,67,77,84`: header `alg` must be HS256 for valid **and** expired tokens | `1027444` | `JwtServiceTest.java:145`: HS384 and HS512 tokens signed with the same 64-byte secret are `Invalid` (valid and expired); HS256 is still `Valid` | Local + CI (`JwtServiceTest` 12/12) |
+| X1 | review-ux 3 | `PasswordField.helperText`; Register passes `AuthValidators.newPasswordHint` ("At least 8 characters, with a letter and a number"), `register_screen.dart:115`, `auth_validators.dart:22` | `2121e88` | `register_screen_test.dart:46`: hint shown before submit, replaced by the validation error | `r2-02a-register-hint.png` |
+| X2 | review-ux 2 | `error_interceptor.dart:8-9`: "Can't connect. Check your internet connection and try again." `splash_screen.dart:16`: error title "Couldn't connect to Voxa" (was "Can't reach the backend") | `01474f4` | `splash_screen_test.dart:17` pins both texts. The existing splash tests use `SplashScreen.errorTitle`. | `flutter test` |
+| X3 | review-ux 5 | `app_text_field.dart:38-39`: Login email hints are `email` + `username`; Register email hints are `email` + `newUsername` | `2121e88` | `login_screen_test.dart:49`, `register_screen_test.dart:62` | - |
+| X4 | review-store O3 | `README.md:152-153`: App Review demo account; release signing with an upload key | `8697fe9` | - | README |
+| - | evidence | Round-2 screenshots `r2-01-login.png`, `r2-02a-register-hint.png`, `r2-02-register-validation.png`, `r2-03-home.png` | `754945b` | - | `factory/002-voxa-auth/evidence/` |
+
+### D1 details
+`DuplicateEmailIntegrationTest` runs against real `postgres:16-alpine` through the shared `PostgresIntegrationTestBase` container, with `OutputCaptureExtension`.
+
+`uniqueViolationMapsToEmailTakenWithoutLoggingTheEmail`:
+- Inserts `dup-<uuid>@example.com` with `userRepository.saveAndFlush`, then the same email in upper case. This bypasses `existsByLowerEmail`, exactly like the race.
+- Asserts `DataIntegrityViolationException`.
+- Asserts the Hibernate `ConstraintViolationException.getConstraintName()` is `ux_users_email_lower`, and `AuthService.isEmailUniqueViolation(e)` is true (so the result is `EMAIL_TAKEN`).
+- Asserts the captured output contains `23505` and `ux_users_email_lower`, which proves the violation was logged.
+- Asserts the output does **not** contain the email (either case), `Key (lower(email`, `Failing row contains`, or the hash, and the exception message chain does not contain the email either.
+
+`checkViolationOnUsersDoesNotLogTheRow`: a one-character display name hits `ck_users_display_name_length`. The output contains the constraint name, but not the email, the row or the hash.
+
+**Negative check.** With the fix overridden (`-Dspring.datasource.hikari.data-source-properties.logServerErrorDetail=true`), both tests fail:
+```
+[ERROR] Tests run: 2, Failures: 2, Errors: 0, Skipped: 0, Time elapsed: 26.12 s <<< FAILURE! -- in com.omar.voxa.auth.DuplicateEmailIntegrationTest
+Expecting actual: ... not to contain (ignoring case): ...
+```
+With the fix, the log keeps only the primary message:
+```
+WARN  o.h.engine.jdbc.spi.SqlExceptionHelper : SQL Error: 0, SQLState: 23505
+ERROR o.h.engine.jdbc.spi.SqlExceptionHelper : ERROR: duplicate key value violates unique constraint "ux_users_email_lower"
+```
+
+**Compose race.** On the rebuilt stack, 12 parallel `POST /auth/register` calls for one new email gave:
+```
+      1 201
+     11 409
+SqlExceptionHelper lines: 4      (two inserts reached the unique index, so the race path really ran)
+email in backend log: 0
+Race-pass-123: 0
+```
+
+### Commands (round 2)
+Backend: `./mvnw -B test` in `maven:3.9-eclipse-temurin-21` with the Docker socket mounted, the same command as round 1. Backend code is identical to the final head.
+```
+Tests run: 23 ... AuthControllerTest
+Tests run: 10 ... AuthServiceTest
+Tests run: 28 ... AuthValidationTest
+Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 17.50 s -- in com.omar.voxa.auth.DuplicateEmailIntegrationTest
+Tests run: 10 ... RefreshTokenServiceTest
+Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 3.519 s -- in com.omar.voxa.AuthFlowIntegrationTest
+Tests run: 5 ... GlobalExceptionHandlerTest
+Tests run: 7 ... DatabasePropertiesValidationTest
+Tests run: 15 ... JwtPropertiesValidationTest
+Tests run: 3 ... HealthControllerTest
+Tests run: 8, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.139 s -- in com.omar.voxa.SchemaMigrationIntegrationTest
+Tests run: 12, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.033 s -- in com.omar.voxa.security.JwtServiceTest
+Tests run: 7 ... MeControllerTest
+Tests run: 133, Failures: 0, Errors: 0, Skipped: 0
+BUILD SUCCESS
+```
+Leak grep over that log: `dup-` 0, `check-` 0, `Failing row` 0, `Key (lower` 0, `eyJ` 0, `Bearer ` 0.
+
+Mobile, at `754945b`:
+```
+$ dart format --output=none --set-exit-if-changed lib test
+Formatted 80 files (0 changed) in 0.15 seconds.
+$ flutter analyze
+No issues found! (ran in 8.3s)
+$ flutter test
+00:07 +122: All tests passed!
+```
+That is 113 tests from round 1 plus 9 new: theme 3, splash 1, home 1, login 1, register 3.
+
+APK: `flutter build apk --debug` gave `✓ Built build\app\outputs\flutter-apk\app-debug.apk` (17.7 s, incremental). I installed it on AVD `Pixel_10_Pro_Fold` against the compose backend:
+- Login (`r2-01-login.png`).
+- Register before typing, showing the password hint (`r2-02a-register-hint.png`).
+- Empty submit (`r2-02-register-validation.png`).
+- Register → Home (`r2-03-home.png`), then Log out → Login.
+
+The device logcat (app process) had 0 lines matching `Emupass123|eyJ|Bearer |refreshToken|accessToken`. The backend log had 0 hits for the password and the email. Afterwards I ran `docker compose down` (volumes kept) and shut down the emulator.
+
+CI:
+| Run | Head | Conclusion |
+|---|---|---|
+| [47667223055](https://github.com/Omarahmed1925/voxa/actions/runs/47667223055) | `8697fe9` (all round-2 code and README) | **success**, both jobs: `Tests run: 133 ... BUILD SUCCESS`, including `DuplicateEmailIntegrationTest` 2/2, `AuthFlowIntegrationTest` 3/3, `SchemaMigrationIntegrationTest` 8/8, `JwtServiceTest` 12/12; mobile `🎉 122 tests passed.` |
+
+The run for the final `build.md` head is reported in the hand-off.
+
+### AC impact
+- AC6b: strengthened. Constraint violations no longer carry the server DETAIL into the log.
+- AC1f / AC2a: unchanged, plus non-HS256 tokens are now `TOKEN_INVALID`.
+- AC1n / AC1o / AC1q: the UI changes above. The texts the spec fixes (`Hi, <displayName>`, `Log out`, `Log in`, `Create account`, the banners) are unchanged.
+- All round-1 AC statuses still hold.
+
+### Deferred (recorded, not implemented this round)
+- **Performance:**
+  - in-memory cache in front of secure storage (from stage 3);
+  - re-measure BCrypt(12) latency on the deploy host;
+  - track APK size.
+- **Database:**
+  - the per-user lock race (revoke-all can miss a token rotated in the same milliseconds; serialize per user if it matters);
+  - Postgres server `log_error_verbosity=terse` (the server log still prints DETAIL);
+  - an index on `expires_at`, together with the expired/revoked-token purge job;
+  - pin the Postgres minor version or digest;
+  - a backup/restore strategy before deployment.
+- **Store O1:** commit the iOS deployment target 15.0 (the migration the first macOS build applies). This needs a macOS host.
+- **Security INFO-4:** Android auto-backup exclusion rules for flutter_secure_storage before release.
+- **UX 1:** keep fields read-only rather than disabled while loading, so focus is kept.
+- **UX 4:** clear the login error banner when the user edits a field.
+- **UX 6:** `go` vs `push` between Login and Register (system Back from Register exits the app).
