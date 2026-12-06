@@ -1,6 +1,12 @@
 # Voxa design system
 
-Status: **proposed** (job 003, Phase A). It is waiting for the owner to approve the direction. Changing this file is a design decision: it goes through the factory and needs the owner's approval.
+Status: **approved** by the owner on 2026-12-06 (job 003), with the decisions below. Changing this file is a design decision: it goes through the factory and needs the owner's approval.
+
+**Owner's decisions (2026-12-06).**
+- Accent: ultramarine. Serif: titles and the empty state only.
+- Home empty state: a filled (primary) "New chat" button, and the FAB is hidden while the list is empty, so there is never a duplicate action.
+- List end: the quiet "No more conversations" marker. No illustration: the waveform icon stays.
+- Toasts: one neutral "ink" toast on the inverse surface (§7). Status shows by icon color only, errors get a subtly tinted surface, the height is the same with or without an action, and only one toast is visible at a time.
 Method: `.claude/skills/flutter/ui-system.md`. Research: `factory/003-voxa-conversations/design/references.md`. Specimen: `lib/dev/main_specimen.dart` (development only).
 
 ## 1. Identity: "spoken ink"
@@ -10,8 +16,8 @@ Voxa turns what you say into words you can come back to. The interface reads lik
 - **Tone, not decoration.** There are no cards per row, no gradients and no decorative icons. Borders appear only on input fields. A shadow appears only on surfaces that float above content (toasts, menus, the FAB). Rows are separated by spacing.
 - **Calm states.** Loading uses skeletons. An empty or error state is one icon, one serif line and one next step. Copy is human: sentence case, no exclamation marks, no "we".
 
-## 2. Color (`core/theme/app_palette.dart`, `status_colors.dart`)
-Widgets read `Theme.of(context).colorScheme` and `StatusColors.of(context)`. The palette file is input to the theme only. AA contrast for every text pair, plus 3:1 for icons and field borders, is asserted in `test/core/theme/app_palette_contrast_test.dart`.
+## 2. Color (`core/theme/app_palette.dart`, `status_colors.dart`, `toast_colors.dart`)
+Widgets read `Theme.of(context).colorScheme`, `StatusColors.of(context)` and `ToastColors.of(context)`. The palette file is input to the theme only. AA contrast for every text pair, plus 3:1 for icons and field borders, is asserted in `test/core/theme/app_palette_contrast_test.dart`.
 
 | Role | Light | Dark | Use |
 |---|---|---|---|
@@ -25,7 +31,9 @@ Widgets read `Theme.of(context).colorScheme` and `StatusColors.of(context)`. The
 | secondary(Container) | neutral `#E7E3DB` | neutral `#3A3732` | tonal secondary buttons |
 | error / errorContainer | `#B3261E` / `#F9DEDA` | `#FFB4AB` / `#93000A` | destructive actions, field errors |
 
-`StatusColors` has four tones: success, info, warning, and danger (danger equals the error roles). Each tone has a `color` (icon), an `onColor`, a `container` (toast background) and an `onContainer` (toast text). Light: success `#1D6B3A`/`#D9EEDD`, info `#245B78`/`#D8E8F1`, warning `#8A5200`/`#F8E6C8`. Dark: success `#8DD3A1`/`#17432A`, info `#9DC9E4`/`#173E57`, warning `#F0BE6E`/`#4F3505`. The dark theme is designed separately: graphite instead of inverted paper, a lighter periwinkle accent with dark text on it, and lower-chroma containers.
+`StatusColors` has four tones: success, info, warning, and danger (danger equals the error roles). Each tone has a `color` (icon), an `onColor`, a `container` and an `onContainer` (status surfaces such as a form error banner). Light: success `#1D6B3A`/`#D9EEDD`, info `#245B78`/`#D8E8F1`, warning `#8A5200`/`#F8E6C8`. Dark: success `#8DD3A1`/`#17432A`, info `#9DC9E4`/`#173E57`, warning `#F0BE6E`/`#4F3505`. The dark theme is designed separately: graphite instead of inverted paper, a lighter periwinkle accent with dark text on it, and lower-chroma containers.
+
+`ToastColors` (the ink toast): surface = `inverseSurface` (light theme `#2F2D29`, dark theme `#ECE8E1`), text = `onInverseSurface`, action = `inversePrimary` (`#B8BCFF` / `#2B35C8`), error surface `#3D2A27` / `#F2DDD8`. The icon colors are the opposite theme's status colors, which are designed for that surface (light theme: `#8DD3A1` `#9DC9E4` `#F0BE6E` `#FFB4AB`; dark theme: `#1D6B3A` `#245B78` `#8A5200` `#B3261E`). Text and action ≥ 4.5:1 and icons ≥ 3:1 on both toast surfaces, in both themes (contrast test).
 
 ## 3. Typography (`core/theme/app_typography.dart`)
 | Role | Family | Size/line | Weight | Typical use |
@@ -43,7 +51,7 @@ Widgets read `Theme.of(context).colorScheme` and `StatusColors.of(context)`. The
 - Spacing (4dp grid): xs 4, sm 8, md 12, lg 16, xl 24, xxl 32, xxxl 48. The screen inset is lg (16) on lists and xl (24) on forms.
 - Radius: sm 8 (tooltips, swatches), **md 12** (buttons, fields, toasts, menus), **lg 16** (dialogs, FAB), xl 28 (sheets). Rows have no radius.
 - Elevation: level0 0, level1 1 (FAB), level2 3 (toasts, menus), level3 6. Dialogs use elevation 0 on `surfaceContainerHigh` over a 32% scrim. The theme sets no surface tint.
-- Component tokens: touch target ≥ 48, button height 48, row minimum height 56, content max width 680, form max width 480, dialog width 280..420, toast max width 480, at most 2 toasts, 2 footer skeleton rows.
+- Component tokens: touch target ≥ 48, button height 48, row minimum height 56, content max width 680, form max width 480, dialog width 280..420, toast max width 480, toast minimum height 56 (the same with or without an action), 1 toast at a time, 2 footer skeleton rows. Spinner 20 with a 2.5 stroke and a 30% track ring.
 - Breakpoints (`WidthClass`): compact < 600, medium 600..839, expanded ≥ 840. Lists and text center at 680 max on medium and expanded and never stretch edge to edge.
 
 ## 5. Iconography
@@ -57,17 +65,17 @@ Material Icons, **Outlined** style (`Icons.*_outlined` or the outline glyph), 24
 ## 7. Components (`lib/widgets/`: every widget reused across screens lives here)
 | Component | Look and behavior | Specimen shot |
 |---|---|---|
-| `AppButton` primary / secondary / tertiary / destructive, `AppIconButton` | md radius, 48 high, labelLarge. Primary is ultramarine filled, secondary is neutral tonal, tertiary is text, destructive is error filled. Loading shows a spinner inside, keeps width and colors, ignores taps, and reads "In progress". | `a-specimen-buttons-*` |
-| `AppToast` (+ `ToastCard`) | Top of screen below the safe area, 16 side margins, status container color with a status icon, md radius, level2. Swipe up to dismiss. 4 s / 7 s. At most 2. Announced (assertive for errors). | `a-specimen-feedback-*`, `a-specimen-toast-live-*` |
+| `AppButton` primary / secondary / tertiary / destructive, `AppIconButton` | md radius, 48 high, labelLarge. Primary is ultramarine filled, secondary is neutral tonal, tertiary is text, destructive is error filled. Loading shows a spinner (full faint track ring plus the moving arc) inside, keeps width and colors, ignores taps, and reads "In progress". | `b-specimen-buttons-*` |
+| `AppToast` (+ `ToastCard`) | The ink toast: top of screen below the safe area, 16 side margins, `inverseSurface` card (error: tinted surface), status icon in its status color, `onInverseSurface` text, optional `inversePrimary` text action, md radius, level2, min height 56 for every variant. Swipe up to dismiss. 4 s / 7 s. One at a time: a new toast replaces the current one. Announced (assertive for errors). | `b-specimen-feedback-*`, `b-specimen-toast-live-*` |
 | `AppDialog.confirm / destructive / input` | `surfaceContainerHigh`, lg radius, serif title, one message, "Cancel" (text, leading) and a specific verb (trailing). Input: prefilled and selected, inline `errorText` with an error icon. It validates on submit and then live, announces errors and keeps focus. Server errors map to the field. | `a-specimen-dialogs-*`, `a-specimen-dialog-live-*` |
 | `AppListRow`, `AppSectionHeader` | One-line titleMedium title, muted labelMedium meta on the trailing side, optional 48dp "More options". 56dp tall, no divider. At ≥ 1.3× text the meta stacks under a 2-line title. Custom semantics actions. Headers are labelLarge, muted, sentence case. | `a-specimen-lists-*` |
 | `AppSkeleton`, `AppListRowSkeleton`, `appSkeletonConfig` | skeletonizer that follows the theme brightness. Shimmer between `surfaceContainerHighest` and `Low`. Same anatomy as `AppListRow`. One "Loading …" label for screen readers. | `a-specimen-lists-*` |
-| `StateView.empty / .error`, `AsyncStateSwitcher`, `DelayedReveal` | Icon 40, serif headlineSmall line, optional muted line, one tonal action. Error uses the error-colored icon, Retry and a live region. The switcher shows nothing for 200 ms, then the skeleton, and keeps data on screen during a refresh. | `a-specimen-states-*` |
+| `StateView.empty / .error`, `AsyncStateSwitcher`, `DelayedReveal` | Icon 40, serif headlineSmall line, optional muted line, one action: tonal by default, filled (primary) when it is the screen's only action, as on the Home empty state. Error uses the error-colored icon, Retry and a live region. The switcher shows nothing for 200 ms, then the skeleton, and keeps data on screen during a refresh. | `a-specimen-states-*` |
 | `PaginatedListFooter` | loading = 2 skeleton rows; error = muted line + Retry (text button), live region; end = nothing or a quiet centered label. | `a-specimen-lists-*`, `a-specimen-states-*` |
 | Existing: `AppTextField`, `PasswordField`, `SubmitButton`, `AuthFormLayout`, `AuthHeader`, `FormErrorBanner` | They take the new tokens automatically. `SubmitButton` should move onto `AppButton` in a later job. | n/a |
 
 ## 8. Navigation patterns
-The project uses go_router routes from `AppRoutes` only. Home is a single list with one extended FAB "New chat" that shrinks on scroll, and account actions sit in the app bar. Row actions are reachable by touch-and-hold, the visible "More options" button and semantics actions. Swipe is only a shortcut that opens the delete confirmation. The specimen is not a route: it is a separate development entry point that `lib/main.dart` never imports, and a test enforces that.
+The project uses go_router routes from `AppRoutes` only. Home is a single list with one extended FAB "New chat" that shrinks on scroll (hidden while the list is empty, where the empty state's filled "New chat" is the one action), and account actions sit in the app bar's account menu. Row actions are reachable by touch-and-hold, the visible "More options" button and semantics actions. Swipe is only a shortcut that opens the delete confirmation. The specimen is not a route: it is a separate development entry point that `lib/main.dart` never imports, and a test enforces that.
 
 ## 9. Accessibility requirements
 Touch targets ≥ 48dp. AA contrast in both themes, enforced by a test. Text works at 200% without overflow: there are widget tests at 320 and 1280 dp, text 1.0 and 2.0, light and dark. Semantics labels are present and announcements are polite for success and assertive for errors. Reduced motion is honored. There is no color-only meaning: every status has an icon and text.

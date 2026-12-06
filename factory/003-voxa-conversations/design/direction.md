@@ -1,4 +1,4 @@
-# Design direction: "spoken ink" (job 003, Phase A; waiting for owner approval)
+# Design direction: "spoken ink" (job 003; approved by the owner 2026-12-06)
 
 **The direction.** Voxa turns speech into words you come back to, so the app reads like a calm, well-set transcript page. It uses warm paper surfaces, near-black ink, and **one ultramarine accent** that marks only what you can act on (the primary action, focus, selection). A narrow editorial **serif speaks**: screen titles, dialog titles, the empty-state line. A clean **grotesk works**: rows, labels, buttons. Surfaces are separated by tone and spacing. There are no cards per row, gradients or decorative icons. Borders appear only on input fields, and shadows only on toasts, menus and the FAB. Dark mode is designed on its own terms: warm graphite and a periwinkle accent, not an inversion of the light theme. Full spec: `mobile/DESIGN_SYSTEM.md`.
 
@@ -18,14 +18,11 @@
 - Stacking the date under the title at large text (§Rec 12).
 Generic UI is avoided by keeping all personality in the type pairing and spending boldness in one place, the serif. The rest stays quiet: no identical rounded cards, no all-caps eyebrows, no middle-dot meta strings, no staggered entrances (references.md §4).
 
-**Open choices for the owner.**
-1. Accent hue: ultramarine as proposed, or a warmer alternative such as deep teal-ink or oxblood. Only `AppPalette` changes.
-2. Serif scope: titles and empty states only (proposed), or also the app-bar wordmark on Home.
-3. Empty-state "New chat": a tonal button next to the FAB (proposed), or a filled button with the FAB hidden while the list is empty.
-4. List end: a quiet "No more conversations" marker, or nothing.
-5. A brand illustration for the empty state, in place of the waveform icon (`graphic_eq_outlined`).
-6. Dark error and warning toasts use strong containers (`#93000A`, `#4F3505`). Keep them, or soften them.
-
+**Decisions (owner, 2026-12-06).** The open choices of Phase A were settled as follows:
+1. Accent: keep ultramarine. Serif: titles and the empty state only (no Home wordmark).
+2. Empty state: a filled "New chat" button; the FAB is hidden while the list is empty (no duplicate actions).
+3. List end: keep the quiet "No more conversations" marker. Illustration: none; keep the waveform icon.
+4. Toasts: one neutral "ink" toast on the inverse surface (dark on light, light on dark); status by icon color only; errors get a subtly tinted surface; same height with or without an action; one visible at a time, a new one replaces it. This supersedes choice 6 (dark error/warning containers) and fixes review defects 3 and 4.
 **What changed besides new files.** At the owner's request, shared widgets moved to `mobile/lib/widgets/`: the six auth widgets moved too, and Login and Register changed imports only. Login, Register and Splash have no layout change, but they now show paper, the serif "Voxa", 12 dp ultramarine buttons and shared-axis transitions.
 
 **Tests (all pass).**
