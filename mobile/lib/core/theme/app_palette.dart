@@ -39,7 +39,7 @@ abstract final class AppPalette {
     surfaceContainer: Color(0xFFEEEAE3),
     surfaceContainerHigh: Color(0xFFE9E5DD),
     surfaceContainerHighest: Color(0xFFE3DED5),
-    outline: Color(0xFF85807A),
+    outline: Color(0xFF7B766F),
     outlineVariant: Color(0xFFD5D0C6),
     shadow: Color(0xFF000000),
     scrim: Color(0xFF000000),

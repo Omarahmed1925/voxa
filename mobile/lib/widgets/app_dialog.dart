@@ -193,6 +193,7 @@ class InputDialog extends StatefulWidget {
     this.message,
     this.onSubmit,
     this.initialError,
+    this.autofocus = true,
   });
 
   final String title;
@@ -205,6 +206,9 @@ class InputDialog extends StatefulWidget {
 
   /// Shows the field already in its error state (design specimen only).
   final String? initialError;
+
+  /// Focus the field on open. Off only where the dialog is shown in place.
+  final bool autofocus;
 
   @override
   State<InputDialog> createState() => _InputDialogState();
@@ -285,7 +289,7 @@ class _InputDialogState extends State<InputDialog> {
       body: TextField(
         controller: _controller,
         focusNode: _focus,
-        autofocus: true,
+        autofocus: widget.autofocus,
         enabled: !_submitting,
         textInputAction: TextInputAction.done,
         textCapitalization: TextCapitalization.sentences,

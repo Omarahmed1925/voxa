@@ -87,11 +87,12 @@ class AppListRow extends StatelessWidget {
         child: ConstrainedBox(
           constraints: const BoxConstraints(minHeight: AppSizes.rowMinHeight),
           child: Padding(
+            // With a 48dp trailing control the row is 56dp, as without one.
             padding: EdgeInsetsDirectional.only(
               start: AppSpacing.lg,
               end: trailing == null ? AppSpacing.lg : AppSpacing.xs,
-              top: AppSpacing.md,
-              bottom: AppSpacing.md,
+              top: trailing == null ? AppSpacing.md : AppSpacing.xs,
+              bottom: trailing == null ? AppSpacing.md : AppSpacing.xs,
             ),
             child: Row(
               children: [
@@ -115,6 +116,7 @@ class AppListRowSkeleton extends StatelessWidget {
     super.key,
     this.count = 1,
     this.semanticsLabel = 'Loading',
+    this.withTrailing = true,
   });
 
   static const String _longTitle = 'Placeholder conversation title';
@@ -123,6 +125,10 @@ class AppListRowSkeleton extends StatelessWidget {
 
   final int count;
   final String semanticsLabel;
+
+  /// Reserve the trailing control's space, so the meta lines up with real
+  /// rows that have a "More options" button.
+  final bool withTrailing;
 
   @override
   Widget build(BuildContext context) {
@@ -137,6 +143,9 @@ class AppListRowSkeleton extends StatelessWidget {
               // Varied lengths read as real titles rather than a grid.
               title: i.isEven ? _longTitle : _shortTitle,
               meta: _meta,
+              trailing: withTrailing
+                  ? const SizedBox.square(dimension: AppSizes.minTouchTarget)
+                  : null,
             ),
         ],
       ),

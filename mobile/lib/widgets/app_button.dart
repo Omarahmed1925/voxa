@@ -97,7 +97,8 @@ class AppButton extends StatelessWidget {
             foregroundColor: foreground,
           )
         : null;
-    final style = destructiveStyle?.merge(loadingStyle) ?? loadingStyle;
+    // The loading colors win over the variant's disabled colors.
+    final style = loadingStyle?.merge(destructiveStyle) ?? destructiveStyle;
     final VoidCallback? effectiveOnPressed = loading ? null : onPressed;
     final child = _ButtonContent(label: label, icon: icon, loading: loading);
 
@@ -118,7 +119,9 @@ class AppButton extends StatelessWidget {
         child: child,
       ),
     };
-    return Semantics(value: loading ? loadingValue : null, child: button);
+    return MergeSemantics(
+      child: Semantics(value: loading ? loadingValue : null, child: button),
+    );
   }
 }
 
@@ -179,12 +182,14 @@ class AppIconButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Semantics(
-      value: loading ? AppButton.loadingValue : null,
-      child: IconButton(
-        tooltip: tooltip,
-        onPressed: loading ? null : onPressed,
-        icon: loading ? const InlineSpinner() : Icon(icon),
+    return MergeSemantics(
+      child: Semantics(
+        value: loading ? AppButton.loadingValue : null,
+        child: IconButton(
+          tooltip: tooltip,
+          onPressed: loading ? null : onPressed,
+          icon: loading ? const InlineSpinner() : Icon(icon),
+        ),
       ),
     );
   }

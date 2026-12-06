@@ -78,7 +78,7 @@ class PaginatedListFooter extends StatelessWidget {
               ),
               AppButton.tertiary(
                 label: 'Retry',
-                icon: Icons.refresh,
+                icon: Icons.refresh_outlined,
                 onPressed: onRetry,
               ),
             ],

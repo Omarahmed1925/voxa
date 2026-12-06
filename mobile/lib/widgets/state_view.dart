@@ -41,7 +41,7 @@ class StateView extends StatelessWidget {
     this.actionLabel = retryLabel,
     required this.onAction,
     this.icon = Icons.cloud_off_outlined,
-    this.actionIcon,
+    this.actionIcon = Icons.refresh_outlined,
   }) : isError = true;
 
   static const String retryLabel = 'Retry';
@@ -56,67 +56,75 @@ class StateView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final message = this.message;
-    final actionLabel = this.actionLabel;
     return Semantics(
       // Errors are announced when they appear; empty states are not news.
       liveRegion: isError,
       container: true,
       child: LayoutBuilder(
-        builder: (context, constraints) => SingleChildScrollView(
-          padding: const EdgeInsets.all(AppSpacing.xl),
-          child: ConstrainedBox(
-            constraints: BoxConstraints(
-              minHeight: constraints.maxHeight.isFinite
-                  ? constraints.maxHeight - AppSpacing.xl * 2
-                  : 0,
-            ),
+        builder: (context, constraints) {
+          final content = Padding(
+            padding: const EdgeInsets.all(AppSpacing.xl),
             child: Center(
               child: ConstrainedBox(
                 constraints: const BoxConstraints(
                   maxWidth: AppSizes.formMaxWidth,
                 ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      icon,
-                      size: AppSizes.stateIcon,
-                      color: isError ? scheme.error : scheme.onSurfaceVariant,
-                    ),
-                    const SizedBox(height: AppSpacing.lg),
-                    Text(
-                      title,
-                      textAlign: TextAlign.center,
-                      style: theme.textTheme.headlineSmall,
-                    ),
-                    if (message != null) ...[
-                      const SizedBox(height: AppSpacing.sm),
-                      Text(
-                        message,
-                        textAlign: TextAlign.center,
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          color: scheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
-                    if (actionLabel != null && onAction != null) ...[
-                      const SizedBox(height: AppSpacing.xl),
-                      AppButton.secondary(
-                        label: actionLabel,
-                        icon: actionIcon,
-                        onPressed: onAction,
-                      ),
-                    ],
-                  ],
-                ),
+                child: _content(context),
               ),
             ),
-          ),
-        ),
+          );
+          // Inside a list: as tall as its content.
+          if (!constraints.maxHeight.isFinite) return content;
+          // A bounded area: centered, and scrollable at large text.
+          return SingleChildScrollView(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minHeight: constraints.maxHeight),
+              child: content,
+            ),
+          );
+        },
       ),
+    );
+  }
+
+  Widget _content(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final message = this.message;
+    final actionLabel = this.actionLabel;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(
+          icon,
+          size: AppSizes.stateIcon,
+          color: isError ? scheme.error : scheme.onSurfaceVariant,
+        ),
+        const SizedBox(height: AppSpacing.lg),
+        Text(
+          title,
+          textAlign: TextAlign.center,
+          style: theme.textTheme.headlineSmall,
+        ),
+        if (message != null) ...[
+          const SizedBox(height: AppSpacing.sm),
+          Text(
+            message,
+            textAlign: TextAlign.center,
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: scheme.onSurfaceVariant,
+            ),
+          ),
+        ],
+        if (actionLabel != null && onAction != null) ...[
+          const SizedBox(height: AppSpacing.xl),
+          AppButton.secondary(
+            label: actionLabel,
+            icon: actionIcon,
+            onPressed: onAction,
+          ),
+        ],
+      ],
     );
   }
 }
