@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:voxa/core/config/app_config.dart';
 import 'package:voxa/core/router/app_router.dart';
 import 'package:voxa/core/theme/app_theme.dart';
+import 'package:voxa/widgets/app_skeleton.dart';
 
 class VoxaApp extends ConsumerWidget {
   const VoxaApp({super.key});
@@ -15,6 +16,7 @@ class VoxaApp extends ConsumerWidget {
       theme: AppTheme.light,
       darkTheme: AppTheme.dark,
       themeMode: ThemeMode.system,
+      builder: appSkeletonConfig,
       routerConfig: ref.watch(appRouterProvider),
     );
   }
