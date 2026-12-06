@@ -149,6 +149,8 @@ The backend refuses to start when `JWT_SECRET` or a database variable is missing
 - Privacy policy and the Play Data Safety / App Store App Privacy declarations (email and display name are collected).
 - Cleanup job for expired and revoked refresh tokens.
 - Rate limiting / brute-force protection (stage 8).
+- App Review demo account (a working login for Apple and Google reviewers, provided in the store submission notes).
+- Release signing with an upload key (Play App Signing); release builds are currently signed with the debug key from the Flutter template.
 - HTTPS for release builds; require `SPRING_PROFILES_ACTIVE=prod` explicitly (the default `dev` profile accepts the placeholder secret).
 
 The full README (architecture diagram, Gemini key guide, security decisions) arrives in stage 9.
