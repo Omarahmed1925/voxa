@@ -1,0 +1,195 @@
+import 'dart:async';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:voxa/core/error/app_exception.dart';
+import 'package:voxa/data/api/error_interceptor.dart';
+import 'package:voxa/domain/models/auth_session.dart';
+
+import '../helpers/app_harness.dart';
+import '../helpers/fakes.dart';
+
+Finder get _logInButton => find.widgetWithText(FilledButton, 'Log in');
+
+Future<void> _enter(WidgetTester tester, String email, String password) async {
+  await tester.enterText(find.widgetWithText(TextFormField, 'Email'), email);
+  await tester.enterText(
+    find.widgetWithText(TextFormField, 'Password'),
+    password,
+  );
+}
+
+Future<void> _tapLogIn(WidgetTester tester) async {
+  await tester.tap(find.byType(FilledButton));
+  await AppHarness.settle(tester);
+}
+
+void main() {
+  late AppHarness app;
+
+  // No stored session: the splash routes to Login.
+  Future<void> pumpLogin(WidgetTester tester) async {
+    app = AppHarness();
+    await app.pump(tester);
+    expect(_logInButton, findsOneWidget);
+  }
+
+  testWidgets('shows the Login form with the app name and the Sign up link', (
+    tester,
+  ) async {
+    await pumpLogin(tester);
+
+    expect(find.text('Voxa'), findsOneWidget);
+    expect(find.widgetWithText(TextFormField, 'Email'), findsOneWidget);
+    expect(find.widgetWithText(TextFormField, 'Password'), findsOneWidget);
+    expect(find.text("Don't have an account? Sign up"), findsOneWidget);
+  });
+
+  testWidgets('empty submit shows inline errors and calls nothing', (
+    tester,
+  ) async {
+    await pumpLogin(tester);
+
+    await _tapLogIn(tester);
+
+    expect(fieldError('Email', 'Enter your email'), findsOneWidget);
+    expect(fieldError('Password', 'Enter your password'), findsOneWidget);
+    expect(app.remote.loginCalls, isEmpty);
+  });
+
+  testWidgets('invalid email shows the format message', (tester) async {
+    await pumpLogin(tester);
+
+    await _enter(tester, 'omar@example', 'whatever');
+    await _tapLogIn(tester);
+
+    expect(fieldError('Email', 'Enter a valid email address'), findsOneWidget);
+    expect(app.remote.loginCalls, isEmpty);
+  });
+
+  testWidgets('password show/hide toggle', (tester) async {
+    await pumpLogin(tester);
+    EditableText password() => tester.widget<EditableText>(
+      find.descendant(
+        of: find.widgetWithText(TextFormField, 'Password'),
+        matching: find.byType(EditableText),
+      ),
+    );
+
+    expect(password().obscureText, isTrue);
+    await tester.tap(find.byTooltip('Show password'));
+    await tester.pump();
+    expect(password().obscureText, isFalse);
+    await tester.tap(find.byTooltip('Hide password'));
+    await tester.pump();
+    expect(password().obscureText, isTrue);
+  });
+
+  testWidgets(
+    'while pending: progress indicator, disabled button, no double submit',
+    (tester) async {
+      await pumpLogin(tester);
+      final pending = Completer<AuthSession>();
+      app.remote.onLogin = (_) => pending.future;
+
+      await _enter(tester, 'omar@example.com', 's3cretpass');
+      await tester.tap(_logInButton);
+      await tester.pump();
+
+      final button = tester.widget<FilledButton>(find.byType(FilledButton));
+      expect(button.onPressed, isNull);
+      expect(
+        find.descendant(
+          of: find.byType(FilledButton),
+          matching: find.byType(CircularProgressIndicator),
+        ),
+        findsOneWidget,
+      );
+      await tester.tap(find.byType(FilledButton), warnIfMissed: false);
+      await tester.pump();
+      expect(app.remote.loginCalls, hasLength(1));
+
+      pending.complete(FakeAuthRemoteDataSource.session());
+      await AppHarness.settle(tester);
+      expect(find.text('Hi, Omar'), findsOneWidget);
+    },
+  );
+
+  testWidgets('INVALID_CREDENTIALS shows a form banner, not a field error', (
+    tester,
+  ) async {
+    await pumpLogin(tester);
+    app.remote.onLogin = (_) async => throw const ServerException(
+      message: 'Email or password is incorrect.',
+      statusCode: 401,
+      code: 'INVALID_CREDENTIALS',
+    );
+
+    await _enter(tester, 'omar@example.com', 'wrong-pass1');
+    await _tapLogIn(tester);
+
+    expect(find.text('Email or password is incorrect.'), findsOneWidget);
+    expect(
+      fieldError('Email', 'Email or password is incorrect.'),
+      findsNothing,
+    );
+    expect(
+      fieldError('Password', 'Email or password is incorrect.'),
+      findsNothing,
+    );
+    expect(_logInButton, findsOneWidget);
+    expect(app.storage.refreshToken, isNull);
+  });
+
+  testWidgets('network error shows the network message', (tester) async {
+    await pumpLogin(tester);
+    app.remote.onLogin = (_) async =>
+        throw const NetworkException(message: ErrorInterceptor.networkMessage);
+
+    await _enter(tester, 'omar@example.com', 's3cretpass');
+    await _tapLogIn(tester);
+
+    expect(find.text(ErrorInterceptor.networkMessage), findsOneWidget);
+  });
+
+  testWidgets('an unexpected error shows generic text, never raw text', (
+    tester,
+  ) async {
+    await pumpLogin(tester);
+    app.remote.onLogin = (_) async => throw StateError('internal detail');
+
+    await _enter(tester, 'omar@example.com', 's3cretpass');
+    await _tapLogIn(tester);
+
+    expect(
+      find.text('Something went wrong. Please try again.'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('internal detail'), findsNothing);
+    expect(find.textContaining('StateError'), findsNothing);
+  });
+
+  testWidgets('success lands on Home and stores the session', (tester) async {
+    await pumpLogin(tester);
+
+    await _enter(tester, '  omar@example.com ', 's3cretpass');
+    await _tapLogIn(tester);
+
+    expect(find.text('Hi, Omar'), findsOneWidget);
+    expect(app.remote.loginCalls.single.email, 'omar@example.com');
+    expect(app.remote.loginCalls.single.password, 's3cretpass');
+    expect(app.storage.refreshToken, 'refresh-1');
+  });
+
+  testWidgets('the Sign up link opens Register and back', (tester) async {
+    await pumpLogin(tester);
+
+    await tester.tap(find.text("Don't have an account? Sign up"));
+    await AppHarness.settle(tester);
+    expect(find.widgetWithText(FilledButton, 'Create account'), findsOneWidget);
+
+    await tester.tap(find.text('Already have an account? Log in'));
+    await AppHarness.settle(tester);
+    expect(_logInButton, findsOneWidget);
+  });
+}

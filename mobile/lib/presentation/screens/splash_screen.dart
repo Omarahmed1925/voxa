@@ -1,11 +1,13 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:voxa/core/error/api_error_codes.dart';
 import 'package:voxa/core/error/app_exception.dart';
-import 'package:voxa/domain/models/backend_health.dart';
+import 'package:voxa/core/theme/app_spacing.dart';
 import 'package:voxa/presentation/providers/splash_view_model.dart';
 
-/// Temporary stage-1 start screen: proves the app can reach the backend.
-/// Stage 2 replaces its routing logic with the token check.
+/// Start screen: checks the backend, then restores the stored session. The
+/// router leaves this screen as soon as the auth state is known; it only
+/// stays when the check fails (error + Retry).
 class SplashScreen extends ConsumerWidget {
   const SplashScreen({super.key});
 
@@ -13,25 +15,26 @@ class SplashScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final healthState = ref.watch(splashViewModelProvider);
+    final startState = ref.watch(splashViewModelProvider);
     final textTheme = Theme.of(context).textTheme;
 
     return Scaffold(
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.all(_Spacing.screen),
+            padding: const EdgeInsets.all(AppSpacing.screen),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(appName, style: textTheme.displayMedium),
-                const SizedBox(height: _Spacing.section),
+                const SizedBox(height: AppSpacing.section),
                 // Loading is shown on every (re)check, including Retry after an error.
-                healthState.when(
+                startState.when(
                   skipLoadingOnRefresh: false,
                   skipLoadingOnReload: false,
                   loading: () => const _ConnectingView(),
-                  data: (health) => _ConnectedView(health: health),
+                  // Done: the router is about to move on.
+                  data: (_) => const _ConnectingView(),
                   error: (error, _) => _ErrorView(
                     message: _userMessage(error),
                     onRetry: () =>
@@ -47,17 +50,8 @@ class SplashScreen extends ConsumerWidget {
   }
 
   /// Only [AppException] messages are written for users; anything else gets a generic text.
-  static String _userMessage(Object error) => error is AppException
-      ? error.message
-      : 'Something went wrong. Please try again.';
-}
-
-class _Spacing {
-  const _Spacing._();
-
-  static const double screen = 24;
-  static const double section = 32;
-  static const double item = 16;
+  static String _userMessage(Object error) =>
+      error is AppException ? error.message : ApiErrorCodes.genericMessage;
 }
 
 class _ConnectingView extends StatelessWidget {
@@ -69,31 +63,8 @@ class _ConnectingView extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         const CircularProgressIndicator(),
-        const SizedBox(height: _Spacing.item),
+        const SizedBox(height: AppSpacing.item),
         Text('Connecting…', style: Theme.of(context).textTheme.bodyLarge),
-      ],
-    );
-  }
-}
-
-class _ConnectedView extends StatelessWidget {
-  const _ConnectedView({required this.health});
-
-  final BackendHealth health;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(Icons.check_circle, color: theme.colorScheme.primary),
-        const SizedBox(height: _Spacing.item),
-        Text(
-          'Backend connected · v${health.version}',
-          style: theme.textTheme.titleMedium,
-          textAlign: TextAlign.center,
-        ),
       ],
     );
   }
@@ -112,13 +83,13 @@ class _ErrorView extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         Icon(Icons.cloud_off, color: theme.colorScheme.error),
-        const SizedBox(height: _Spacing.item),
+        const SizedBox(height: AppSpacing.item),
         Text(
           "Can't reach the backend",
           style: theme.textTheme.titleMedium,
           textAlign: TextAlign.center,
         ),
-        const SizedBox(height: _Spacing.item),
+        const SizedBox(height: AppSpacing.item),
         Text(
           message,
           style: theme.textTheme.bodyMedium?.copyWith(
@@ -126,7 +97,7 @@ class _ErrorView extends StatelessWidget {
           ),
           textAlign: TextAlign.center,
         ),
-        const SizedBox(height: _Spacing.section),
+        const SizedBox(height: AppSpacing.section),
         FilledButton(onPressed: onRetry, child: const Text('Retry')),
       ],
     );

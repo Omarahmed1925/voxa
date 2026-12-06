@@ -1,0 +1,99 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:voxa/core/di/providers.dart';
+import 'package:voxa/core/router/app_router.dart';
+import 'package:voxa/core/router/app_routes.dart';
+import 'package:voxa/presentation/providers/auth_state_notifier.dart';
+
+import '../../helpers/app_harness.dart';
+import '../../helpers/fakes.dart';
+
+void main() {
+  group('authRedirect table', () {
+    final authenticated = Authenticated(testUser);
+    const all = [
+      AppRoutes.splash,
+      AppRoutes.login,
+      AppRoutes.register,
+      AppRoutes.home,
+    ];
+
+    test('AuthUnknown: everything except / goes to /', () {
+      expect(authRedirect(const AuthUnknown(), AppRoutes.splash), isNull);
+      for (final at in all.skip(1)) {
+        expect(authRedirect(const AuthUnknown(), at), AppRoutes.splash);
+      }
+    });
+
+    test('Unauthenticated: / and /home go to /login', () {
+      const state = Unauthenticated();
+      expect(authRedirect(state, AppRoutes.splash), AppRoutes.login);
+      expect(authRedirect(state, AppRoutes.home), AppRoutes.login);
+      expect(authRedirect(state, AppRoutes.login), isNull);
+      expect(authRedirect(state, AppRoutes.register), isNull);
+    });
+
+    test('Authenticated: /, /login and /register go to /home', () {
+      expect(authRedirect(authenticated, AppRoutes.splash), AppRoutes.home);
+      expect(authRedirect(authenticated, AppRoutes.login), AppRoutes.home);
+      expect(authRedirect(authenticated, AppRoutes.register), AppRoutes.home);
+      expect(authRedirect(authenticated, AppRoutes.home), isNull);
+    });
+  });
+
+  testWidgets('unauthenticated navigation to /home lands on Login', (
+    tester,
+  ) async {
+    final app = AppHarness();
+    await app.pump(tester);
+
+    app.container.read(appRouterProvider).go(AppRoutes.home);
+    await AppHarness.settle(tester);
+
+    expect(find.widgetWithText(FilledButton, 'Log in'), findsOneWidget);
+    expect(find.textContaining('Hi,'), findsNothing);
+  });
+
+  testWidgets('authenticated navigation to /login lands on Home', (
+    tester,
+  ) async {
+    final app = AppHarness(
+      storage: InMemoryTokenStorage(accessToken: 'A1', refreshToken: 'R1'),
+    );
+    await app.pump(tester);
+
+    app.container.read(appRouterProvider).go(AppRoutes.login);
+    await AppHarness.settle(tester);
+
+    expect(find.text('Hi, Omar'), findsOneWidget);
+  });
+
+  testWidgets('a session-ended event goes to Login with a one-time banner', (
+    tester,
+  ) async {
+    final app = AppHarness(
+      storage: InMemoryTokenStorage(accessToken: 'A1', refreshToken: 'R1'),
+    );
+    await app.pump(tester);
+    expect(find.text('Hi, Omar'), findsOneWidget);
+
+    app.container.read(sessionEventsProvider).emitSessionEnded();
+    await AppHarness.settle(tester);
+
+    expect(find.widgetWithText(FilledButton, 'Log in'), findsOneWidget);
+    expect(
+      find.text('Your session has ended. Please log in again.'),
+      findsOneWidget,
+    );
+
+    // Shown once: Register and back to Login, and it is gone.
+    await tester.tap(find.text("Don't have an account? Sign up"));
+    await AppHarness.settle(tester);
+    await tester.tap(find.text('Already have an account? Log in'));
+    await AppHarness.settle(tester);
+    expect(
+      find.text('Your session has ended. Please log in again.'),
+      findsNothing,
+    );
+  });
+}
