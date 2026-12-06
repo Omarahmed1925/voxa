@@ -14,6 +14,13 @@ spring:
       hibernate.jdbc.time_zone: UTC
   flyway:
     enabled: true
+  datasource:
+    hikari:
+      data-source-properties:
+        # pgjdbc otherwise appends the server DETAIL ("Key (lower(email))=(...) already exists",
+        # "Failing row contains (...)") to exception messages, which Hibernate logs at ERROR: that would put
+        # emails and password hashes in the log. The primary message keeps the constraint name.
+        logServerErrorDetail: false
 
 server:
   port: ${SERVER_PORT:8080}

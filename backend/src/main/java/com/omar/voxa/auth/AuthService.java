@@ -122,7 +122,8 @@ public class AuthService {
         return new InvalidCredentialsException();
     }
 
-    private static boolean isEmailUniqueViolation(DataIntegrityViolationException e) {
+    // Package-private for DuplicateEmailIntegrationTest.
+    static boolean isEmailUniqueViolation(DataIntegrityViolationException e) {
         for (Throwable cause = e; cause != null; cause = cause.getCause()) {
             if (cause instanceof org.hibernate.exception.ConstraintViolationException violation
                     && EMAIL_UNIQUE_INDEX.equalsIgnoreCase(violation.getConstraintName())) {
