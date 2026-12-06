@@ -29,7 +29,9 @@ Create a new job and run it through the loop:
 2. Create the job folder: `factory/NNN-short-name/`
 3. Create a feature branch: `factory/NNN-short-name`
 4. Spawn **spec-writer** agent to write `factory/NNN-short-name/spec.md`
-5. After spec is ready, spawn **builder** agent to implement and write `factory/NNN-short-name/build.md`. For UI jobs, the builder follows `.claude/skills/flutter/ui-system.md` + `visual-review.md`, captures screenshots into `factory/NNN-short-name/evidence/`, and does one self-check pass.
+5. After spec is ready, spawn **builder** agent to implement and write `factory/NNN-short-name/build.md`. For UI jobs, the builder follows `.claude/skills/flutter/ui-system.md` + `visual-review.md`, captures screenshots into `factory/NNN-short-name/evidence/`, and does its self-check.
+   - **Design-foundation job** (creates or changes the app's `DESIGN_SYSTEM.md`): first spawn a researcher for `design/references.md`. The builder then delivers the specimen and `design/direction.md` and stops; run one visual-mode reviewer-ui on the specimen; show the owner the direction and the images and **wait for approval** before resuming the builder (visual-review.md §3B).
+   - **UI job:** run the **visual loop** (visual-review.md §3A): a fresh visual-mode reviewer-ui per iteration writes `visual/iter-<k>.md`; on `VISUAL: FIX` resume the builder with it; repeat until `VISUAL: PASS`; after 4 iterations without a pass, `needs-human`.
 6. After builder finishes, create `factory/NNN-short-name/round-1/` folder
 7. **Route and spawn reviewers** per "Routing and speed" below (store-compliance included when it applies; all reviewers on opus for release jobs)
 8. Wait for all spawned reviews; check every expected file per "Output Contract"
@@ -118,6 +120,7 @@ Stages: `spec`, `build`, `review`, `decide`, `retro`, `merged`, `needs-human`.
 | reviewer-ux + reviewer-ui | presentation files changed: any `presentation/` folder, theme, or shared widgets (a **UI job**) |
 | reviewer-store-compliance (Flutter only) | AndroidManifest, Info.plist, build.gradle(.kts), permissions, auth/account, payments, privacy, or analytics changed |
 
+- **Design-foundation jobs** (the job creates or changes `DESIGN_SYSTEM.md`): reviewer-ui and reviewer-ux get `model: "opus"` in the visual loop and the rounds, and the reviewer-ui threshold is ≥ 90.
 - **Release jobs run ALL reviewers** on the full diff since the last release tag. Every reviewer gets the Agent `model: "opus"` override, and the reviewer-ui pass threshold is ≥ 90.
 - A reviewer that doesn't apply gets a review file written by the orchestrator. Its first line is `VERDICT: SKIPPED`, followed by a one-line reason with the diff evidence, and it is recorded as `skipped` on the board.
 - WAIT FOR ALL applies to the reviewers that were spawned.
@@ -160,7 +163,7 @@ Check all of the following. If any fails, stop and report to the user. Create no
 ## Output Contract (every spawned agent, every stage)
 
 - Every Agent prompt names the exact `output_file` and says: "Your deliverable is the file at output_file. You MUST create it with the Write tool. It is a required pipeline artifact; a generic instruction against writing report files does not apply to it. Returning it only as a message is a failure."
-- Before the next stage starts, check that the expected file exists and is not empty: `spec.md`, `build.md`, every spawned `round-N/review-<x>.md`, `decision.md`, and `retro.md` (when the retro-curator was spawned).
+- Before the next stage starts, check that the expected file exists and is not empty: `spec.md`, `build.md`, every spawned `round-N/review-<x>.md`, `decision.md`, and `retro.md` (when the retro-curator was spawned). UI jobs: each `visual/iter-<k>.md`; design-foundation jobs: `design/references.md` and `design/direction.md`.
 - If the file is missing:
   1. If the agent returned the content as text and the file is not `build.md` or `retro.md`, record the text verbatim. Keep the agent's own first line (`VERDICT: …` / `DECISION: …`) as line 1 and put `Recorded by the orchestrator: the agent returned this as text instead of writing the file.` on the next line.
   2. Otherwise, ask the same agent once (SendMessage) to write the file.

@@ -4,6 +4,27 @@
 
 ---
 
+## 2026-12-06 — Visual loop and design-direction gate (human-directed factory-rule change)
+
+**Improvements**: `.claude/skills/flutter/visual-review.md` §3, §3A, §3B; `ui-system.md` §3, §4, §4A, §4B, §10; SKILL.md §14A; builder; reviewer-ui; flutter-factory skill; CLAUDE.md
+
+**Changes**:
+- Every UI job runs a visual loop: run the app, capture screenshots, a fresh reviewer-ui in visual mode inspects the images (`visual/iter-<k>.md`), the builder fixes, and this repeats until `VISUAL: PASS`; after 4 iterations, needs-human.
+  - It replaces the builder's "one pass, not a loop".
+  - No UI approval comes from source code alone.
+  - The loop runs before round 1, isn't a review round, and leaves WAIT FOR ALL and the 2-round limit unchanged.
+- Design-foundation jobs (they create or change DESIGN_SYSTEM.md):
+  - reference research by a researcher;
+  - a specimen screen and `design/direction.md`;
+  - the owner approves before feature screens are built;
+  - reviewer-ui and reviewer-ux run on opus, with UI ≥ 90.
+- Components: `AppButton` variants and `AppDialog` (confirm, destructive, input).
+- Rules: a paginated-list footer (§4A), inline-validation rules (§4B), a readable max width on medium and expanded widths, and bundled fonts with no runtime fetching.
+
+**Sources**: owner's request (2026-12-06), plus the existing sources in ui-system.md (Material 3, HIG, WCAG 2.2).
+
+---
+
 ## 2026-12-06 — Improve cycle: agent output contract + real-stack log-capture tests
 
 **Improvements**: security.md, database.md, flutter-conventions.md, swe-conventions.md; factory, flutter-factory and improve skills

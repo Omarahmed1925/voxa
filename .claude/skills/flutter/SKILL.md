@@ -501,7 +501,8 @@ For any work touching screens, widgets, or theme, also read [ui-system.md](ui-sy
 - **Prioritize:** hierarchy, intentional whitespace, professional type, alignment, purposeful color, quality imagery, clear information architecture, distinctive identity, right density, natural and polished interactions.
 - Each screen answers the 6 questions (§8 there): purpose, what the user notices first, primary action, clarity, friction, what happens when something goes wrong.
 
-**Verification:** never claim visual verification without real screenshots (light, dark and large text for each changed screen). The reviewer-ui score (rubric in ui-system.md §9) must be ≥ 85 to PASS during development and ≥ 90 for release.
+**Verification:** never claim visual verification without real screenshots (light, dark and large text for each changed screen). Every UI job runs the **visual loop** (visual-review.md §3A): implement, run the app, capture, independent reviewer-ui inspection of the images, fix, repeat until it passes. No UI approval comes from Dart source alone. A job that creates or changes `DESIGN_SYSTEM.md` first passes the design-direction gate (§3B there). The reviewer-ui score (rubric in ui-system.md §9) must be ≥ 85 to PASS during development and ≥ 90 for release and design-foundation jobs.
+- Paginated lists and inline validation follow ui-system.md §4A and §4B.
 
 ---
 

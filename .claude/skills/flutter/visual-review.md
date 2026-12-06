@@ -66,15 +66,37 @@ Use C to show states that are hard to reach by hand (error, empty, skeleton), by
 
 Golden tests (`matchesGoldenFile`) are a good regression net for shared components, but they render with test fonts. They **do not** replace device screenshots for review.
 
-## 3. Builder self-check (one pass, not a loop)
+## 3. Builder self-check (before the visual loop)
 
-After implementing and before handing off to review:
+After implementing:
 1. Capture the required shots (§1).
 2. Open each one and check the anti-generic list and the 6 screen questions (`ui-system.md` §1, §8): overflow, clipped text, contrast in dark mode, skeleton shape, toast position, spacing rhythm.
 3. Fix the obvious issues and re-shoot only what changed.
 4. List every screenshot in `evidence/README.md` with a one-line note each, and answer the 6 questions per screen there. build.md links to it, keeping build.md ≤ 60 lines.
 
-One pass only. Anything subtle is the reviewers' job.
+The self-check is the builder's own pass. It never replaces the independent visual loop (§3A).
+
+## 3A. Visual loop (mandatory for every UI job)
+
+Implement → run the app → capture real screenshots → an independent reviewer inspects them → fix → repeat, until the screens meet the standard. The orchestrator runs it after the builder's self-check and **before** formal review round 1.
+
+1. **Iteration k.** The builder has captured `v<k>-<screen>-<state>-<variant>.png` (iteration 1 may reuse the self-check shots) and listed them in `evidence/README.md`.
+2. **Independent inspection.** The orchestrator spawns a **fresh** reviewer-ui in *visual mode* with output `factory/<job-id>/visual/iter-<k>.md`. It opens every listed image, scores the rubric (`ui-system.md` §9) from what the images show, and uses code only to locate the cause of a defect it saw. Its first line is `VISUAL: PASS` or `VISUAL: FIX`, followed by numbered defects (image file, what is wrong, likely `file:line`, the fix). From iteration 2 on, it opens the previous iteration file and confirms or rejects each earlier defect against the new images.
+3. **Fix.** On `VISUAL: FIX` the orchestrator resumes the builder (SendMessage) with that file. The builder fixes every listed defect, re-shoots every affected screen as `v<k+1>-…`, notes each fix in `evidence/README.md`, and commits.
+4. **Exit.** Stop on `VISUAL: PASS`: score ≥ threshold (85 development, 90 release or design-foundation) with no blocking finding. Then start formal round 1. After **4 iterations** without a pass, set the job to `needs-human` with the latest images and iteration file.
+
+Rules:
+- **No approval from source code.** Visual mode cannot PASS a screen without opened images for every required variant. A missing or stale image (older than the last fix to that screen) is `VISUAL: FIX`.
+- **A fix counts only when a new image shows it.**
+- The loop is not a review round. It doesn't count toward the 2-round limit, and the builder is never resumed during a formal round (WAIT FOR ALL is unchanged). Round-1 reviewer-ui is still a fresh, full review of the final images.
+
+## 3B. Design-direction gate (jobs that create or change `DESIGN_SYSTEM.md`)
+
+Such a job is a **design-foundation job**. Before any feature screen is built:
+1. Reference research comes first: a researcher writes `factory/<job-id>/design/references.md`, because the builder has no web tools.
+2. The builder writes or changes `DESIGN_SYSTEM.md` and the theme tokens, plus a **specimen screen** (type scale, palette in light and dark, spacing, the shared components and their states). It captures the specimen in light, dark and large text, writes `design/direction.md` (≤ 40 lines: the direction, how it uses the references, open choices) and commits. Then it **stops**.
+3. The orchestrator shows the owner the direction and the specimen images, and waits. Nothing past the specimen is built until the owner approves.
+4. After approval, the builder builds the feature screens on the approved tokens, and the visual loop (§3A) runs.
 
 ## 4. Overflow widget tests (QA, required for changed screens)
 

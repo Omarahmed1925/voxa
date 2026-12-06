@@ -1,6 +1,6 @@
 {
   "version": "1.0",
-  "lastUpdated": "2026-12-06T18:00:00Z",
+  "lastUpdated": "2026-12-06T19:00:00Z",
   "jobs": [
     {
       "id": "001-voxa-scaffold",
@@ -50,6 +50,15 @@
         }
       ],
       "decision": "APPROVE"
+    },
+    {
+      "id": "003-voxa-conversations",
+      "type": "flutter",
+      "branch": "factory/003-voxa-conversations",
+      "stage": "build",
+      "round": 1,
+      "release": false,
+      "reviews": {}
     }
   ],
   "improvements": [

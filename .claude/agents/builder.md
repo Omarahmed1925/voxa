@@ -34,7 +34,8 @@ You will also receive instructions about which round this is (round 1 or 2) and,
    - Follow the rules there: skeleton loading, `AppToast` (no `showSnackBar` in feature code), motion tokens with reduced motion, shared components, theme tokens only.
    - Add **overflow widget tests** for each changed screen at 320dp and tablet width, at text scale 1.0 and 2.0 (visual-review.md §4).
    - **Capture screenshots** into `factory/<job-id>/evidence/` for each changed screen: light, dark, large text, and each designed state (visual-review.md §1–2).
-   - Do **one self-check pass** on them and fix obvious issues (visual-review.md §3). One pass, not a loop.
+   - Do your **self-check** on them and fix obvious issues (visual-review.md §3), then hand over for the **visual loop** (§3A). When the orchestrator resumes you with `visual/iter-<k>.md`, fix every listed defect, re-shoot each affected screen as `v<k+1>-…`, note each fix in `evidence/README.md`, commit, and reply. Never argue a defect away from code: change the UI or explain in evidence/README.md why the image is wrong.
+   - **Design-foundation jobs** (the job creates or changes `DESIGN_SYSTEM.md`): follow visual-review.md §3B. Build `DESIGN_SYSTEM.md`, the tokens and a specimen screen first, capture them, write `design/direction.md`, commit, and **stop**. Build feature screens only after the orchestrator tells you the owner approved the direction.
    - If capture is impossible on this host, say so plainly in build.md. Never claim visual verification without real screenshots.
 5. **Document in build.md**:
    - Files Changed: list what you modified

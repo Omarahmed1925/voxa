@@ -102,20 +102,40 @@ abstract final class AppTheme {
 | Motion `AppMotion` | short 150ms, medium 250ms, long 400ms | Same values as M3 `Durations.short3`, `.medium1`, `.medium4`. See §7. |
 | Curves | `Easing.standard` (in-place change), `Easing.emphasizedDecelerate` (enter), `Easing.standardAccelerate` (exit) | M3 easing tokens from `material_ui`. |
 | Touch target | ≥ 48×48dp (Android), ≥ 44×44pt (iOS) | M3 "at least 48 x 48dp"; HIG iOS default control 44x44 pt. |
-| Breakpoints | compact < 600, medium 600–840, expanded ≥ 840 | Adapt by available width (`LayoutBuilder`), never by device type. |
+| Breakpoints | compact < 600, medium 600–840, expanded ≥ 840 | Adapt by available width (`LayoutBuilder`), never by device type. Text-heavy lists and forms keep a readable max width (about 640–720dp) on medium and expanded widths, centered; never stretch rows edge to edge on a tablet. |
 
 ## 4. Component library (shared widgets, `presentation/widgets/`)
 
 Create or improve these where the app needs them. They follow the design system only, and none are built speculatively; avoid abstractions without a practical benefit.
-- Buttons: primary, secondary, icon. Loading spinners live *inside* buttons.
+- Buttons (`AppButton`): primary, secondary, tertiary/text, destructive, icon. Loading spinners live *inside* buttons, and the button keeps its width while loading.
 - Text fields (+ email/password/name variants with keyboard type, autofill hints and input action) and search bars
-- Navigation bars, app bars, bottom sheets, dialogs (confirm / destructive confirm)
+- Navigation bars, app bars, bottom sheets
+- Dialogs (`AppDialog`): confirm, destructive confirm (the verb names the action, e.g. "Delete", and is styled destructive; Cancel is the safe default), and an input dialog with inline validation (§4B)
 - Cards (no cards inside cards), chips and filters, list items, section headers, image components (cached, with placeholder and error states)
 - Skeleton loaders (§5), empty states, error states
 - `AppToast` (§6), which replaces the default toasts and snackbars
 - `StateView` / `AsyncStateSwitcher`: an AnimatedSwitcher over loading → content → empty → error (§7)
+- Paginated list footer (§4A): loading, load-more error with inline retry, end of list
 
 Record each component's look (radius, padding, variants) in DESIGN_SYSTEM.md.
+
+### 4A. Lists with incremental pagination
+
+- Load the next page before the end is reached (about one screen of rows left), never on a button.
+- While a page loads, the footer shows one or two skeleton rows shaped like real rows, not a spinner.
+- A failed page load keeps the rows already loaded. The footer shows a short message and a Retry button; no toast and no full-screen error.
+- Never fire a second request while one is in flight. De-duplicate rows by id when pages shift under inserts or deletes.
+- The end of the list shows nothing, or a quiet end marker. Don't leave a skeleton showing.
+- Pull-to-refresh reloads page 0 and keeps the current rows visible until it succeeds.
+- Each row has a semantics label that includes its primary text. Screen readers can reach the Retry button.
+
+### 4B. Inline validation (forms and input dialogs)
+
+- Validate on submit, then live as the user edits. Never show an error on an untouched field.
+- Show the error under the field as its `errorText`, in specific words ("Title can't be empty", "Up to 100 characters"). Never put it in a toast.
+- The submit action is enabled when the input could be valid. When the input is unchanged, a disabled Save is fine.
+- Errors are announced to screen readers (`errorText` is announced; for custom fields, announce politely), keep focus in the field, and pass AA contrast in both themes.
+- Mirror the server rules exactly (length counted the same way, trimming). A server rejection maps back to the field.
 
 ## 5. Loading = skeletons (rule)
 
@@ -254,6 +274,7 @@ Score each **changed screen**, 10 points per area:
 ## 10. Packages policy
 
 - **Approved** (verified on Flutter 3.50.2 + material_ui 1.12.0 on 2026-12-06): `skeletonizer` ^3.0.0, `animations` ^3.0.0, `flutter_animate` ^4.5.2. No toast package; `AppToast` is a custom widget.
+- **Fonts:** bundle the typeface as an asset (check the license, e.g. OFL) and declare it in pubspec. With `google_fonts`, set `GoogleFonts.config.allowRuntimeFetching = false` and ship the files, so no font is fetched at runtime.
 - **Candidates** (evaluate when a job needs them; not yet verified): `google_fonts`, `flutter_svg`, `cached_network_image`, `lucide_icons_flutter`, `shadcn_ui`. `shadcn_ui` brings its own design language and theming; adopt it only as a deliberate DESIGN_SYSTEM.md decision, not alongside Material by accident.
 - Before adding any package, check four things:
   1. compatibility, maintenance status (publisher, points, last release) and existing dependencies;
@@ -288,7 +309,7 @@ Implement it with `ThemeData`, `ColorScheme`, `TextTheme`, `ThemeExtension` and 
 2. Propose a distinctive visual direction, never a copy.
 3. Get the owner's approval before building on it.
 4. Build the tokens and components.
-5. Build one representative screen as a proof, with screenshots and review.
+5. Build one representative screen as a proof, with screenshots and review (visual-review.md §3A, §3B).
 6. Roll it out in small, reviewable jobs.
 
 Agents read DESIGN_SYSTEM.md before any UI work. Changing it is a design decision, so it goes through the factory and needs the owner's approval of the direction.

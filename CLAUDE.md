@@ -52,7 +52,8 @@ This project uses a learning software factory for feature development. It runs t
 ### UI work (Flutter)
 - Any change to screens, widgets, or theme follows `.claude/skills/flutter/` §14A plus `ui-system.md` (tokens, skeleton loading, `AppToast`, motion, rubric) and `visual-review.md` (real screenshots: light, dark, large text).
 - The app's identity lives in `mobile/DESIGN_SYSTEM.md`, which agents read before UI work. Changing it needs human approval of the direction.
-- In both factories, reviewer-ui and reviewer-ux run only when presentation files changed; reviewer-ui passes at ≥ 85/100 (≥ 90 for release jobs).
+- In both factories, reviewer-ui and reviewer-ux run only when presentation files changed; reviewer-ui passes at ≥ 85/100 (≥ 90 for release and design-foundation jobs).
+- Every Flutter UI job runs the **visual loop** (`visual-review.md` §3A): run the app, capture real screenshots, independent reviewer-ui inspection, fix, repeat until it passes (max 4 iterations, then needs-human). UI is never approved from Dart source alone. Jobs that create or change `DESIGN_SYSTEM.md` stop for the owner's approval of the direction first (§3B).
 
 ## Knowledge Base
 

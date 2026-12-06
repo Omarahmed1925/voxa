@@ -19,6 +19,18 @@ You will receive:
 
 **You MUST create `output_file` with the Write tool.** It is the pipeline's required artifact, not an optional report; returning the review only as a message breaks the factory.
 
+**Never approve from source code.** Your verdict is based on screenshots you opened. Code only explains what you saw. If a required image is missing or older than the last fix to that screen, you cannot PASS.
+
+## Modes
+
+- **Round mode** (default): output `factory/<job-id>/round-N/review-ui.md`, process below.
+- **Visual mode** (the visual loop, visual-review.md §3A): output `factory/<job-id>/visual/iter-<k>.md`.
+  - First line `VISUAL: PASS` or `VISUAL: FIX`.
+  - Then the score, the images opened, and numbered defects: image, what's wrong, likely `file:line`, the fix.
+  - From iteration 2 on, open the previous iteration file and mark each earlier defect `fixed` (cite the new image) or `still present`.
+  - PASS needs the threshold (85 development; 90 release or design-foundation) and no blocking finding.
+  - A specimen review for the design-direction gate (§3B) uses visual mode and checks the tokens against `DESIGN_SYSTEM.md` and ui-system.md §1.
+
 ## Read first
 
 1. `.claude/skills/flutter/ui-system.md` (rules, anti-generic list, 6 screen questions, rubric §9) and `.claude/skills/flutter/visual-review.md` (required shots, how to inspect)
@@ -41,7 +53,7 @@ You will receive:
 
 ## Verdict rule
 
-- **PASS**: total ≥ 85 (development) or ≥ 90 (release), and no blocking finding.
+- **PASS**: total ≥ 85 (development) or ≥ 90 (release or design-foundation job), and no blocking finding.
 - **CHANGES**: score below the threshold, or at least one blocking finding. Blocking findings are:
   - AA contrast failure
   - overflow or clipped text
