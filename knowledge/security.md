@@ -63,12 +63,20 @@
   - **Added**: 2026-12-05
   - **Last verified**: 2026-12-05
 
-- **Never log passwords, tokens, API keys, or database credentials**: Not even in debug logs.
+- **Never log passwords, tokens, session IDs, API keys, connection strings or PII, including logs produced by libraries**: Not even in debug logs. Library logs count too: DB driver error detail, ORM exception logging, HTTP client loggers, catch-all exception handlers and the DB server log. Verify with the log-capture test rule below.
   - **Why**: Logs may be collected/exposed; credentials in logs enable account takeover.
-  - **Source(s)**: OWASP Logging & Monitoring (https://owasp.org/www-project-logging-cheat-sheet/), verified 2026-12-05
+  - **Source(s)**: OWASP Logging Cheat Sheet, "should usually not be recorded directly in the logs": session identification values, access tokens, PII, authentication passwords, database connection strings, encryption keys (https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html), verified 2026-12-06
   - **Scope**: [all] [security]
   - **Added**: 2026-12-05
-  - **Last verified**: 2026-12-05
+  - **Last verified**: 2026-12-06
+
+- **Verify every "never in logs" requirement with an automated log-capture test on the real code path**: Run the real framework, DB driver/ORM and production logger configuration (a real DB via Testcontainers, not a mock or an in-memory DB). Capture all log output. Drive every error path the spec names (constraint violations, 401/403, failed token refresh, validation errors), not only the happy path. Assert that the event *was* logged, so the absence checks are not vacuous. Then assert that the planted sensitive values are absent. Record a negative control: the test fails with the protection removed. Greps of happy-path runs and tests with mocked exceptions do not count.
+  - **How (backend, Spring Boot)**: `@ExtendWith(OutputCaptureExtension.class)` plus an injected `CapturedOutput`. It captures only `System.out`/`System.err`, so keep a console appender active in tests. Log4j2 needs `follow="true"` on the console appender. JUL needs `LogManager.getLogManager().readConfiguration()` in `@AfterEach`. **Flutter**: see flutter-conventions.md, "Logging & Log-Safety Tests".
+  - **Why**: Leaks come from library layers that run only on real error paths: driver error detail, ORM exception logging, HTTP client loggers and catch-all handlers. A mock cannot show what a library logs.
+  - **Source(s)**: OWASP Logging Cheat Sheet, Verification: "Ensure the logging is working correctly and as specified"; "verify that test values placed in sensitive URL components and form fields are absent" (https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html), verified 2026-12-06. Spring Boot OutputCaptureExtension (https://docs.spring.io/spring-boot/reference/testing/test-utilities.html, https://docs.spring.io/spring-boot/api/java/org/springframework/boot/test/system/OutputCaptureExtension.html), verified 2026-12-06. Testcontainers (https://java.testcontainers.org/modules/databases/), verified 2026-12-06
+  - **Scope**: [all] [security] [testing]
+  - **Added**: 2026-12-06
+  - **Last verified**: 2026-12-06
 
 - **Rotate secrets regularly**: Change API keys, database passwords, tokens every 90 days.
   - **Why**: Limits window of exposure if a secret is compromised.

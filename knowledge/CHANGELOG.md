@@ -4,6 +4,34 @@
 
 ---
 
+## 2026-12-06 — Improve cycle: agent output contract + real-stack log-capture tests
+
+**Improvements**: security.md, database.md, flutter-conventions.md, swe-conventions.md; factory, flutter-factory and improve skills
+
+**Changes**:
+- security.md:
+  - new rule: "never in logs" is verified by a log-capture test on the real code path. The test asserts the event was logged, the values are absent and error paths are covered, with a recorded negative control.
+  - the never-log rule now covers library and driver logs.
+- database.md: pgjdbc `logServerErrorDetail=false` in every environment; Postgres `log_error_verbosity = terse`; the PII rule now covers driver/ORM messages and the server log.
+- flutter-conventions.md: new section "Logging & Log-Safety Tests" (capture via `debugPrint` and a print zone, built as in production; dio LogInterceptor headers default to on).
+- swe-conventions.md: an exception to "mock external dependencies" for log-safety and driver behavior, which use real-stack integration tests.
+- Skills:
+  - Preconditions at job/cycle start.
+  - An output contract: each agent writes its exact `output_file`; the orchestrator checks the file exists after every stage; the fallback keeps the agent's first line and ends in needs-human.
+
+**Sources**:
+- OWASP Logging Cheat Sheet
+- Spring Boot OutputCaptureExtension docs
+- Testcontainers
+- pgjdbc README
+- PostgreSQL docs, runtime-config-logging ("TERSE excludes the logging of DETAIL, HINT, QUERY, and CONTEXT")
+- Flutter debugPrint/DebugPrintCallback, Dart ZoneSpecification, dio LogInterceptor
+- All verified 2026-12-06, plus the retros of jobs 001 and 002.
+
+**Rationale**: Both lessons recurred in 2 jobs. The eval was skipped because there are no eval tasks yet; this was decided on the evidence-first basis (factory/improvements/2026-12-06-output-files-log-capture/).
+
+---
+
 ## 2026-12-06 — UI/UX system reconciled with the owner's document
 
 **Improvements**: `.claude/skills/flutter/ui-system.md`, SKILL.md §14A, reviewer-ux

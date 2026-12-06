@@ -195,6 +195,24 @@ This is a summary. For detailed guidance, see `.claude/skills/flutter/SKILL.md`.
 
 ---
 
+## Logging & Log-Safety Tests
+
+- **Capture app log output in tests through `debugPrint` and a `print` zone, using the production construction**: Save `debugPrint`, replace it with a collector, and restore it in `tearDown`. Run the code under test inside `runZoned(..., zoneSpecification: ZoneSpecification(print: ...))`. Build the object under test exactly as production builds it, with no injected logger or printer, so the test captures the production logging branch. The docs do not say that `dart:developer` `log()` passes through either hook, so do not assume it is captured. Apply the security.md rule: error paths, a non-vacuous assertion and a negative control.
+  - **Why**: A test that injects its own printer verifies the test branch, not the code that ships.
+  - **Source(s)**: DebugPrintCallback: "can be replaced by setting the debugPrint variable to a new implementation" (https://api.flutter.dev/flutter/foundation/DebugPrintCallback.html). ZoneSpecification `print`: "A custom Zone.print implementation for a new zone" (https://api.dart.dev/stable/dart-async/ZoneSpecification-class.html). runZoned (https://api.dart.dev/stable/dart-async/runZoned.html). dart:developer log (https://api.dart.dev/stable/dart-developer/log.html). All verified 2026-12-06
+  - **Scope**: [flutter] [security] [testing]
+  - **Added**: 2026-12-06
+  - **Last verified**: 2026-12-06
+
+- **dio `LogInterceptor` logs headers by default. Turn header and body logging off on any client that carries credentials**: Set `requestHeader: false`, `responseHeader: false`, `requestBody: false` and `responseBody: false`, or redact `Authorization` and `Set-Cookie` in a custom `logPrint`. Add the interceptor last. Cover login, token refresh and an error response with the capture test above.
+  - **Why**: The constructor defaults are `requestHeader = true` and `responseHeader = true`, so `Authorization: Bearer ...` is printed. When body logging is enabled, bodies carry passwords and tokens.
+  - **Source(s)**: dio LogInterceptor, constructor defaults and "It should be the last interceptor added" (https://pub.dev/documentation/dio/latest/dio/LogInterceptor-class.html), verified 2026-12-06
+  - **Scope**: [flutter] [security]
+  - **Added**: 2026-12-06
+  - **Last verified**: 2026-12-06
+
+---
+
 ## Naming
 
 - **Files**: snake_case (e.g., `user_view_model.dart`)

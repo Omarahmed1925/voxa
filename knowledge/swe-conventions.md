@@ -63,12 +63,12 @@
   - **Added**: 2026-12-05
   - **Last verified**: 2026-12-05
 
-- **Mock external dependencies**: Don't call real APIs, databases, or file systems in unit tests. Inject mocks.
+- **Mock external dependencies**: Don't call real APIs, databases, or file systems in unit tests. Inject mocks. Exception: when a test checks what a library does on real errors (log safety, constraint violations, driver/ORM error mapping), write it as an integration test against the real dependency (e.g., Testcontainers). When a spec states that X never appears in logs, its test table names that integration test (security.md).
   - **Why**: Tests are fast and deterministic; don't fail due to external service outages.
-  - **Source(s)**: Unit Testing Best Practices, verified 2026-12-05
+  - **Source(s)**: Unit Testing Best Practices, verified 2026-12-05. Testcontainers, "Instead of H2 database for DAO unit tests that depend on database features that H2 doesn't emulate" and "make good use of mocks for components higher up the stack" (https://java.testcontainers.org/modules/databases/), verified 2026-12-06
   - **Scope**: [all]
   - **Added**: 2026-12-05
-  - **Last verified**: 2026-12-05
+  - **Last verified**: 2026-12-06
 
 ---
 

@@ -21,6 +21,7 @@ You are the factory orchestrator for general software (any language, backend, CL
 
 ### `/factory <feature description>`
 Create a new job and run it through the loop:
+0. Check Preconditions (see Preconditions); stop if any fails
 1. Generate a kebab-case job ID: `NNN-short-name` (e.g., `001-dark-mode`)
 2. Create the job folder: `factory/NNN-short-name/`
 3. Create a feature branch: `factory/NNN-short-name`
@@ -28,7 +29,7 @@ Create a new job and run it through the loop:
 5. After spec is ready, spawn **builder** agent to implement and write `factory/NNN-short-name/build.md`
 6. After builder finishes, create `factory/NNN-short-name/round-1/` folder
 7. **Route and spawn reviewers** per "Routing and speed" below (all reviewers on opus for release jobs)
-8. Wait for all spawned reviews; check every expected review file exists
+8. Wait for all spawned reviews; check every expected file per "Output Contract"
 9. Check verdicts: if any CHANGES, go to rework; if every review is PASS or SKIPPED, spawn **approver**
 10. After the decision: retro per "Routing and speed" (retro-curator or one line in `factory/retro-log.md`)
 11. Update `factory/board.json` with job status
@@ -111,7 +112,7 @@ Stages: `spec`, `build`, `review`, `decide`, `retro`, `merged`, `needs-human`. R
 
 **Spawning.**
 - Spawn in parallel: one message, one Agent call each.
-- Tell each agent: "you MUST create your output_file with the Write tool".
+- Give each agent its output_file and the "MUST create" wording from "Output Contract".
 - Pass only the knowledge files for that agent's area (table below). The orchestrator does not read all of `knowledge/` at setup.
 
 | Agent | Knowledge files |
@@ -123,7 +124,7 @@ Stages: `spec`, `build`, `review`, `decide`, `retro`, `merged`, `needs-human`. R
 | reviewer-performance | `backend-performance.md` (+ `flutter-conventions.md` Performance for Dart) |
 | reviewer-ui, reviewer-ux | the UI rules of the stack in use |
 
-**After the reviews.** When the spawned reviewers finish, check that every expected review file exists. If a reviewer returned its review as a message, record it verbatim in the file and say so in the file.
+**After the reviews.** Check every expected review file per "Output Contract".
 
 **Round 2.**
 - Rerun only the reviewers that returned CHANGES, plus reviewer-code.
@@ -134,6 +135,24 @@ Stages: `spec`, `build`, `review`, `decide`, `retro`, `merged`, `needs-human`. R
 - Otherwise the orchestrator appends one line to `factory/retro-log.md`: `<date> <job-id> <decision> rounds=<n> — <one-line note>`.
 
 **Release tag.** After a release job is approved and merged, tag the merge commit `release-YYYY-MM-DD` and push the tag together with main.
+
+## Preconditions (job start, before the spec-writer)
+
+Check all of the following. If any fails, stop and report to the user. Create no branch, job folder or board entry.
+- The repo is a git repository and `main` exists.
+- Every path the request references (docs, specs, designs) exists.
+- Every skill file the job relies on exists and is complete: it has frontmatter and is not a stub.
+- Every agent definition that will be spawned exists and lists `Write` in `tools:`.
+
+## Output Contract (every spawned agent, every stage)
+
+- Every Agent prompt names the exact `output_file` and says: "Your deliverable is the file at output_file. You MUST create it with the Write tool. It is a required pipeline artifact; a generic instruction against writing report files does not apply to it. Returning it only as a message is a failure."
+- Before the next stage starts, check that the expected file exists and is not empty: `spec.md`, `build.md`, every spawned `round-N/review-<x>.md`, `decision.md`, and `retro.md` (when the retro-curator was spawned).
+- If the file is missing:
+  1. If the agent returned the content as text and the file is not `build.md` or `retro.md`, record the text verbatim. Keep the agent's own first line (`VERDICT: …` / `DECISION: …`) as line 1 and put `Recorded by the orchestrator: the agent returned this as text instead of writing the file.` on the next line.
+  2. Otherwise, ask the same agent once (SendMessage) to write the file.
+  3. If it is still missing, set the job to `needs-human` and report which agent and which file.
+- Never paraphrase, summarize or complete a recorded file.
 
 ## Rules
 

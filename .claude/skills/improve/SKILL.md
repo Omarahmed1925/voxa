@@ -108,6 +108,13 @@ No rule enters `knowledge/` without:
 
 Researchers write only their own `research/<topic>.md`.
 
+## Output Contract and Preconditions
+
+- **Cycle start**: the orchestrator creates the cycle folder `factory/improvements/<date>-<slug>/` and the branch `improve/<date>-<slug>` before spawning researchers, then checks that both exist, and every retro, knowledge file and skill file named as an input or target exists. Otherwise stop and report.
+- Every researcher, curator, skill-editor, evaluator and approver prompt names the exact `output_file` and carries the factory's "You MUST create it with the Write tool ..." wording (`.claude/skills/factory/SKILL.md`, Output Contract).
+- Before the next stage starts, check that the expected file exists and is not empty: every `research/<topic>.md` (before the curator), `proposal.md` (before the skill-editor), `diff.md` (before the evaluator), `eval.md` (before the approver), `decision.md` (before merging or discarding).
+- If a file is missing, follow the same three steps as the factory: record returned text verbatim, keeping the agent's own first line (`EVAL: …` / `DECISION: …`) as line 1 and the `Recorded by the orchestrator: …` note on the next line; otherwise ask the same agent once; otherwise mark the cycle `needs-human` and report.
+
 ## Evaluation Gate
 
 The evaluator runs the eval suite against:

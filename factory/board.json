@@ -1,6 +1,6 @@
 {
   "version": "1.0",
-  "lastUpdated": "2026-12-06T12:00:00Z",
+  "lastUpdated": "2026-12-06T18:00:00Z",
   "jobs": [
     {
       "id": "001-voxa-scaffold",
@@ -50,6 +50,16 @@
         }
       ],
       "decision": "APPROVE"
+    }
+  ],
+  "improvements": [
+    {
+      "id": "2026-12-06-output-files-log-capture",
+      "branch": "improve/2026-12-06-output-files-log-capture",
+      "topic": "agent output files + real-stack log-capture tests",
+      "stage": "merged",
+      "decision": "ADOPT",
+      "eval": "skipped (no eval tasks)"
     }
   ]
 }

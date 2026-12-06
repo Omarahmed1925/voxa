@@ -149,12 +149,26 @@
   - **Added**: 2026-12-05
   - **Last verified**: 2026-12-05
 
-- **Never log PII or sensitive data**: User emails, phone numbers, SSN, credit card numbers must never appear in logs.
+- **Never log PII or sensitive data**: User emails, phone numbers, SSN, credit card numbers must never appear in logs. This includes driver/ORM error messages and the DB server log (see the two rules below). Verify with the log-capture test in security.md.
   - **Why**: Logs may be collected/shared; PII in logs is a compliance violation.
-  - **Source(s)**: Sensitive Data Logging (https://owasp.org/), verified 2026-12-05
+  - **Source(s)**: OWASP Logging Cheat Sheet (https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html), verified 2026-12-06
   - **Scope**: [db] [security]
   - **Added**: 2026-12-05
-  - **Last verified**: 2026-12-05
+  - **Last verified**: 2026-12-06
+
+- **Turn off SQL-driver error-detail propagation**: For PostgreSQL JDBC, set `logServerErrorDetail=false`. Set it where every environment picks it up, including tests (for example the connection pool's data-source properties), not only in a JDBC URL that tests replace. For other drivers, check the equivalent setting. Cover a unique violation and a CHECK violation with the log-capture test (security.md).
+  - **Why**: pgjdbc defaults to `true` and copies the server DETAIL (key values, the failing row) into the exception message. ORMs can log that message at ERROR before the framework translates the exception.
+  - **Source(s)**: pgjdbc README: "Allows server error detail (such as sql statements and values) to be logged and passed on in exceptions." "Setting to false will mask these errors so they won't be exposed to users, or logs." (https://github.com/pgjdbc/pgjdbc/blob/master/README.md), verified 2026-12-06
+  - **Scope**: [db] [security]
+  - **Added**: 2026-12-06
+  - **Last verified**: 2026-12-06
+
+- **Keep row values out of the DB server log**: On every PostgreSQL server whose log leaves the developer machine (shared, CI, managed), set `log_error_verbosity = terse`.
+  - **Why**: At the default verbosity the server log prints `DETAIL` lines that contain key values. The driver setting above does not cover them.
+  - **Source(s)**: PostgreSQL docs, Error Reporting and Logging, `log_error_verbosity`: "TERSE excludes the logging of DETAIL, HINT, QUERY, and CONTEXT error information." (https://www.postgresql.org/docs/current/runtime-config-logging.html), verified 2026-12-06
+  - **Scope**: [db] [security]
+  - **Added**: 2026-12-06
+  - **Last verified**: 2026-12-06
 
 - **Encrypt sensitive columns**: Use database-level encryption (PGCrypto, TDE) for PII.
   - **Why**: Protects even if database is stolen.
