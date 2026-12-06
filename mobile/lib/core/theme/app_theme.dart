@@ -102,6 +102,8 @@ abstract final class AppTheme {
       ),
       dialogTheme: DialogThemeData(
         backgroundColor: scheme.surfaceContainerHigh,
+        // M3 scrim opacity (32%): the page stays legible behind the dialog.
+        barrierColor: scheme.scrim.withValues(alpha: 0.32),
         elevation: AppElevation.level0,
         shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.all(Radius.circular(AppRadius.lg)),

@@ -326,10 +326,19 @@ class _Swatch extends StatelessWidget {
                 Icon(Icons.circle, color: accent, size: AppSizes.iconSm),
                 const SizedBox(width: AppSpacing.sm),
               ],
+              // Name and hex share a line when they fit, else the hex wraps
+              // under the name (large text) instead of breaking the name.
               Expanded(
-                child: Text(name, style: t.bodyMedium?.copyWith(color: on)),
+                child: Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: AppSpacing.sm,
+                  children: [
+                    Text(name, style: t.bodyMedium?.copyWith(color: on)),
+                    Text('#$hex', style: t.labelMedium?.copyWith(color: on)),
+                  ],
+                ),
               ),
-              Text('#$hex', style: t.labelMedium?.copyWith(color: on)),
             ],
           ),
         ),
