@@ -196,17 +196,23 @@ class AppIconButton extends StatelessWidget {
 }
 
 /// The only spinner in the app: inside buttons and short inline actions,
-/// never for a page. Takes the surrounding icon color.
+/// never for a page. Takes the surrounding icon color and draws a faint full
+/// track under the arc, so it reads as a spinner at any moment.
 class InlineSpinner extends StatelessWidget {
   const InlineSpinner({super.key});
 
   @override
   Widget build(BuildContext context) {
+    final color =
+        IconTheme.of(context).color ?? Theme.of(context).colorScheme.primary;
     return SizedBox.square(
       dimension: AppSizes.spinner,
       child: CircularProgressIndicator(
         strokeWidth: AppSizes.spinnerStroke,
-        color: IconTheme.of(context).color,
+        color: color,
+        backgroundColor: color.withValues(
+          alpha: color.a * AppSizes.spinnerTrackOpacity,
+        ),
       ),
     );
   }

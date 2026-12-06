@@ -19,10 +19,13 @@ class StateView extends StatelessWidget {
     this.actionLabel,
     this.onAction,
     this.actionIcon,
+    this.actionVariant = AppButtonVariant.secondary,
+    this.actionLoading = false,
     this.isError = false,
   });
 
   /// Nothing here yet; [actionLabel] is the next step (e.g. "New chat").
+  /// When it is the screen's only action, pass [AppButtonVariant.primary].
   const StateView.empty({
     super.key,
     required this.icon,
@@ -31,6 +34,8 @@ class StateView extends StatelessWidget {
     this.actionLabel,
     this.onAction,
     this.actionIcon,
+    this.actionVariant = AppButtonVariant.secondary,
+    this.actionLoading = false,
   }) : isError = false;
 
   /// Loading failed and there is nothing to show; [onAction] retries.
@@ -42,7 +47,9 @@ class StateView extends StatelessWidget {
     required this.onAction,
     this.icon = Icons.cloud_off_outlined,
     this.actionIcon = Icons.refresh_outlined,
-  }) : isError = true;
+    this.actionLoading = false,
+  }) : isError = true,
+       actionVariant = AppButtonVariant.secondary;
 
   static const String retryLabel = 'Retry';
 
@@ -52,6 +59,10 @@ class StateView extends StatelessWidget {
   final String? actionLabel;
   final VoidCallback? onAction;
   final IconData? actionIcon;
+  final AppButtonVariant actionVariant;
+
+  /// The action is running (e.g. creating the first chat): spinner, no taps.
+  final bool actionLoading;
   final bool isError;
 
   @override
@@ -118,10 +129,12 @@ class StateView extends StatelessWidget {
         ],
         if (actionLabel != null && onAction != null) ...[
           const SizedBox(height: AppSpacing.xl),
-          AppButton.secondary(
+          AppButton(
+            variant: actionVariant,
             label: actionLabel,
             icon: actionIcon,
             onPressed: onAction,
+            loading: actionLoading,
           ),
         ],
       ],

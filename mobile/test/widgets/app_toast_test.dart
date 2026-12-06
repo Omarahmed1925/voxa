@@ -3,7 +3,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:voxa/core/theme/app_motion.dart';
 import 'package:voxa/core/theme/app_spacing.dart';
-import 'package:voxa/core/theme/status_colors.dart';
+import 'package:voxa/core/theme/app_palette.dart';
+import 'package:voxa/core/theme/app_sizes.dart';
+import 'package:voxa/core/theme/toast_colors.dart';
 import 'package:voxa/widgets/app_toast.dart';
 
 import '../helpers/widget_harness.dart';
@@ -51,29 +53,75 @@ void main() {
     expect(top, safeTop + AppSpacing.sm);
   });
 
-  testWidgets('each kind takes its status colors and icon', (tester) async {
-    for (final kind in ToastKind.values) {
-      await _fire(tester, (c) => AppToast.show(c, kind, 'Message $kind'));
-      final status = StatusColors.light;
-      final tone = switch (kind) {
-        ToastKind.success => status.success,
-        ToastKind.info => status.info,
-        ToastKind.warning => status.warning,
-        ToastKind.error => status.danger,
-      };
-      final material = tester.widget<Material>(
-        find
-            .descendant(
+  for (final dark in [false, true]) {
+    final colors = dark ? ToastColors.dark : ToastColors.light;
+    testWidgets(
+      'one ink surface; status by icon color; error tinted (${dark ? 'dark' : 'light'})',
+      (tester) async {
+        for (final kind in ToastKind.values) {
+          await _fire(
+            tester,
+            (c) => AppToast.show(c, kind, 'Message $kind'),
+            dark: dark,
+          );
+          final material = tester.widget<Material>(
+            find
+                .descendant(
+                  of: find.byType(ToastCard),
+                  matching: find.byType(Material),
+                )
+                .first,
+          );
+          expect(
+            material.color,
+            kind == ToastKind.error ? colors.errorSurface : colors.surface,
+          );
+          final icon = tester.widget<Icon>(
+            find.byIcon(ToastCard.iconFor(kind)),
+          );
+          expect(icon.color, ToastCard.iconColorFor(colors, kind));
+          final text = tester.widget<Text>(find.text('Message $kind'));
+          expect(text.style?.color, colors.onSurface);
+          AppToast.dismissAll();
+          await tester.pump();
+        }
+      },
+    );
+  }
+
+  test('the ink surface is the inverse surface of each theme', () {
+    expect(ToastColors.light.surface, AppPalette.light.inverseSurface);
+    expect(ToastColors.dark.surface, AppPalette.dark.inverseSurface);
+    expect(ToastColors.light.onSurface, AppPalette.light.onInverseSurface);
+    expect(ToastColors.dark.onSurface, AppPalette.dark.onInverseSurface);
+  });
+
+  testWidgets('same height with or without an action', (tester) async {
+    await _fire(tester, (c) => AppToast.info(c, 'Saved'));
+    final plain = tester.getSize(find.byType(ToastCard)).height;
+    AppToast.dismissAll();
+    await tester.pump();
+
+    await _fire(
+      tester,
+      (c) => AppToast.error(c, 'Failed', action: ToastAction('Retry', () {})),
+    );
+    final withAction = tester.getSize(find.byType(ToastCard)).height;
+
+    expect(plain, AppSizes.toastMinHeight);
+    expect(withAction, plain);
+    // The action keeps a full touch target inside the card.
+    expect(
+      tester
+          .getSize(
+            find.descendant(
               of: find.byType(ToastCard),
-              matching: find.byType(Material),
-            )
-            .first,
-      );
-      expect(material.color, tone.container);
-      expect(find.byIcon(ToastCard.iconFor(kind)), findsOneWidget);
-      AppToast.dismissAll();
-      await tester.pump();
-    }
+              matching: find.byType(TextButton),
+            ),
+          )
+          .height,
+      greaterThanOrEqualTo(AppSizes.minTouchTarget),
+    );
   });
 
   testWidgets('auto-dismisses after 4s without an action', (tester) async {
@@ -109,7 +157,7 @@ void main() {
     expect(find.text("Couldn't delete"), findsNothing);
   });
 
-  testWidgets('at most two visible: a third removes the oldest', (
+  testWidgets('one at a time: a new toast replaces the current one', (
     tester,
   ) async {
     var n = 0;
@@ -121,9 +169,25 @@ void main() {
     }
 
     expect(find.text('Toast 0'), findsNothing);
-    expect(find.text('Toast 1'), findsOneWidget);
+    expect(find.text('Toast 1'), findsNothing);
     expect(find.text('Toast 2'), findsOneWidget);
-    expect(find.byType(ToastCard), findsNWidgets(2));
+    expect(find.byType(ToastCard), findsOneWidget);
+  });
+
+  testWidgets('the replacing toast gets its own full time', (tester) async {
+    var n = 0;
+    await pumpThemed(tester, _Trigger((c) => AppToast.info(c, 'Toast ${n++}')));
+    await tester.tap(find.text('go'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 3));
+    await tester.tap(find.text('go'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 3));
+
+    expect(find.text('Toast 1'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pumpAndSettle();
+    expect(find.byType(ToastCard), findsNothing);
   });
 
   testWidgets('swipe up dismisses', (tester) async {
@@ -199,15 +263,16 @@ void main() {
           await _fire(
             tester,
             (c) {
-              AppToast.error(c, longTitle, action: ToastAction('Retry', () {}));
               AppToast.info(c, longWord);
+              AppToast.error(c, longTitle, action: ToastAction('Retry', () {}));
             },
             textScale: scale,
             dark: dark,
           );
 
           expect(tester.takeException(), isNull);
-          expect(find.byType(ToastCard), findsNWidgets(2));
+          // The second replaced the first: one toast, still no overflow.
+          expect(find.byType(ToastCard), findsOneWidget);
         });
       }
     }

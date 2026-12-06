@@ -7,7 +7,7 @@ import 'package:voxa/core/theme/app_motion.dart';
 import 'package:voxa/core/theme/app_radius.dart';
 import 'package:voxa/core/theme/app_sizes.dart';
 import 'package:voxa/core/theme/app_spacing.dart';
-import 'package:voxa/core/theme/status_colors.dart';
+import 'package:voxa/core/theme/toast_colors.dart';
 
 /// The one action a toast may carry (e.g. "Retry").
 @immutable
@@ -20,11 +20,12 @@ class ToastAction {
 
 enum ToastKind { success, info, warning, error }
 
-/// App-wide feedback (DESIGN_SYSTEM.md, Toast; ui-system.md §6). Replaces
-/// SnackBars: top of the screen below the safe area, themed by status,
-/// swipe up to dismiss, auto-dismissed (longer with an action), at most two
-/// visible, announced to screen readers. Never use it for a decision that
-/// needs an answer: that is an `AppDialog`.
+/// App-wide feedback (DESIGN_SYSTEM.md §7 Toast; ui-system.md §6). Replaces
+/// SnackBars: one neutral "ink" toast at the top of the screen below the safe
+/// area, status shown by the icon color, swipe up to dismiss, auto-dismissed
+/// (longer with an action), one at a time (a new toast replaces the current
+/// one), announced to screen readers. Never use it for a decision that needs
+/// an answer: that is an `AppDialog`.
 abstract final class AppToast {
   static void success(
     BuildContext context,
@@ -107,7 +108,7 @@ class _ToastData {
   final Duration duration;
 }
 
-/// Owns the single overlay entry that stacks the visible toasts.
+/// Owns the single overlay entry that shows the current toast.
 class _ToastHost {
   _ToastHost._(this._overlay);
 
@@ -129,6 +130,8 @@ class _ToastHost {
 
   bool get _alive => _overlay.mounted;
 
+  /// Replaces the oldest toast once [AppSizes.maxVisibleToasts] (one) are
+  /// shown, so a new message never queues behind a stale one.
   void add(_ToastData toast) {
     while (_toasts.length >= AppSizes.maxVisibleToasts) {
       _toasts.removeAt(0);
@@ -269,8 +272,8 @@ class _AnimatedToastState extends State<_AnimatedToast>
   }
 }
 
-/// The toast surface. Public so the design specimen can show every kind
-/// in place; feature code calls `AppToast.*` instead.
+/// The toast surface: the inverse-surface "ink" card. Public so the design
+/// specimen can show every kind in place; feature code calls `AppToast.*`.
 class ToastCard extends StatelessWidget {
   const ToastCard({
     super.key,
@@ -292,56 +295,78 @@ class ToastCard extends StatelessWidget {
     ToastKind.error => Icons.error_outline,
   };
 
-  static StatusTone toneFor(BuildContext context, ToastKind kind) {
-    final status = StatusColors.of(context);
-    return switch (kind) {
-      ToastKind.success => status.success,
-      ToastKind.info => status.info,
-      ToastKind.warning => status.warning,
-      ToastKind.error => status.danger,
-    };
-  }
+  /// The icon color: the only place the status shows.
+  static Color iconColorFor(ToastColors colors, ToastKind kind) =>
+      switch (kind) {
+        ToastKind.success => colors.success,
+        ToastKind.info => colors.info,
+        ToastKind.warning => colors.warning,
+        ToastKind.error => colors.error,
+      };
+
+  /// Neutral for every kind; an error gets the faintly tinted surface.
+  static Color surfaceFor(ToastColors colors, ToastKind kind) =>
+      kind == ToastKind.error ? colors.errorSurface : colors.surface;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final tone = toneFor(context, kind);
+    final colors = ToastColors.of(context);
     final toastAction = action;
     return Material(
-      color: tone.container,
+      color: surfaceFor(colors, kind),
       elevation: AppElevation.level2,
       shadowColor: theme.colorScheme.shadow,
       borderRadius: const BorderRadius.all(Radius.circular(AppRadius.md)),
       clipBehavior: Clip.antiAlias,
-      child: Padding(
-        padding: const EdgeInsetsDirectional.only(
-          start: AppSpacing.lg,
-          end: AppSpacing.sm,
-          top: AppSpacing.md,
-          bottom: AppSpacing.md,
-        ),
-        child: Row(
-          children: [
-            Icon(iconFor(kind), color: tone.color, size: AppSizes.iconMd),
-            const SizedBox(width: AppSpacing.md),
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsetsDirectional.only(end: AppSpacing.sm),
-                child: Text(
-                  message,
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: tone.onContainer,
+      child: ConstrainedBox(
+        // One height with or without an action: the 48dp action button fits
+        // inside the minimum height instead of stretching the card.
+        constraints: const BoxConstraints(minHeight: AppSizes.toastMinHeight),
+        child: Padding(
+          padding: EdgeInsetsDirectional.only(
+            start: AppSpacing.lg,
+            end: toastAction == null ? AppSpacing.lg : AppSpacing.xs,
+            top: AppSpacing.xs,
+            bottom: AppSpacing.xs,
+          ),
+          child: Row(
+            children: [
+              Icon(
+                iconFor(kind),
+                color: iconColorFor(colors, kind),
+                size: AppSizes.iconMd,
+              ),
+              const SizedBox(width: AppSpacing.md),
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+                  child: Text(
+                    message,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: colors.onSurface,
+                    ),
                   ),
                 ),
               ),
-            ),
-            if (toastAction != null)
-              TextButton(
-                onPressed: onAction,
-                style: TextButton.styleFrom(foregroundColor: tone.onContainer),
-                child: Text(toastAction.label),
-              ),
-          ],
+              if (toastAction != null)
+                Padding(
+                  padding: const EdgeInsetsDirectional.only(
+                    start: AppSpacing.xs,
+                  ),
+                  child: TextButton(
+                    onPressed: onAction,
+                    style: TextButton.styleFrom(
+                      foregroundColor: colors.action,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpacing.md,
+                      ),
+                    ),
+                    child: Text(toastAction.label),
+                  ),
+                ),
+            ],
+          ),
         ),
       ),
     );

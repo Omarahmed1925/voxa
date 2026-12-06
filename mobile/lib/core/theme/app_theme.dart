@@ -7,16 +7,29 @@ import 'package:voxa/core/theme/app_sizes.dart';
 import 'package:voxa/core/theme/app_spacing.dart';
 import 'package:voxa/core/theme/app_typography.dart';
 import 'package:voxa/core/theme/status_colors.dart';
+import 'package:voxa/core/theme/toast_colors.dart';
 
 /// The app's single theme source (DESIGN_SYSTEM.md). One builder makes both
 /// brightnesses from the palette, the type scale and the component tokens.
-/// Widgets read `Theme.of(context)`, `StatusColors.of(context)` and
-/// `AppMotion.of(context)`; never a literal.
+/// Widgets read `Theme.of(context)`, `StatusColors.of(context)`,
+/// `ToastColors.of(context)` and `AppMotion.of(context)`; never a literal.
 abstract final class AppTheme {
-  static final ThemeData light = _build(AppPalette.light, StatusColors.light);
-  static final ThemeData dark = _build(AppPalette.dark, StatusColors.dark);
+  static final ThemeData light = _build(
+    AppPalette.light,
+    StatusColors.light,
+    ToastColors.light,
+  );
+  static final ThemeData dark = _build(
+    AppPalette.dark,
+    StatusColors.dark,
+    ToastColors.dark,
+  );
 
-  static ThemeData _build(ColorScheme scheme, StatusColors status) {
+  static ThemeData _build(
+    ColorScheme scheme,
+    StatusColors status,
+    ToastColors toast,
+  ) {
     final text = AppTypography.textTheme(scheme);
     const buttonShape = RoundedRectangleBorder(
       borderRadius: BorderRadius.all(Radius.circular(AppRadius.md)),
@@ -38,7 +51,7 @@ abstract final class AppTheme {
       scaffoldBackgroundColor: scheme.surface,
       materialTapTargetSize: MaterialTapTargetSize.padded,
       pageTransitionsTheme: AppMotion.pageTransitions,
-      extensions: [status, AppMotion.tokens],
+      extensions: [status, toast, AppMotion.tokens],
       appBarTheme: AppBarTheme(
         backgroundColor: scheme.surface,
         foregroundColor: scheme.onSurface,

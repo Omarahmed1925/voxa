@@ -256,7 +256,9 @@ class _ColorPage extends StatelessWidget {
           color: s.onSurfaceVariant,
           on: s.surface,
         ),
-        _Swatch(name: 'outline', color: s.outline, on: s.surface),
+        // Mid-grey reaches AA with neither black nor white text, so the
+        // label sits on paper beside a chip of the color (specimen defect 6).
+        _Swatch.chip(name: 'outline', color: s.outline),
         _Swatch(
           name: 'outlineVariant',
           color: s.outlineVariant,
@@ -289,30 +291,40 @@ class _Swatch extends StatelessWidget {
   const _Swatch({
     required this.name,
     required this.color,
-    required this.on,
+    required Color this.on,
     this.accent,
-  });
+  }) : chip = false;
+
+  /// The color as a chip on a paper swatch, with ink text.
+  const _Swatch.chip({required this.name, required this.color})
+    : on = null,
+      accent = null,
+      chip = true;
 
   final String name;
   final Color color;
-  final Color on;
+  final Color? on;
   final Color? accent;
+  final bool chip;
 
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context).textTheme;
+    final scheme = Theme.of(context).colorScheme;
+    final fill = chip ? scheme.surfaceContainerLow : color;
+    final on = this.on ?? scheme.onSurface;
     final hex = color
         .toARGB32()
         .toRadixString(16)
         .padLeft(8, '0')
         .substring(2)
         .toUpperCase();
-    final accent = this.accent;
+    final accent = chip ? color : this.accent;
     return Padding(
       padding: const EdgeInsets.only(bottom: AppSpacing.xs),
       child: DecoratedBox(
         decoration: BoxDecoration(
-          color: color,
+          color: fill,
           borderRadius: const BorderRadius.all(Radius.circular(AppRadius.sm)),
         ),
         child: Padding(
@@ -424,11 +436,17 @@ class _SpacePageState extends State<_SpacePage> {
           spacing: AppSpacing.md,
           runSpacing: AppSpacing.md,
           children: [
-            for (final entry in elevations.entries)
+            // Tone first: each level also steps up the surface tone.
+            for (final (i, entry) in elevations.entries.indexed)
               _Tile(
                 label: entry.key,
                 radius: AppRadius.md,
-                color: s.surfaceContainerLow,
+                color: [
+                  s.surface,
+                  s.surfaceContainerLow,
+                  s.surfaceContainer,
+                  s.surfaceContainerHigh,
+                ][i],
                 elevation: entry.value,
               ),
           ],
@@ -693,7 +711,7 @@ class _FeedbackPage extends StatelessWidget {
     const gap = SizedBox(height: AppSpacing.sm);
     return _Page(
       children: [
-        const _Label('Toasts: top, below the status bar, at most two'),
+        const _Label('Toasts: one ink toast at a time, status by icon color'),
         const ToastCard(
           kind: ToastKind.success,
           message: 'Conversation renamed',
@@ -799,6 +817,7 @@ class _StatesPage extends StatelessWidget {
           actionLabel: 'New chat',
           actionIcon: Icons.add,
           onAction: noop,
+          actionVariant: AppButtonVariant.primary,
         ),
         const _Label('Error', inset: true),
         StateView.error(

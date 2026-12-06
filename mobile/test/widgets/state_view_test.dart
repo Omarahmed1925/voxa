@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:voxa/core/theme/app_motion.dart';
+import 'package:voxa/widgets/app_button.dart';
 import 'package:voxa/widgets/app_list_row.dart';
 import 'package:voxa/widgets/state_view.dart';
 
@@ -44,6 +45,27 @@ void main() {
     expect(find.text('Your conversations will appear here'), findsOneWidget);
     await tester.tap(find.text('New chat'));
     expect(taps, 1);
+  });
+
+  testWidgets('empty state can lead with a filled primary action', (
+    tester,
+  ) async {
+    await pumpThemed(
+      tester,
+      StateView.empty(
+        icon: Icons.graphic_eq_outlined,
+        title: 'Your conversations will appear here',
+        actionLabel: 'New chat',
+        onAction: () {},
+        actionVariant: AppButtonVariant.primary,
+      ),
+    );
+
+    expect(
+      tester.widget<AppButton>(find.byType(AppButton)).variant,
+      AppButtonVariant.primary,
+    );
+    expect(find.byType(FilledButton), findsOneWidget);
   });
 
   testWidgets('error state: Retry runs the action', (tester) async {

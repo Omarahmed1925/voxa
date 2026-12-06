@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:voxa/core/theme/app_palette.dart';
 import 'package:voxa/core/theme/status_colors.dart';
+import 'package:voxa/core/theme/toast_colors.dart';
 
 /// WCAG 2.x contrast ratio.
 double contrast(Color a, Color b) {
@@ -96,6 +97,29 @@ void main() {
         });
       }
     });
+  }
+
+  for (final (name, toast) in [
+    ('light', ToastColors.light),
+    ('dark', ToastColors.dark),
+  ]) {
+    for (final (surfaceName, surface) in [
+      ('ink surface', toast.surface),
+      ('error surface', toast.errorSurface),
+    ]) {
+      test('$name toast meets AA on the $surfaceName', () {
+        expect(contrast(toast.onSurface, surface), greaterThanOrEqualTo(text));
+        expect(contrast(toast.action, surface), greaterThanOrEqualTo(text));
+        for (final icon in [
+          toast.success,
+          toast.info,
+          toast.warning,
+          toast.error,
+        ]) {
+          expect(contrast(icon, surface), greaterThanOrEqualTo(nonText));
+        }
+      });
+    }
   }
 
   test('danger mirrors the scheme error roles', () {

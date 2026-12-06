@@ -101,6 +101,30 @@ void main() {
     );
   });
 
+  testWidgets('the loading spinner always shows a full track ring', (
+    tester,
+  ) async {
+    await pumpThemed(
+      tester,
+      AppButton.primary(label: 'Delete', onPressed: () {}, loading: true),
+    );
+
+    final spinner = tester.widget<CircularProgressIndicator>(
+      find.byType(CircularProgressIndicator),
+    );
+    final onPrimary = AppTheme.light.colorScheme.onPrimary;
+    expect(spinner.color, onPrimary);
+    expect(spinner.strokeWidth, AppSizes.spinnerStroke);
+    expect(
+      spinner.backgroundColor,
+      onPrimary.withValues(alpha: AppSizes.spinnerTrackOpacity),
+    );
+    expect(
+      tester.getSize(find.byType(CircularProgressIndicator)),
+      const Size.square(AppSizes.spinner),
+    );
+  });
+
   testWidgets('icon button: 48dp target, tooltip is its label', (tester) async {
     await pumpThemed(
       tester,

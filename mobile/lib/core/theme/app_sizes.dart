@@ -14,7 +14,11 @@ abstract final class AppSizes {
 
   /// Spinner inside a button or an inline action.
   static const double spinner = 20;
-  static const double spinnerStroke = 2;
+  static const double spinnerStroke = 2.5;
+
+  /// The spinner's full track ring, as a fraction of its color's opacity, so
+  /// a loading button always shows a whole circle, not just a short arc.
+  static const double spinnerTrackOpacity = 0.3;
 
   /// Minimum height of a one-line list row; rows grow with large text.
   static const double rowMinHeight = 56;
@@ -30,8 +34,13 @@ abstract final class AppSizes {
 
   static const double toastMaxWidth = 480;
 
-  /// At most this many toasts are visible; a new one removes the oldest.
-  static const int maxVisibleToasts = 2;
+  /// Every toast is at least this tall, so it keeps one height with or
+  /// without an action button (the action is a 48dp target inside it).
+  static const double toastMinHeight = 56;
+
+  /// One toast at a time: a new one replaces the current one (owner's
+  /// decision, 2026-12-06).
+  static const int maxVisibleToasts = 1;
 
   /// Skeleton rows shown in a list footer while the next page loads.
   static const int footerSkeletonRows = 2;
