@@ -1,19 +1,57 @@
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:voxa/core/auth/session_events.dart';
 import 'package:voxa/core/config/app_config.dart';
+import 'package:voxa/core/storage/secure_token_storage.dart';
+import 'package:voxa/core/storage/token_storage.dart';
 import 'package:voxa/data/api/dio_factory.dart';
 import 'package:voxa/data/api/web_services.dart';
+import 'package:voxa/data/data_sources/auth_remote_data_source.dart';
+import 'package:voxa/data/data_sources/auth_remote_data_source_impl.dart';
 import 'package:voxa/data/data_sources/health_remote_data_source.dart';
 import 'package:voxa/data/data_sources/health_remote_data_source_impl.dart';
+import 'package:voxa/data/repositories/auth_repo_impl.dart';
 import 'package:voxa/data/repositories/health_repo_impl.dart';
+import 'package:voxa/domain/repositories/auth_repo.dart';
 import 'package:voxa/domain/repositories/health_repo.dart';
 import 'package:voxa/domain/use_cases/check_backend_health_use_case.dart';
+import 'package:voxa/domain/use_cases/get_current_user_use_case.dart';
+import 'package:voxa/domain/use_cases/has_stored_session_use_case.dart';
+import 'package:voxa/domain/use_cases/login_use_case.dart';
+import 'package:voxa/domain/use_cases/logout_use_case.dart';
+import 'package:voxa/domain/use_cases/register_use_case.dart';
 
 // The dependency graph lives here and only here. Implementations are wired once;
 // everything else depends on the abstractions. Tests swap any layer with overrides.
 
+// ---- core ----
+
+final tokenStorageProvider = Provider<TokenStorage>(
+  (ref) => const SecureTokenStorage(),
+);
+
+final sessionEventsProvider = Provider<SessionEvents>((ref) {
+  final events = SessionEvents();
+  ref.onDispose(events.dispose);
+  return events;
+});
+
+// ---- network ----
+
+/// Used only by the auth interceptor to refresh tokens (no auth interceptor).
+final refreshDioProvider = Provider<Dio>((ref) {
+  final dio = DioFactory.createRefreshClient(baseUrl: AppConfig.apiBaseUrl);
+  ref.onDispose(dio.close);
+  return dio;
+});
+
 final dioProvider = Provider<Dio>((ref) {
-  final dio = DioFactory.create(baseUrl: AppConfig.apiBaseUrl);
+  final dio = DioFactory.create(
+    baseUrl: AppConfig.apiBaseUrl,
+    refreshClient: ref.watch(refreshDioProvider),
+    tokenStorage: ref.watch(tokenStorageProvider),
+    sessionEvents: ref.watch(sessionEventsProvider),
+  );
   ref.onDispose(dio.close);
   return dio;
 });
@@ -21,6 +59,8 @@ final dioProvider = Provider<Dio>((ref) {
 final webServicesProvider = Provider<WebServices>(
   (ref) => WebServices(dio: ref.watch(dioProvider)),
 );
+
+// ---- health ----
 
 final healthRemoteDataSourceProvider = Provider<HealthRemoteDataSource>(
   (ref) =>
@@ -35,4 +75,38 @@ final healthRepoProvider = Provider<HealthRepo>(
 
 final checkBackendHealthUseCaseProvider = Provider<CheckBackendHealthUseCase>(
   (ref) => CheckBackendHealthUseCase(healthRepo: ref.watch(healthRepoProvider)),
+);
+
+// ---- auth ----
+
+final authRemoteDataSourceProvider = Provider<AuthRemoteDataSource>(
+  (ref) =>
+      AuthRemoteDataSourceImpl(webServices: ref.watch(webServicesProvider)),
+);
+
+final authRepoProvider = Provider<AuthRepo>(
+  (ref) => AuthRepoImpl(
+    remoteDataSource: ref.watch(authRemoteDataSourceProvider),
+    tokenStorage: ref.watch(tokenStorageProvider),
+  ),
+);
+
+final registerUseCaseProvider = Provider<RegisterUseCase>(
+  (ref) => RegisterUseCase(authRepo: ref.watch(authRepoProvider)),
+);
+
+final loginUseCaseProvider = Provider<LoginUseCase>(
+  (ref) => LoginUseCase(authRepo: ref.watch(authRepoProvider)),
+);
+
+final logoutUseCaseProvider = Provider<LogoutUseCase>(
+  (ref) => LogoutUseCase(authRepo: ref.watch(authRepoProvider)),
+);
+
+final getCurrentUserUseCaseProvider = Provider<GetCurrentUserUseCase>(
+  (ref) => GetCurrentUserUseCase(authRepo: ref.watch(authRepoProvider)),
+);
+
+final hasStoredSessionUseCaseProvider = Provider<HasStoredSessionUseCase>(
+  (ref) => HasStoredSessionUseCase(authRepo: ref.watch(authRepoProvider)),
 );

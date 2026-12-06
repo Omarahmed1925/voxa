@@ -13,11 +13,20 @@ sealed class AppException implements Exception {
 
 /// The backend answered with an error status or an unusable body.
 class ServerException extends AppException {
-  const ServerException({required super.message, super.statusCode});
+  /// The backend error `code` (for example `EMAIL_TAKEN`), when the body had one.
+  /// Logic branches on this, never on [message].
+  final String? code;
+
+  const ServerException({required super.message, super.statusCode, this.code});
 
   /// The body is missing required fields or is not the expected JSON.
   const ServerException.invalidResponse()
-    : super(message: 'The server sent an unexpected response.');
+    : code = null,
+      super(message: 'The server sent an unexpected response.');
+
+  @override
+  String toString() =>
+      'ServerException(statusCode: $statusCode, code: $code, message: $message)';
 }
 
 /// The backend could not be reached (offline, refused, timed out).

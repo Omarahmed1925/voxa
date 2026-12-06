@@ -3,4 +3,13 @@ class ApiEndpoints {
   const ApiEndpoints._();
 
   static const String health = '/api/v1/health';
+
+  /// Every path under this prefix is public and never triggers a token refresh.
+  static const String authPrefix = '/api/v1/auth/';
+  static const String register = '${authPrefix}register';
+  static const String login = '${authPrefix}login';
+  static const String refresh = '${authPrefix}refresh';
+  static const String logout = '${authPrefix}logout';
+
+  static const String me = '/api/v1/me';
 }

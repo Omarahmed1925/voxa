@@ -1,0 +1,29 @@
+/// Backend error codes (`{code, message, timestamp}`) the app reacts to, and
+/// the text shown for each. Logic compares codes; users only see these texts.
+class ApiErrorCodes {
+  const ApiErrorCodes._();
+
+  static const String validationError = 'VALIDATION_ERROR';
+  static const String emailTaken = 'EMAIL_TAKEN';
+  static const String invalidCredentials = 'INVALID_CREDENTIALS';
+  static const String tokenExpired = 'TOKEN_EXPIRED';
+  static const String tokenInvalid = 'TOKEN_INVALID';
+  static const String unauthorized = 'UNAUTHORIZED';
+
+  static const String sessionEndedMessage =
+      'Your session has ended. Please log in again.';
+  static const String genericMessage =
+      'Something went wrong. Please try again.';
+
+  static const Map<String, String> _friendlyMessages = {
+    validationError: 'Some details are not valid. Please check and try again.',
+    emailTaken: 'An account with this email already exists.',
+    invalidCredentials: 'Email or password is incorrect.',
+    tokenExpired: sessionEndedMessage,
+    tokenInvalid: sessionEndedMessage,
+    unauthorized: sessionEndedMessage,
+  };
+
+  /// The app's own text for [code], or `null` when the code has none.
+  static String? friendlyMessage(String? code) => _friendlyMessages[code];
+}

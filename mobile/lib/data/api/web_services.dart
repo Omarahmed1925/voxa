@@ -1,20 +1,73 @@
 import 'package:dio/dio.dart';
 import 'package:voxa/core/error/app_exception.dart';
 import 'package:voxa/data/api/api_endpoints.dart';
+import 'package:voxa/data/api/auth_interceptor.dart';
+import 'package:voxa/data/dto/auth_response_dto.dart';
 import 'package:voxa/data/dto/health_response_dto.dart';
+import 'package:voxa/data/dto/login_request_dto.dart';
+import 'package:voxa/data/dto/refresh_token_request_dto.dart';
+import 'package:voxa/data/dto/register_request_dto.dart';
+import 'package:voxa/data/dto/user_dto.dart';
 
 /// Thin hand-written wrapper over [Dio]: one method per endpoint, DTOs only.
+/// Protected endpoints are marked with [AuthInterceptor.requiresAuth]; tokens
+/// are never passed as parameters.
 class WebServices {
   final Dio dio;
 
   WebServices({required this.dio});
 
+  /// A fresh [Options] per call: the interceptor adds keys to `extra`.
+  static Options _authenticated() =>
+      Options(extra: {AuthInterceptor.requiresAuth: true});
+
   Future<HealthResponseDto> getHealth() async {
     final response = await dio.get<Object?>(ApiEndpoints.health);
-    final data = response.data;
+    return HealthResponseDto.fromJson(_jsonObject(response.data));
+  }
+
+  Future<AuthResponseDto> register(RegisterRequestDto request) async {
+    final response = await dio.post<Object?>(
+      ApiEndpoints.register,
+      data: request.toJson(),
+    );
+    return AuthResponseDto.fromJson(_jsonObject(response.data));
+  }
+
+  Future<AuthResponseDto> login(LoginRequestDto request) async {
+    final response = await dio.post<Object?>(
+      ApiEndpoints.login,
+      data: request.toJson(),
+    );
+    return AuthResponseDto.fromJson(_jsonObject(response.data));
+  }
+
+  /// Used by [AuthInterceptor] on its own Dio (without the interceptor).
+  Future<AuthResponseDto> refresh(RefreshTokenRequestDto request) async {
+    final response = await dio.post<Object?>(
+      ApiEndpoints.refresh,
+      data: request.toJson(),
+    );
+    return AuthResponseDto.fromJson(_jsonObject(response.data));
+  }
+
+  /// Needs no access token, so it works after the access token has expired.
+  Future<void> logout(RefreshTokenRequestDto request) async {
+    await dio.post<Object?>(ApiEndpoints.logout, data: request.toJson());
+  }
+
+  Future<UserDto> getMe() async {
+    final response = await dio.get<Object?>(
+      ApiEndpoints.me,
+      options: _authenticated(),
+    );
+    return UserDto.fromJson(_jsonObject(response.data));
+  }
+
+  static Map<String, dynamic> _jsonObject(Object? data) {
     if (data is! Map<String, dynamic>) {
       throw const ServerException.invalidResponse();
     }
-    return HealthResponseDto.fromJson(data);
+    return data;
   }
 }

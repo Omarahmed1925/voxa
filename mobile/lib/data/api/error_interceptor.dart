@@ -1,4 +1,5 @@
 import 'package:dio/dio.dart';
+import 'package:voxa/core/error/api_error_codes.dart';
 import 'package:voxa/core/error/app_exception.dart';
 
 /// Converts every [DioException] into an [AppException] carried in
@@ -10,8 +11,7 @@ class ErrorInterceptor extends Interceptor {
       'The server took too long to respond. Please try again.';
   static const String genericServerMessage =
       'The server could not complete the request.';
-  static const String unexpectedMessage =
-      'Something went wrong. Please try again.';
+  static const String unexpectedMessage = ApiErrorCodes.genericMessage;
 
   @override
   void onError(DioException err, ErrorInterceptorHandler handler) {
@@ -29,10 +29,17 @@ class ErrorInterceptor extends Interceptor {
       case DioExceptionType.badCertificate:
         return const NetworkException(message: networkMessage);
       case DioExceptionType.badResponse:
-        final statusCode = err.response?.statusCode;
+        final data = err.response?.data;
+        final code = errorCode(data);
         return ServerException(
-          message: _backendMessage(err.response?.data) ?? genericServerMessage,
-          statusCode: statusCode,
+          // The app's own text for known codes; otherwise the backend's message
+          // (always written server-side, never exception text); otherwise generic.
+          message:
+              ApiErrorCodes.friendlyMessage(code) ??
+              _backendMessage(data) ??
+              genericServerMessage,
+          statusCode: err.response?.statusCode,
+          code: code,
         );
       case DioExceptionType.cancel:
       case DioExceptionType.unknown:
@@ -40,7 +47,15 @@ class ErrorInterceptor extends Interceptor {
     }
   }
 
-  /// Reads `message` from the backend error body `{code, message, timestamp}`.
+  /// Reads `code` from the backend error body `{code, message, timestamp}`.
+  static String? errorCode(Object? data) {
+    if (data is Map) {
+      final code = data['code'];
+      if (code is String && code.isNotEmpty) return code;
+    }
+    return null;
+  }
+
   static String? _backendMessage(Object? data) {
     if (data is Map) {
       final message = data['message'];
