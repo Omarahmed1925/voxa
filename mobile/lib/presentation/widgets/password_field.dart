@@ -8,6 +8,7 @@ class PasswordField extends StatefulWidget {
     required this.controller,
     required this.validator,
     this.label = 'Password',
+    this.helperText,
     this.autofillHints = const [AutofillHints.password],
     this.textInputAction = TextInputAction.done,
     this.onFieldSubmitted,
@@ -17,6 +18,9 @@ class PasswordField extends StatefulWidget {
   final TextEditingController controller;
   final FormFieldValidator<String> validator;
   final String label;
+
+  /// Shown under the field until a validation error replaces it.
+  final String? helperText;
   final Iterable<String> autofillHints;
   final TextInputAction textInputAction;
   final ValueChanged<String>? onFieldSubmitted;
@@ -44,6 +48,7 @@ class _PasswordFieldState extends State<PasswordField> {
       validator: widget.validator,
       decoration: InputDecoration(
         labelText: widget.label,
+        helperText: widget.helperText,
         suffixIcon: IconButton(
           icon: Icon(_obscured ? Icons.visibility : Icons.visibility_off),
           tooltip: _obscured ? 'Show password' : 'Hide password',

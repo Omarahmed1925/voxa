@@ -2,6 +2,9 @@
 class AppConfig {
   const AppConfig._();
 
+  /// Product name shown in the UI (app title, Login, Splash). One place to change it.
+  static const String appName = 'Voxa';
+
   /// Backend base URL. The default reaches the host machine's localhost from the
   /// Android emulator. Override for other targets, for example:
   /// `flutter run --dart-define=API_BASE_URL=http://192.168.1.20:8080`.

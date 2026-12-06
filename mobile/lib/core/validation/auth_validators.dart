@@ -16,6 +16,11 @@ class AuthValidators {
       'Use at most 72 bytes - try a shorter password';
   static const String passwordNoLetter = 'Include at least one letter';
   static const String passwordNoDigit = 'Include at least one number';
+
+  /// Shown under the Register password field before the user types, so the
+  /// rules are known up front (8+ characters, a letter, a digit).
+  static const String newPasswordHint =
+      'At least 8 characters, with a letter and a number';
   static const String nameRequired = 'Enter your name';
   static const String nameLength = 'Name must be 2-50 characters';
 

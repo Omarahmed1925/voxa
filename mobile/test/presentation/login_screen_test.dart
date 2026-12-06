@@ -40,9 +40,27 @@ void main() {
     await pumpLogin(tester);
 
     expect(find.text('Voxa'), findsOneWidget);
+    expect(find.text('Log in to your account'), findsOneWidget);
     expect(find.widgetWithText(TextFormField, 'Email'), findsOneWidget);
     expect(find.widgetWithText(TextFormField, 'Password'), findsOneWidget);
     expect(find.text("Don't have an account? Sign up"), findsOneWidget);
+  });
+
+  testWidgets('email offers saved usernames to password managers', (
+    tester,
+  ) async {
+    await pumpLogin(tester);
+
+    final email = tester.widget<TextField>(
+      find.descendant(
+        of: find.widgetWithText(TextFormField, 'Email'),
+        matching: find.byType(TextField),
+      ),
+    );
+    expect(email.autofillHints, contains(AutofillHints.username));
+    expect(email.autofillHints, contains(AutofillHints.email));
+    expect(email.keyboardType, TextInputType.emailAddress);
+    expect(email.autocorrect, isFalse);
   });
 
   testWidgets('empty submit shows inline errors and calls nothing', (

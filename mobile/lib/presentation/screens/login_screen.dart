@@ -9,7 +9,9 @@ import 'package:voxa/core/theme/app_spacing.dart';
 import 'package:voxa/core/validation/auth_validators.dart';
 import 'package:voxa/presentation/providers/auth_state_notifier.dart';
 import 'package:voxa/presentation/providers/login_view_model.dart';
+import 'package:voxa/presentation/widgets/app_text_field.dart';
 import 'package:voxa/presentation/widgets/auth_form_layout.dart';
+import 'package:voxa/presentation/widgets/auth_header.dart';
 import 'package:voxa/presentation/widgets/form_error_banner.dart';
 import 'package:voxa/presentation/widgets/password_field.dart';
 import 'package:voxa/presentation/widgets/submit_button.dart';
@@ -17,7 +19,7 @@ import 'package:voxa/presentation/widgets/submit_button.dart';
 class LoginScreen extends ConsumerStatefulWidget {
   const LoginScreen({super.key});
 
-  static const String appName = 'Voxa';
+  static const String headline = 'Log in to your account';
 
   @override
   ConsumerState<LoginScreen> createState() => _LoginScreenState();
@@ -73,17 +75,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     final state = ref.watch(loginViewModelProvider);
     final loading = state.isLoading;
     final error = loading ? null : state.error;
-    final textTheme = Theme.of(context).textTheme;
 
     return AuthFormLayout(
       formKey: _formKey,
       autovalidateMode: _autovalidateMode,
       children: [
-        Text(
-          LoginScreen.appName,
-          style: textTheme.displayMedium,
-          textAlign: TextAlign.center,
-        ),
+        const AuthHeader(headline: LoginScreen.headline),
         const SizedBox(height: AppSpacing.section),
         if (_showSessionEnded) ...[
           const FormErrorBanner(
@@ -96,14 +93,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           FormErrorBanner(message: _messageFor(error)),
           const SizedBox(height: AppSpacing.item),
         ],
-        TextFormField(
+        AppTextField.email(
           controller: _emailController,
           enabled: !loading,
-          decoration: const InputDecoration(labelText: 'Email'),
-          keyboardType: TextInputType.emailAddress,
-          autocorrect: false,
-          autofillHints: const [AutofillHints.email],
-          textInputAction: TextInputAction.next,
           validator: AuthValidators.email,
         ),
         const SizedBox(height: AppSpacing.item),

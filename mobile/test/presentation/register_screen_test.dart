@@ -34,6 +34,51 @@ void main() {
     expect(find.widgetWithText(FilledButton, 'Create account'), findsOneWidget);
   }
 
+  testWidgets('same title pattern as Login: brand, then headline', (
+    tester,
+  ) async {
+    await pumpRegister(tester);
+
+    expect(find.text('Voxa'), findsOneWidget);
+    expect(find.text('Create your account'), findsOneWidget);
+  });
+
+  testWidgets('password rules are shown before the first submit', (
+    tester,
+  ) async {
+    await pumpRegister(tester);
+    const hint = 'At least 8 characters, with a letter and a number';
+
+    expect(fieldError('Password', hint), findsOneWidget);
+
+    await _fill(tester, password: 'short1');
+    await _submit(tester);
+
+    // The validation error replaces the hint.
+    expect(fieldError('Password', 'Use at least 8 characters'), findsOneWidget);
+    expect(fieldError('Password', hint), findsNothing);
+  });
+
+  testWidgets('email and name use the shared field configuration', (
+    tester,
+  ) async {
+    await pumpRegister(tester);
+
+    TextField inner(String label) => tester.widget<TextField>(
+      find.descendant(
+        of: find.widgetWithText(TextFormField, label),
+        matching: find.byType(TextField),
+      ),
+    );
+    expect(inner('Email').autofillHints, [
+      AutofillHints.email,
+      AutofillHints.newUsername,
+    ]);
+    expect(inner('Email').keyboardType, TextInputType.emailAddress);
+    expect(inner('Name').autofillHints, [AutofillHints.name]);
+    expect(inner('Name').textCapitalization, TextCapitalization.words);
+  });
+
   testWidgets('empty submit: every field required, nothing sent', (
     tester,
   ) async {

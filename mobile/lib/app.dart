@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:voxa/core/config/app_config.dart';
 import 'package:voxa/core/router/app_router.dart';
 import 'package:voxa/core/theme/app_theme.dart';
 
@@ -9,7 +10,7 @@ class VoxaApp extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     return MaterialApp.router(
-      title: 'Voxa',
+      title: AppConfig.appName,
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light,
       darkTheme: AppTheme.dark,

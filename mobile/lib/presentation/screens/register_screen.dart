@@ -8,13 +8,17 @@ import 'package:voxa/core/router/app_routes.dart';
 import 'package:voxa/core/theme/app_spacing.dart';
 import 'package:voxa/core/validation/auth_validators.dart';
 import 'package:voxa/presentation/providers/register_view_model.dart';
+import 'package:voxa/presentation/widgets/app_text_field.dart';
 import 'package:voxa/presentation/widgets/auth_form_layout.dart';
+import 'package:voxa/presentation/widgets/auth_header.dart';
 import 'package:voxa/presentation/widgets/form_error_banner.dart';
 import 'package:voxa/presentation/widgets/password_field.dart';
 import 'package:voxa/presentation/widgets/submit_button.dart';
 
 class RegisterScreen extends ConsumerStatefulWidget {
   const RegisterScreen({super.key});
+
+  static const String headline = 'Create your account';
 
   @override
   ConsumerState<RegisterScreen> createState() => _RegisterScreenState();
@@ -75,17 +79,12 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
     final state = ref.watch(registerViewModelProvider);
     final loading = state.isLoading;
     final error = loading ? null : state.error;
-    final textTheme = Theme.of(context).textTheme;
 
     return AuthFormLayout(
       formKey: _formKey,
       autovalidateMode: _autovalidateMode,
       children: [
-        Text(
-          'Create your account',
-          style: textTheme.headlineMedium,
-          textAlign: TextAlign.center,
-        ),
+        const AuthHeader(headline: RegisterScreen.headline),
         const SizedBox(height: AppSpacing.section),
         // EMAIL_TAKEN is shown on the Email field instead.
         if (error != null && !_isEmailTaken(error)) ...[
@@ -96,24 +95,16 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
           ),
           const SizedBox(height: AppSpacing.item),
         ],
-        TextFormField(
+        AppTextField.name(
           controller: _nameController,
           enabled: !loading,
-          decoration: const InputDecoration(labelText: 'Name'),
-          textCapitalization: TextCapitalization.words,
-          autofillHints: const [AutofillHints.name],
-          textInputAction: TextInputAction.next,
           validator: AuthValidators.displayName,
         ),
         const SizedBox(height: AppSpacing.item),
-        TextFormField(
+        AppTextField.email(
           controller: _emailController,
           enabled: !loading,
-          decoration: const InputDecoration(labelText: 'Email'),
-          keyboardType: TextInputType.emailAddress,
-          autocorrect: false,
-          autofillHints: const [AutofillHints.email],
-          textInputAction: TextInputAction.next,
+          forNewAccount: true,
           validator: _validateEmail,
         ),
         const SizedBox(height: AppSpacing.item),
@@ -121,6 +112,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
           controller: _passwordController,
           enabled: !loading,
           validator: AuthValidators.newPassword,
+          helperText: AuthValidators.newPasswordHint,
           autofillHints: const [AutofillHints.newPassword],
           onFieldSubmitted: (_) => _submit(),
         ),
