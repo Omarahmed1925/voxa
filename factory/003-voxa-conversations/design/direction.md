@@ -7,18 +7,15 @@
 **Palette rationale.** Paper `#F8F6F1` and ink `#1B1A17` give the page warmth without a tint wash. Ultramarine `#2B35C8` (dark `#B4B9FF`) is the single accent. It avoids the default Material violet the app used before and the signature hues of other assistants (terracotta, teal, green, gradients). The secondary role is neutral on purpose, so the accent keeps its meaning. `StatusColors` (success, info, warning, danger) appear only in toasts and states, always with an icon. Every text pair meets AA (4.5:1) and every icon and border meets 3:1 in both themes. A unit test asserts this.
 
 **Patterns from `references.md`.** These are interaction patterns only, never another app's look:
-- Typography-led rows (§Rec 1).
-- Quiet sentence-case recency headers (§Rec 2).
+- Typography-led rows (§Rec 1) with quiet sentence-case recency headers (§Rec 2).
 - One "New chat" extended FAB (§Rec 3).
 - A visible "More options" menu plus semantics actions, with swipe as a shortcut that opens the confirmation (§Rec 4).
 - A rename dialog with inline `errorText` and an error icon (§Rec 5).
 - "Delete conversation?" with "Cancel" and a destructive "Delete" (§Rec 6).
-- Skeletons after 200 ms (§Rec 7).
-- A footer with a skeleton, an inline Retry and a quiet end marker (§Rec 8).
+- Skeletons after 200 ms (§Rec 7); a footer with a skeleton, an inline Retry and a quiet end marker (§Rec 8).
 - An empty state with one serif line and one step (§Rec 9).
 - Live-region announcements (§Rec 11).
 - Stacking the date under the title at large text (§Rec 12).
-
 Generic UI is avoided by keeping all personality in the type pairing and spending boldness in one place, the serif. The rest stays quiet: no identical rounded cards, no all-caps eyebrows, no middle-dot meta strings, no staggered entrances (references.md §4).
 
 **Open choices for the owner.**
