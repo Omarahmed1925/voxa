@@ -492,7 +492,7 @@ For any work touching screens, widgets, or theme, also read [ui-system.md](ui-sy
 
 **Rules (mandatory):**
 - **Loading = skeletons** shaped like the final layout (skeletonizer, theme colors, light and dark). No page-level `CircularProgressIndicator`; spinners only inside buttons and short inline actions.
-- **Feedback = `AppToast`** (`success/error/info/warning(context, message, {action, duration})`): top, below the safe area, themed, swipeable, auto-dismissed after 4s (longer with an action), at most 2, announced to screen readers. Critical decisions use a dialog. No `ScaffoldMessenger.showSnackBar` in feature code.
+- **Feedback = `AppToast`** (`success/error/info/warning(context, message, {action, duration})`): top, below the safe area, themed, swipeable, auto-dismissed after 4s (longer with an action), one at a time (a new one replaces it), announced to screen readers. Critical decisions use a dialog. No `ScaffoldMessenger.showSnackBar` in feature code.
 - **Motion = tokens** (`AppMotion` short 150 / medium 250 / long 400ms, M3 easing). Page transitions are set once (animations package); entrances via flutter_animate; `AnimatedSwitcher` for state changes; light haptics only on key actions. When `MediaQuery.disableAnimationsOf || reduceMotionOf` is true, use instant or fade only. No jank in lists.
 - Touch targets ≥ 48dp; text contrast ≥ 4.5:1; layouts survive 320dp, tablet, and 200% text (widget tests).
 

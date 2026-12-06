@@ -104,7 +104,7 @@ abstract final class AppTheme {
 | Touch target | ≥ 48×48dp (Android), ≥ 44×44pt (iOS) | M3 "at least 48 x 48dp"; HIG iOS default control 44x44 pt. |
 | Breakpoints | compact < 600, medium 600–840, expanded ≥ 840 | Adapt by available width (`LayoutBuilder`), never by device type. Text-heavy lists and forms keep a readable max width (about 640–720dp) on medium and expanded widths, centered; never stretch rows edge to edge on a tablet. |
 
-## 4. Component library (shared widgets, `presentation/widgets/`)
+## 4. Component library (shared widgets in one app-wide folder, e.g. `lib/widgets/`; record the location in DESIGN_SYSTEM.md)
 
 Create or improve these where the app needs them. They follow the design system only, and none are built speculatively; avoid abstractions without a practical benefit.
 - Buttons (`AppButton`): primary, secondary, tertiary/text, destructive, icon. Loading spinners live *inside* buttons, and the button keeps its width while loading.
@@ -182,9 +182,9 @@ AppToast.warning(context, message, {ToastAction? action, Duration? duration});
 ```
 Behavior contract:
 - Top of screen, floating, below the status bar / safe area (`MediaQuery.paddingOf(context).top`), with horizontal margins.
-- Icon + semantic color from the theme: `error`/`onError` from `ColorScheme`; success/warning/info from `StatusColors`. Respects dark mode.
+- Icon + semantic color from the theme: `error`/`onError` from `ColorScheme`; success/warning/info from `StatusColors`. Respects dark mode. The surface treatment is the app's choice, recorded in DESIGN_SYSTEM.md (e.g. one neutral inverse-surface toast with status shown by icon color). Toast height doesn't change with or without an action.
 - Optional single action. Swipe to dismiss. Auto-dismiss after 4s by default, 7s when there is an action.
-- At most 2 visible; a new toast removes the oldest.
+- One toast visible at a time; a new toast replaces the current one (owner's choice, 2026-12-06; it was "at most 2").
 - Announced to screen readers with `SemanticsService.sendAnnouncement(View.of(context), message, Directionality.of(context), assertiveness: …)`. `SemanticsService.announce` is deprecated in Flutter 3.50. Use `assertive` for errors and `polite` otherwise.
 - Readable at 200% text: the text wraps, the toast grows, nothing overflows.
 - Never use a toast for a critical error that needs a decision (data loss, payment, destructive confirm). Use a dialog; M3 ranks dialogs "High priority … block app usage until the user takes a dialog action".
@@ -196,7 +196,7 @@ Decision record (2026-12-06): **custom Overlay-based `AppToast`, no package.**
 - A custom `OverlayEntry` widget of about 170 lines met every point above. The probe tests (6/6 pass) covered:
   - top position below the safe area
   - auto-dismiss after 4s, and 7s with an action
-  - at most 2 visible, with the action callback
+  - the visible-toast limit, with the action callback (the probe used 2; the rule is now 1)
   - swipe dismiss
   - the screen-reader announcement on the accessibility channel
   - no overflow at 2× text

@@ -4,6 +4,18 @@
 
 ---
 
+## 2026-12-06 — Toast limit and shared-widget location (owner's decision)
+
+**Changes**:
+- `AppToast` shows one toast at a time, and a new one replaces it (it was at most 2). The toast's height is the same with or without an action. The surface style is recorded per app in DESIGN_SYSTEM.md.
+- Shared widgets live in one app-wide folder (e.g. `lib/widgets/`), not `presentation/widgets/`.
+
+**Files**: ui-system.md §4 and §6, SKILL.md §14A, knowledge/flutter-conventions.md
+
+**Source**: owner's decision while approving job 003's design direction.
+
+---
+
 ## 2026-12-06 — Visual loop and design-direction gate (human-directed factory-rule change)
 
 **Improvements**: `.claude/skills/flutter/visual-review.md` §3, §3A, §3B; `ui-system.md` §3, §4, §4A, §4B, §10; SKILL.md §14A; builder; reviewer-ui; flutter-factory skill; CLAUDE.md
