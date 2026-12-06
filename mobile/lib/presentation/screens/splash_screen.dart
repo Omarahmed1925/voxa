@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:voxa/core/config/app_config.dart';
 import 'package:voxa/core/error/api_error_codes.dart';
 import 'package:voxa/core/error/app_exception.dart';
 import 'package:voxa/core/theme/app_spacing.dart';
@@ -11,7 +12,8 @@ import 'package:voxa/presentation/providers/splash_view_model.dart';
 class SplashScreen extends ConsumerWidget {
   const SplashScreen({super.key});
 
-  static const String appName = 'Voxa';
+  /// Title of the error view, for any failure (network, server, unexpected).
+  static const String errorTitle = "Couldn't connect to ${AppConfig.appName}";
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -26,7 +28,7 @@ class SplashScreen extends ConsumerWidget {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(appName, style: textTheme.displayMedium),
+                Text(AppConfig.appName, style: textTheme.displayMedium),
                 const SizedBox(height: AppSpacing.section),
                 // Loading is shown on every (re)check, including Retry after an error.
                 startState.when(
@@ -85,7 +87,7 @@ class _ErrorView extends StatelessWidget {
         Icon(Icons.cloud_off, color: theme.colorScheme.error),
         const SizedBox(height: AppSpacing.item),
         Text(
-          "Can't reach the backend",
+          SplashScreen.errorTitle,
           style: theme.textTheme.titleMedium,
           textAlign: TextAlign.center,
         ),

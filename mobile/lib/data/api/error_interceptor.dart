@@ -6,7 +6,7 @@ import 'package:voxa/core/error/app_exception.dart';
 /// [DioException.error], so data sources translate errors in one place.
 class ErrorInterceptor extends Interceptor {
   static const String networkMessage =
-      "Can't reach the server. Check that the backend is running.";
+      "Can't connect. Check your internet connection and try again.";
   static const String timeoutMessage =
       'The server took too long to respond. Please try again.';
   static const String genericServerMessage =

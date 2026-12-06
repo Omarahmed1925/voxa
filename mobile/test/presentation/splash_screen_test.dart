@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:voxa/core/error/app_exception.dart';
 import 'package:voxa/data/api/error_interceptor.dart';
+import 'package:voxa/presentation/screens/splash_screen.dart';
 
 import '../helpers/app_harness.dart';
 import '../helpers/fakes.dart';
@@ -13,6 +14,15 @@ const _networkError = NetworkException(
 Finder get _retry => find.widgetWithText(FilledButton, 'Retry');
 
 void main() {
+  test('error texts are written for users, not developers', () {
+    expect(SplashScreen.errorTitle, "Couldn't connect to Voxa");
+    expect(
+      ErrorInterceptor.networkMessage,
+      "Can't connect. Check your internet connection and try again.",
+    );
+    expect(ErrorInterceptor.networkMessage, isNot(contains('backend')));
+  });
+
   testWidgets('shows loading while checking the backend', (tester) async {
     final app = AppHarness(health: FakeHealthRepo());
     await app.pump(tester);
@@ -31,7 +41,7 @@ void main() {
     app.health.calls.single.completeError(_networkError);
     await AppHarness.settle(tester);
 
-    expect(find.text("Can't reach the backend"), findsOneWidget);
+    expect(find.text(SplashScreen.errorTitle), findsOneWidget);
     expect(find.text(_networkError.message), findsOneWidget);
     expect(_retry, findsOneWidget);
     expect(find.textContaining('Exception'), findsNothing);
@@ -53,7 +63,7 @@ void main() {
 
     expect(app.health.calls, hasLength(2));
     expect(find.byType(CircularProgressIndicator), findsOneWidget);
-    expect(find.text("Can't reach the backend"), findsNothing);
+    expect(find.text(SplashScreen.errorTitle), findsNothing);
 
     app.health.calls.last.complete(FakeHealthRepo.healthy);
     await AppHarness.settle(tester);
@@ -92,7 +102,7 @@ void main() {
       await AppHarness.settle(tester);
 
       expect(find.byType(CircularProgressIndicator), findsNothing);
-      expect(find.text("Can't reach the backend"), findsOneWidget);
+      expect(find.text(SplashScreen.errorTitle), findsOneWidget);
       expect(
         find.text('Something went wrong. Please try again.'),
         findsOneWidget,
@@ -126,7 +136,7 @@ void main() {
     app.remote.onGetCurrentUser = () async => throw _networkError;
     await app.pump(tester);
 
-    expect(find.text("Can't reach the backend"), findsOneWidget);
+    expect(find.text(SplashScreen.errorTitle), findsOneWidget);
     expect(_retry, findsOneWidget);
     expect(app.storage.refreshToken, 'R1');
     expect(app.storage.clearCount, 0);
