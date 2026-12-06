@@ -1,6 +1,6 @@
 {
   "version": "1.0",
-  "lastUpdated": "2026-12-06T00:15:00Z",
+  "lastUpdated": "2026-12-06T10:00:00Z",
   "jobs": [
     {
       "id": "001-voxa-scaffold",
@@ -18,6 +18,37 @@
         "database": "PASS",
         "store-compliance": "PASS"
       }
+    },
+    {
+      "id": "002-voxa-auth",
+      "title": "Voxa stage 2 - Authentication",
+      "type": "flutter",
+      "branch": "factory/002-voxa-auth",
+      "stage": "build",
+      "round": 2,
+      "reviews": {
+        "security": "pending",
+        "code": "pending",
+        "ux": "pending",
+        "ui": "pending",
+        "performance": "pending",
+        "database": "pending",
+        "store-compliance": "pending"
+      },
+      "history": [
+        {
+          "round": 1,
+          "reviews": {
+            "security": "PASS",
+            "code": "PASS",
+            "ux": "PASS",
+            "ui": "CHANGES",
+            "performance": "PASS",
+            "database": "CHANGES",
+            "store-compliance": "PASS"
+          }
+        }
+      ]
     }
   ]
 }
