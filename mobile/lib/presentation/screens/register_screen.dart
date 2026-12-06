@@ -8,12 +8,12 @@ import 'package:voxa/core/router/app_routes.dart';
 import 'package:voxa/core/theme/app_spacing.dart';
 import 'package:voxa/core/validation/auth_validators.dart';
 import 'package:voxa/presentation/providers/register_view_model.dart';
-import 'package:voxa/presentation/widgets/app_text_field.dart';
-import 'package:voxa/presentation/widgets/auth_form_layout.dart';
-import 'package:voxa/presentation/widgets/auth_header.dart';
-import 'package:voxa/presentation/widgets/form_error_banner.dart';
-import 'package:voxa/presentation/widgets/password_field.dart';
-import 'package:voxa/presentation/widgets/submit_button.dart';
+import 'package:voxa/widgets/app_text_field.dart';
+import 'package:voxa/widgets/auth_form_layout.dart';
+import 'package:voxa/widgets/auth_header.dart';
+import 'package:voxa/widgets/form_error_banner.dart';
+import 'package:voxa/widgets/password_field.dart';
+import 'package:voxa/widgets/submit_button.dart';
 
 class RegisterScreen extends ConsumerStatefulWidget {
   const RegisterScreen({super.key});
