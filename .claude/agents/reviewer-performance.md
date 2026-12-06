@@ -21,6 +21,12 @@ You will receive:
 **Frontend (Mobile/Web):**
 - App startup time — cold and warm starts
 - Frame rate — rebuilds, jank during scrolling or animations
+- Animations (Flutter, `.claude/skills/flutter/ui-system.md` §7):
+  - No rebuild-heavy animations in lists: animate the item, not the list, and no per-frame `setState` on a list parent.
+  - Animate transforms and opacity, not layout.
+  - Stagger is capped to the visible items.
+  - Use `RepaintBoundary` on heavy animated subtrees.
+  - Skeleton shimmer is disabled under reduced motion.
 - Image loading — caching, sizing, lazy loading
 - List rendering — virtualization, pagination
 - Bundle size impact

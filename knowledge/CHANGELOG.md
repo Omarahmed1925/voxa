@@ -4,6 +4,27 @@
 
 ---
 
+## 2026-12-06 — Flutter UI/UX system (human-directed factory-rule change)
+
+**Improvements**: flutter-conventions, .claude/skills/flutter (ui-system.md, visual-review.md, §14A), reviewer-ui/ux/code/performance, builder, approver, flutter-factory routing
+
+**Changes**:
+- Added 4 rules to `flutter-conventions.md` (UI & Widgets): skeleton loading, top `AppToast` instead of default SnackBars (dialog for critical decisions), motion tokens + reduced motion (`disableAnimations` OR `reduceMotion`), touch targets ≥ 48dp.
+- Added the `-bin` Gradle distribution rule (Toolchain Baseline). Its source is not yet fetched; marked for `/improve`.
+- Updated the BlocListener rule: snackbars → `AppToast`.
+
+**Sources**:
+- Apple HIG: Loading, Motion, Accessibility.
+- M3: Snackbar guidelines, Accessibility designing.
+- Flutter API: Durations, MediaQueryData.disableAnimations.
+- pub.dev: skeletonizer, toastification, animations, flutter_animate.
+- A compile and widget-test probe on Flutter 3.50.2 + material_ui 1.12.0.
+- All read or run 2026-12-06.
+
+**Rationale**: Directed by the project owner as a factory-rule change, so no eval cycle was run (no eval tasks exist yet). The 6 screen questions, the anti-generic rules and the UI rubric in `ui-system.md` were drafted by the assistant from these sources, because the intended source document was not available. They are pending human review.
+
+---
+
 ## 2026-12-05 — Initial Knowledge Base
 
 **Improvements**: swe-conventions, backend-performance, database, security, flutter-conventions, store-google-play, store-app-store

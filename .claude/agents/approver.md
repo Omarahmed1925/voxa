@@ -17,7 +17,7 @@ You will receive:
 - `output_file`: the full path to `factory/<job-id>/decision.md`
 - `feature_branch`: the branch to merge (e.g., `factory/001-dark-mode`)
 
-You will only run after all 4 reviewers have submitted PASS verdicts.
+You will only run after every reviewer that ran has submitted a PASS verdict. A review file whose first line is `VERDICT: SKIPPED` (written by the orchestrator when a reviewer's routing condition did not apply, e.g. reviewer-ui/ux with no presentation changes) counts as not applicable, not as a failure; check that its stated reason matches the diff.
 
 ## Decision Process
 

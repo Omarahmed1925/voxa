@@ -37,3 +37,6 @@ uploads/
 *.iml
 .DS_Store
 Thumbs.db
+
+# Tool scratch output
+.playwright-mcp/

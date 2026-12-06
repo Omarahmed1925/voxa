@@ -49,6 +49,11 @@ This project uses a learning software factory for feature development. It runs t
 - **Full stack**: `docker compose up -d --build` with a `.env` copied from `.env.example`.
 - Project spec: `docs/voxa-spec.md`. Flutter conventions: `.claude/skills/flutter/SKILL.md`.
 
+### UI work (Flutter)
+- Any change to screens, widgets, or theme follows `.claude/skills/flutter/` §14A plus `ui-system.md` (tokens, skeleton loading, `AppToast`, motion, rubric) and `visual-review.md` (real screenshots: light, dark, large text).
+- The app's identity lives in `mobile/DESIGN_SYSTEM.md`, which agents read before UI work. Changing it needs human approval of the direction.
+- In `/flutter-factory`, reviewer-ui and reviewer-ux run only when presentation files changed; reviewer-ui passes at ≥ 85/100 (≥ 90 for release jobs).
+
 ## Knowledge Base
 
 Located in `knowledge/`:

@@ -90,7 +90,7 @@ This is a summary. For detailed guidance, see `.claude/skills/flutter/SKILL.md`.
   - **Added**: 2026-12-05
   - **Last verified**: 2026-12-05
 
-- **Use BlocBuilder for rendering, BlocListener for side effects**: Listener for dialogs, snackbars, navigation.
+- **Use BlocBuilder for rendering, BlocListener for side effects**: Listener for dialogs, toasts (`AppToast`), navigation.
   - **Why**: Separates rendering from effects; clearer code.
   - **Source(s)**: `.claude/skills/flutter/SKILL.md` (Screens), verified 2026-12-05
   - **Scope**: [flutter]
@@ -110,6 +110,56 @@ This is a summary. For detailed guidance, see `.claude/skills/flutter/SKILL.md`.
   - **Scope**: [flutter]
   - **Added**: 2026-12-05
   - **Last verified**: 2026-12-05
+
+- **Loading = skeletons shaped like the final layout, not a page spinner**: any screen, list or section that loads data shows a skeleton (default: `skeletonizer` 3.x, colors from the theme for light and dark). Spinners only inside buttons and short inline actions.
+  - **Why**: Showing structure immediately reads as progress and avoids an empty-looking screen; theme-derived colors keep dark mode correct.
+  - **Source(s)**:
+    - Apple HIG, Loading (https://developer.apple.com/design/human-interface-guidelines/loading): "Show something as soon as possible… consider showing placeholder text, graphics, or animations as content loads"
+    - skeletonizer 3.0.0 on pub.dev (https://pub.dev/packages/skeletonizer) and its CHANGELOG: `SkeletonizerConfigData` is no longer a ThemeExtension, and the default follows the platform brightness, so pass the theme's brightness
+    - All read 2026-12-06; compile probe on Flutter 3.50.2 + material_ui 1.12.0 passed.
+    - The "no page spinner" part is a project rule set by the owner on 2026-12-06.
+  - **Scope**: [flutter] [ui]
+  - **Added**: 2026-12-06
+  - **Last verified**: 2026-12-06
+
+- **Feedback via one top `AppToast`, never default SnackBars; critical decisions use a dialog**: top, below the safe area, themed semantic colors, swipe-dismiss, 4s auto-dismiss (longer with an action), max 2 visible, screen-reader announcement via `SemanticsService.sendAnnouncement`. No `showSnackBar` in feature code.
+  - **Why**: One consistent, accessible, themeable feedback surface.
+    - M3 ranks dialogs "High priority… block app usage until the user takes a dialog action", and snackbars "Low priority".
+    - `SemanticsService.announce` is deprecated in Flutter 3.50 in favor of `sendAnnouncement`.
+  - **Source(s)**:
+    - M3 Snackbar guidelines (https://m3.material.io/components/snackbar/guidelines), read 2026-12-06 in a rendered browser.
+    - Flutter 3.50.2 SDK `semantics_service.dart`.
+    - Toast package evaluation: toastification 3.2.2 on pub.dev, decision in `.claude/skills/flutter/ui-system.md` §6.
+  - **Deliberate deviation from M3**: M3 places snackbars "towards the bottom of the screen", says "Consecutive snackbars must appear one at a time", and keeps snackbars with actions on screen until dismissed. Top placement, up to 2 at once, and auto-dismiss with an action are the project owner's choices (2026-12-06), not M3 guidance.
+  - **Scope**: [flutter] [ui]
+  - **Added**: 2026-12-06
+  - **Last verified**: 2026-12-06
+
+- **Motion from tokens, purposeful, and reduced on request**: durations short 150 / medium 250 / long 400ms (= M3 `Durations.short3/medium1/medium4`), M3 `Easing` curves, page transitions set once (animations package), no duration/curve literals in widgets. Reduce motion when `MediaQuery.disableAnimationsOf(context) || MediaQuery.reduceMotionOf(context)`.
+  - **Why**:
+    - Consistent motion reads as one product.
+    - Apple HIG: "Add motion purposefully… Don't add motion for the sake of adding motion" and "Make motion optional".
+    - Android's remove-animations setting sets `disableAnimations`. iOS Reduce Motion is exposed separately and does not set `disableAnimations`, so checking only one flag misses iOS users.
+    - Neither the `animations` package nor `flutter_animate` checks these flags itself.
+  - **Source(s)**:
+    - Apple HIG Motion (https://developer.apple.com/design/human-interface-guidelines/motion) and Accessibility (https://developer.apple.com/design/human-interface-guidelines/accessibility: "ensure your app… responds by reducing automatic and repetitive animations").
+    - Flutter API MediaQueryData.disableAnimations (https://api.flutter.dev/flutter/widgets/MediaQueryData/disableAnimations.html).
+    - Flutter Durations class (https://api.flutter.dev/flutter/material/Durations-class.html).
+    - material_ui 1.12.0 `motion_defaults_m3.g.dart`.
+    - All read 2026-12-06.
+  - **Scope**: [flutter] [ui]
+  - **Added**: 2026-12-06
+  - **Last verified**: 2026-12-06
+
+- **Touch targets ≥ 48×48dp (iOS ≥ 44×44pt)**
+  - **Why**: Smaller targets are hard to hit for many users and for assistive input.
+  - **Source(s)**:
+    - M3 Accessibility designing (https://m3.material.io/foundations/designing/structure): "consider making touch targets at least 48 x 48dp".
+    - Apple HIG Accessibility: iOS default control size "44x44 pt".
+    - Both read 2026-12-06.
+  - **Scope**: [flutter] [ui]
+  - **Added**: 2026-12-06
+  - **Last verified**: 2026-12-06
 
 ---
 

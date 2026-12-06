@@ -29,17 +29,25 @@ You will also receive instructions about which round this is (round 1 or 2) and,
    - Write or update tests to satisfy acceptance criteria
    - Run the test commands from `CLAUDE.md` ("Tech Stack and Commands") for every part you changed
    - Commit your work with clear commit messages
-4. **Document in build.md**:
+4. **UI jobs** (any change under `presentation/`, theme, or shared widgets) also need:
+   - Read `.claude/skills/flutter/ui-system.md`, `.claude/skills/flutter/visual-review.md`, and the app's `DESIGN_SYSTEM.md`.
+   - Follow the rules there: skeleton loading, `AppToast` (no `showSnackBar` in feature code), motion tokens with reduced motion, shared components, theme tokens only.
+   - Add **overflow widget tests** for each changed screen at 320dp and tablet width, at text scale 1.0 and 2.0 (visual-review.md §4).
+   - **Capture screenshots** into `factory/<job-id>/evidence/` for each changed screen: light, dark, large text, and each designed state (visual-review.md §1–2).
+   - Do **one self-check pass** on them and fix obvious issues (visual-review.md §3). One pass, not a loop.
+   - If capture is impossible on this host, say so plainly in build.md. Never claim visual verification without real screenshots.
+5. **Document in build.md**:
    - Files Changed: list what you modified
    - Tests Added/Updated: list new or modified tests
    - Implementation Notes: any decisions or trade-offs
    - Acceptance Criteria Status: check each criterion from the spec
+   - UI jobs: the screenshot list (file + one-line note each), and the answers to the 6 screen questions (ui-system.md §8) for each changed screen
 
 ## Constraints
 
 - **You can edit source files and write tests** but do not edit `factory/board.json` or reviewer output files
 - **Run tests before committing**: the `CLAUDE.md` test commands must pass; paste real output into build.md
-- **Commit to the feature branch**, not main
+- **Commit to the feature branch**, not main (only the approver/merge step reaches main)
 - **If reworking**: read the review feedback and address each CHANGES verdict before re-implementing
 - **Max 2 rounds**: if this is round 2, focus on addressing feedback; don't expand scope
 

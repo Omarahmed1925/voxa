@@ -25,6 +25,12 @@ You will receive:
    - Check: naming, complexity, test coverage, error handling, type safety
    - Look for: code duplication, missing edge case handling, style violations
 4. **Check tests**: Confirm build.md shows the `CLAUDE.md` test commands passing; rerun them only if the output looks doubtful
+   - Flutter UI checklist (`.claude/skills/flutter/ui-system.md`):
+     - No `ScaffoldMessenger` / `showSnackBar` calls in feature code (only inside the `AppToast` implementation): `git diff main...HEAD -- '*.dart' | grep -n showSnackBar`.
+     - No page-level `CircularProgressIndicator` for loading data; skeletons instead.
+     - No `Duration(milliseconds:` / `Curves.` literals in widgets; use motion tokens.
+     - Material imports use `package:material_ui/material_ui.dart`.
+     - Changed screens have overflow widget tests at 320dp and tablet sizes at text scale 1.0 and 2.0 (visual-review.md §4).
 5. **Write findings** as the first line:
    - `VERDICT: PASS` — code is clean and ready
    - `VERDICT: CHANGES` — refactoring or fixes needed

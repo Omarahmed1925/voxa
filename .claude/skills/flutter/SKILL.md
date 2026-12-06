@@ -1,6 +1,6 @@
 ---
 name: flutter
-description: Flutter conventions, architecture, state management, testing, performance, and release practices. Use for any Flutter/Dart work in this repo, including every /flutter-factory job.
+description: Flutter conventions, architecture, state management, testing, performance, release practices, and the UI/UX system (ui-system.md, visual-review.md). Use for any Flutter/Dart work in this repo, including every /flutter-factory job.
 ---
 
 # flutterSkill.md — Flutter MVVM + Clean Architecture Conventions
@@ -484,6 +484,30 @@ UI follows the same architecture as everything else: the UI work does not change
 
 ---
 
+## 14A. UI/UX System
+
+For any work touching screens, widgets, or theme, also read [ui-system.md](ui-system.md) (tokens, theme setup, components, rules, 6 screen questions, scoring rubric) and [visual-review.md](visual-review.md) (screenshot loop). The app's identity lives in its own `DESIGN_SYSTEM.md` at the Flutter project root; this skill holds only the general method. Tokens flow through `ThemeData`/`ColorScheme`/`TextTheme`/`ThemeExtension`; the §14 token files are inputs to the theme, and widgets read the theme.
+
+**Principles:** tokens not values; every state designed; one primary action per screen; feedback for every action; motion explains, never decorates; accessible by construction; verified with real pixels.
+
+**Rules (mandatory):**
+- **Loading = skeletons** shaped like the final layout (skeletonizer, theme colors, light and dark). No page-level `CircularProgressIndicator`; spinners only inside buttons and short inline actions.
+- **Feedback = `AppToast`** (`success/error/info/warning(context, message, {action, duration})`): top, below the safe area, themed, swipeable, auto-dismissed after 4s (longer with an action), at most 2, announced to screen readers. Critical decisions use a dialog. No `ScaffoldMessenger.showSnackBar` in feature code.
+- **Motion = tokens** (`AppMotion` short 150 / medium 250 / long 400ms, M3 easing). Page transitions are set once (animations package); entrances via flutter_animate; `AnimatedSwitcher` for state changes; light haptics only on key actions. When `MediaQuery.disableAnimationsOf || reduceMotionOf` is true, use instant or fade only. No jank in lists.
+- Touch targets ≥ 48dp; text contrast ≥ 4.5:1; layouts survive 320dp, tablet, and 200% text (widget tests).
+
+**Anti-generic checklist:**
+- [ ] Clear focal point; ≤ 3 text sizes per screen from TextTheme roles
+- [ ] Brand color used with intent, not on every surface; surfaces layered with M3 container roles
+- [ ] Spacing on the scale with rhythm; consistent radii and one icon family
+- [ ] Empty and error states have an icon, one line of text and an action; human copy, no developer text
+- [ ] No unthemed defaults (raw SnackBar, page spinner, default underline fields, default blue)
+- [ ] Dark theme designed and checked in a real screenshot
+
+**Verification:** never claim visual verification without real screenshots (light, dark and large text for each changed screen). The reviewer-ui score (rubric in ui-system.md §9) must be ≥ 85 to PASS during development and ≥ 90 for release.
+
+---
+
 ## 15. Naming and Formatting
 
 - Files/dirs `snake_case`; classes `UpperCamelCase`; members `lowerCamelCase`; constants `lowerCamelCase`.
@@ -549,6 +573,7 @@ Tests (when added): use cases and ViewModels are tested with mocked abstractions
 - [ ] DI registered (and generated); no manual construction.
 - [ ] ViewModel depends only on use cases; states cover loading/success/error/empty.
 - [ ] Screens contain no logic; widgets split by §11 rules; tokens reused.
+- [ ] UI work: §14A rules met (skeletons, AppToast, motion tokens); screenshots captured per visual-review.md.
 - [ ] Route registered with a constant.
 - [ ] Naming, formatting, analyzer clean; no debug leftovers or secrets.
 - [ ] Verification honestly reported.

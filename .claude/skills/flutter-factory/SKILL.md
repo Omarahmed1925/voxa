@@ -29,20 +29,23 @@ Create a new job and run it through the loop:
 2. Create the job folder: `factory/NNN-short-name/`
 3. Create a feature branch: `factory/NNN-short-name`
 4. Spawn **spec-writer** agent to write `factory/NNN-short-name/spec.md`
-5. After spec is ready, spawn **builder** agent to implement and write `factory/NNN-short-name/build.md`
+5. After spec is ready, spawn **builder** agent to implement and write `factory/NNN-short-name/build.md`. For UI jobs, the builder follows `.claude/skills/flutter/ui-system.md` + `visual-review.md`, captures screenshots into `factory/NNN-short-name/evidence/`, and does one self-check pass.
 6. After builder finishes, create `factory/NNN-short-name/round-1/` folder
-7. Spawn all reviewers **in parallel** (single Agent call with up to 6 tool uses):
+7. **Route**: `git diff main...HEAD --name-only`. If any file under a `presentation/` folder, the theme, or shared widgets changed, this is a **UI job**.
+8. Spawn the reviewers **in parallel** (one message, one Agent call each). Tell each one: "you MUST create your output_file with the Write tool".
    - reviewer-security → `review-security.md`
    - reviewer-code → `review-code.md`
-   - reviewer-ux → `review-ux.md`
-   - reviewer-ui → `review-ui.md`
+   - reviewer-ux → `review-ux.md` (UI jobs only)
+   - reviewer-ui → `review-ui.md` (UI jobs only; reviews real screenshots and scores ≥ 85 to PASS, ≥ 90 for release jobs)
    - reviewer-performance → `review-performance.md`
    - reviewer-database → `review-database.md` (if backend is affected)
    - **reviewer-store-compliance** → `review-store-compliance.md` (Flutter only; app-facing features only)
-8. Wait for all reviews to complete
-9. Check verdicts: if any CHANGES, go to rework; if all PASS, spawn **approver**
-10. After APPROVE or ESCALATE, spawn **retro-curator** to write `factory/NNN-short-name/retro.md`
-11. Update `factory/board.json` with job status
+
+   For a reviewer that does not apply, the orchestrator writes its file with first line `VERDICT: SKIPPED`, plus a one-line reason and the diff evidence, and records `skipped` on the board.
+9. Wait for all reviews to complete. Check that every expected review file exists. If a reviewer returned its review as a message instead, record it verbatim in the file and note that in the file.
+10. Check verdicts: if any CHANGES, go to rework; if every review is PASS or SKIPPED, spawn **approver**
+11. After APPROVE or ESCALATE, spawn **retro-curator** to write `factory/NNN-short-name/retro.md`
+12. Update `factory/board.json` with job status
 
 ### `/flutter-factory next`
 
