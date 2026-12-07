@@ -125,19 +125,19 @@
       "type": "flutter",
       "branch": "factory/006-voxa-streaming",
       "worktree": ".wt/006",
-      "stage": "spec",
-      "round": 0,
+      "stage": "merged",
+      "round": 1,
       "release": false,
       "reviews": {
-        "code": "pending",
-        "security": "pending",
-        "database": "pending",
-        "performance": "pending",
-        "ux": "pending",
-        "ui": "pending",
-        "store-compliance": "pending"
+        "code": "PASS",
+        "security": "PASS",
+        "database": "PASS",
+        "performance": "PASS",
+        "ux": "PASS",
+        "ui": "PASS",
+        "store-compliance": "skipped"
       },
-      "note": "spec + research"
+      "note": "squash 9d1f6af"
     },
     {
       "id": "007-voxa-images",

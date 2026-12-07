@@ -5,3 +5,7 @@ Format: `<date> <job-id> <decision> rounds=<n> — <one-line note>`. Full retros
 
 - 2026-12-05 001-voxa-scaffold APPROVE rounds=1 — full retro: factory/001-voxa-scaffold/retro.md
 - 2026-12-06 002-voxa-auth APPROVE rounds=2 — full retro: factory/002-voxa-auth/retro.md
+- 2026-12-07 003-voxa-conversations APPROVE rounds=1 — full retro: factory/003-voxa-conversations/retro.md
+- 2026-12-07 004-voxa-chat APPROVE rounds=2 — retro owed (rework round); not run at merge time, see 006 retro note
+- 2026-12-07 005-voxa-voice APPROVE rounds=2 — retro owed (rework round); not run at merge time, see 006 retro note
+- 2026-12-08 006-voxa-streaming APPROVE rounds=1 — full retro: factory/006-voxa-streaming/retro.md (6th merge)

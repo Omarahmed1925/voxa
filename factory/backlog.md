@@ -4,15 +4,14 @@ Queue of features waiting for `/factory next` / `/flutter-factory next`. Each pr
 
 ## Backlog Items
 
-  - Carry forward to stage 6: the carry-forward lists in factory/004-voxa-chat/decision.md and factory/005-voxa-voice/decision.md. Items still open from earlier jobs: factory/002-voxa-auth/decision.md "Carry-forward to next job" and the follow-ups in factory/improvements/2026-12-06-output-files-log-capture/decision.md:
+  - Carry forward to stage 7+: factory/006-voxa-streaming/decision.md (shared timer-thread lock, countdown contrast, caret at 200%, DESIGN_SYSTEM.md proposal awaiting the owner). Earlier: the carry-forward lists in factory/004-voxa-chat/decision.md and factory/005-voxa-voice/decision.md. Items still open from earlier jobs: factory/002-voxa-auth/decision.md "Carry-forward to next job" and the follow-ups in factory/improvements/2026-12-06-output-files-log-capture/decision.md:
     - in-memory secure-storage token cache
     - the stale-session TOKEN_INVALID race
     - the mobile log-capture test through `debugPrint`, with error paths and a negative control
     - the unexplained device-log line
     - Postgres `log_error_verbosity=terse`
-- [ ] **Voxa stage 6 — Streaming chat via SSE** (spec step 6)
 - [ ] **Voxa stage 7 — Image generation (feature-flagged) + /assist intent routing + Gallery** (spec step 7)
-- [ ] **Voxa stage 8 — Rate limiting + usage screen** (spec step 8). Includes login/register rate limiting and lockout, carried from job 002.
+- [ ] **Voxa stage 8 — Rate limiting + usage screen** (spec step 8). Includes login/register rate limiting and lockout, carried from job 002, and a per-user cap on concurrent chat streams (job 006 security LOW 1).
 - [ ] **Voxa stage 9 — Tests, CI, README, polish** (spec step 9)
 - [ ] **Account deletion** (store requirement, before release): in-app account deletion plus a web deletion link (Google Play and App Store). Deletes the account and all user data, and revokes tokens. Re-check the store rules first (see the improve queue).
 - [ ] **Release job** (`Release: yes`): all reviewers on opus over the full diff since the last `release-*` tag; reviewer-ui threshold ≥ 90.
@@ -48,6 +47,7 @@ Queue of features waiting for `/factory next` / `/flutter-factory next`. Each pr
 
 ## Completed
 
+- [x] 006-voxa-streaming — Voxa stage 6: streaming chat via SSE (APPROVE round 1, squash-merged 2026-12-08)
 - [x] 001-voxa-scaffold — Voxa stage 1: scaffold + health check (APPROVE, merged 2026-12-05)
 - [x] 004-voxa-chat — Voxa stage 4: Gemini chat (APPROVE round 2, squash-merged 2026-12-07)
 - [x] 005-voxa-voice — Voxa stage 5: voice input + TTS (APPROVE round 2, squash-merged 2026-12-07)
