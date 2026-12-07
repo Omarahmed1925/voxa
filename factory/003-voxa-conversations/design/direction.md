@@ -31,6 +31,6 @@ Generic UI is avoided by keeping all personality in the type pairing and spendin
 - `flutter test`: **266 passed** (122 before).
 - New coverage: contrast, theme tokens, reduced motion, AppButton, AppToast, AppDialog (§4B), StateView/AsyncStateSwitcher, list row, footer, specimen, and the release-isolation of `lib/dev` (with a recorded negative control). Overflow is tested at 320 and 1280 dp × text 1.0 and 2.0 × light and dark.
 
-**Screenshots** (`../evidence/`, adb on the emulator at 411 dp; list and notes in `evidence/README.md`). The 12 sections, each in `light`, `dark` and `text200` (36 files, named `a-specimen-<section>-<variant>.png`): type, color, color-status, space, buttons, dialogs, dialogs-input, dialog-live, feedback, toast-live, lists, states.
+**Screenshots** (`../evidence/`, adb on the emulator at 411 dp; list and notes in `evidence/README.md`). The 12 sections, each in `light`, `dark` and `text200` (36 files, named `a-specimen-<section>-<variant>.jpg`): type, color, color-status, space, buttons, dialogs, dialogs-input, dialog-live, feedback, toast-live, lists, states.
 
 Phase A stops here. Home, the conversation data layer and the backend wait for approval.

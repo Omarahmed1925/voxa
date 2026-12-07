@@ -16,7 +16,7 @@ Owner decisions are all visible: a neutral ink toast on the inverse surface, wit
 | Restraint | 9/10 | shadows appear only on floating layers |
 
 ### Blocking
-1. **Required shots missing: footer-loading in dark and text200.** v1-home-footer-loading-dark.png and v1-home-footer-loading-text200.png both show the *error* footer ("Couldn't load more conversations" + Retry), the same content as the footer-error shots. Only the light variant shows the 2 skeleton rows. Fix: hold page 2 with the proxy again and recapture both variants. No code change is needed.
+1. **Required shots missing: footer-loading in dark and text200.** v1-home-footer-loading-dark.jpg and v1-home-footer-loading-text200.jpg both show the *error* footer ("Couldn't load more conversations" + Retry), the same content as the footer-error shots. Only the light variant shows the 2 skeleton rows. Fix: hold page 2 with the proxy again and recapture both variants. No code change is needed.
 
 ### Non-blocking (builder's known items + new)
 2. **The FAB covers the date and menu of the last visible row** (loaded-light: "Car insurance options" date; loaded-expanded-light/dark: the "Dec 1" date is cut through and the kebab is half hidden). At compact width the 88 dp clearance makes this standard M3, so it isn't blocking. At expanded width it looks like a bug, because the FAB sits in the window corner but overlaps the centered column. Fix in home_screen.dart (~:336-343): on expanded width, place the FAB at the right edge of the content column (same side inset as the bar), or put it in the bar's trailing area.

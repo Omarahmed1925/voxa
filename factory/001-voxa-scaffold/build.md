@@ -61,7 +61,7 @@ Mobile (`mobile/`, created with `flutter create --org com.omar --project-name vo
 - `ios/Runner/Info.plist`: `CFBundleName` set to `Voxa` (`CFBundleDisplayName` was already `Voxa`).
 - `mobile/README.md`: template boilerplate replaced with a pointer to the root README.
 
-Evidence: `factory/001-voxa-scaffold/evidence/*.png` (6 emulator screenshots, see AC3).
+Evidence: `factory/001-voxa-scaffold/evidence/*.jpg` (6 emulator screenshots, see AC3).
 
 ### Versions chosen and where they were confirmed (2026-12-05)
 
@@ -236,12 +236,12 @@ Device: AVD `Pixel_10_Pro_Fold` (`sdk_gphone16k_x86_64`, API 37), inner display 
 
 | # | Step | Evidence |
 |---|---|---|
-| 1 | Backend up, app launched | `evidence/1-connected.png`: "Voxa", check icon, `Backend connected · v0.1.0` |
-| 2 | `docker compose stop backend` (host curl gives `000`), `am force-stop` + relaunch | `evidence/2-error-backend-stopped.png`: "Can't reach the backend" / "Can't reach the server. Check that the backend is running." / Retry |
-| 3 | `docker compose start backend` (host health 200), tap Retry (bounds `[939,1310][1137,1427]` from `uiautomator dump`) | `evidence/3-connected-after-retry.png`: success text; app PID 5446 before and after (no restart) |
-| 4 | To make the loading state observable: `docker compose pause backend` (TCP accepted, no response), relaunch | `evidence/4-error-backend-paused-timeout.png`: after the 20 s receive timeout, "The server took too long to respond. Please try again." + Retry |
-| 5 | Tap Retry while still paused | `evidence/5-retry-loading.png`: spinner + "Connecting…", "Voxa" still shown |
-| 6 | `docker compose unpause backend` | `evidence/6-connected-after-retry.png`: `Backend connected · v0.1.0`; app PID 5872 before the tap and after (no restart) |
+| 1 | Backend up, app launched | `evidence/1-connected.jpg`: "Voxa", check icon, `Backend connected · v0.1.0` |
+| 2 | `docker compose stop backend` (host curl gives `000`), `am force-stop` + relaunch | `evidence/2-error-backend-stopped.jpg`: "Can't reach the backend" / "Can't reach the server. Check that the backend is running." / Retry |
+| 3 | `docker compose start backend` (host health 200), tap Retry (bounds `[939,1310][1137,1427]` from `uiautomator dump`) | `evidence/3-connected-after-retry.jpg`: success text; app PID 5446 before and after (no restart) |
+| 4 | To make the loading state observable: `docker compose pause backend` (TCP accepted, no response), relaunch | `evidence/4-error-backend-paused-timeout.jpg`: after the 20 s receive timeout, "The server took too long to respond. Please try again." + Retry |
+| 5 | Tap Retry while still paused | `evidence/5-retry-loading.jpg`: spinner + "Connecting…", "Voxa" still shown |
+| 6 | `docker compose unpause backend` | `evidence/6-connected-after-retry.jpg`: `Backend connected · v0.1.0`; app PID 5872 before the tap and after (no restart) |
 
 Not verified on a device: dark theme rendering (it follows `ThemeMode.system`; the emulator was in light mode). iOS build/run is out of scope (Windows host).
 
@@ -257,9 +257,9 @@ Not verified on a device: dark theme rendering (it follows `ThemeMode.system`; t
 | 2a health 200 JSON shape | PASS | curl output above |
 | 2b Swagger UI + api-docs | PASS | `/swagger-ui.html` 302 to `/swagger-ui/index.html` (200 text/html); api-docs has `/api/v1/health` with 200 schema |
 | 2c 404 error shape, no stack traces | PASS | curl 404 body; 500 test asserts no internals; `include-stacktrace: never` |
-| 3a Splash shows `Backend connected · v0.1.0` | PASS | `evidence/1-connected.png` |
-| 3b error + Retry when backend stopped | PASS | `evidence/2-error-backend-stopped.png`, `evidence/4-error-backend-paused-timeout.png` |
-| 3c Retry shows loading then success, no restart | PASS | `evidence/5-retry-loading.png`, `evidence/6-connected-after-retry.png`, `evidence/3-connected-after-retry.png`; same PID before/after |
+| 3a Splash shows `Backend connected · v0.1.0` | PASS | `evidence/1-connected.jpg` |
+| 3b error + Retry when backend stopped | PASS | `evidence/2-error-backend-stopped.jpg`, `evidence/4-error-backend-paused-timeout.jpg` |
+| 3c Retry shows loading then success, no restart | PASS | `evidence/5-retry-loading.jpg`, `evidence/6-connected-after-retry.jpg`, `evidence/3-connected-after-retry.jpg`; same PID before/after |
 | 4a HealthControllerTest | PASS | 2/2 |
 | 4b 404 WebMvcTest | PASS | GlobalExceptionHandlerTest 3/3 (404, 405, 500) |
 | 4c Flutter splash widget test with provider override | PASS | 4/4 widget tests (+7 data-layer tests), 11/11 total |

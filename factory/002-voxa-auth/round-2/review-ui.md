@@ -10,16 +10,16 @@ UI review of factory job 002-voxa-auth, round 2 (final). All five round-1 items 
   - Password helper text goes through `PasswordField.helperText`.
 - U2 resolved. `app_theme.dart:21-31` sets `inputDecorationTheme` with an `OutlineInputBorder` at `AppSpacing.cornerRadius`.
   - It sits in the shared `_build(brightness)` path, so it applies to both light and dark. Colors come from the scheme, and nothing is hard-coded.
-  - Screenshots confirm outlined, rounded fields in `r2-01-login.png`.
-  - Error state in `r2-02-register-validation.png` shows a red outline, red label and error text, all legible.
-  - `r2-02a-register-hint.png` shows the helper text "At least 8 characters, with a letter and a number" in muted on-surface-variant color, readable.
+  - Screenshots confirm outlined, rounded fields in `r2-01-login.jpg`.
+  - Error state in `r2-02-register-validation.jpg` shows a red outline, red label and error text, all legible.
+  - `r2-02a-register-hint.jpg` shows the helper text "At least 8 characters, with a letter and a number" in muted on-surface-variant color, readable.
 - U3 resolved. `AuthHeader` (`auth_header.dart`) shows the brand at displayMedium, then the headline at titleLarge, with `Semantics(header: true)` on the headline.
   - Login and Register both use it. The Login and Register screenshots show identical title blocks.
 - U4 resolved. `AppConfig.appName` is the single source (`app_config.dart:6`).
   - It is used by `app.dart`, `AuthHeader` and `SplashScreen`.
   - The only `'Voxa'` literal in `lib` is the definition itself.
 - U5 resolved. Home uses `OutlinedButton.icon` with a logout icon, disabled while `_loggingOut` (`home_screen.dart`), and a `greeting` that falls back to "Hi!" when the name is empty, so "Hi, " can no longer appear.
-  - `r2-03-home.png` shows "Hi, Emu" with the outlined Log out button, which reads as a secondary action.
+  - `r2-03-home.jpg` shows "Hi, Emu" with the outlined Log out button, which reads as a secondary action.
 
 ## Regression checks
 

@@ -4,7 +4,7 @@
 
 **Capture method:** adb `screencap` (visual-review.md §2 A) on the Android emulator "Pixel 10 Pro Fold" (API 36, x86_64). The inner display was set to 1080×2400 px at 420 dpi, which is 411 dp wide (compact), with `wm size` and `wm density`. The app is the debug build of `lib/dev/main_specimen.dart` and uses the real bundled fonts. Variants: **light** = system light; **dark** = `cmd uimode night yes`; **text200** = `settings put system font_scale 2.0`. Android 14+ applies its non-linear scaling to large text, so display sizes grow less than body text. Each setting was reverted afterwards: night mode is `no`, font scale is 1.0, and the display override is reset. Taps on "Next section" and the live triggers went through the accessibility tree (uiautomator), not fixed coordinates.
 
-Each variant (`light`, `dark`, `text200`) has these shots, named `a-specimen-<section>-<variant>.png`:
+Each variant (`light`, `dark`, `text200`) has these shots, named `a-specimen-<section>-<variant>.jpg`:
 
 | Section | What it shows |
 |---|---|
@@ -55,7 +55,7 @@ Fixed before the final shots, each confirmed in a new image:
 
 Spinners and shimmer are animated, so any frame may catch them mid-cycle. The status-bar clock is real.
 
-## Screenshots: `v1-<screen>-<state>-<variant>.png`
+## Screenshots: `v1-<screen>-<state>-<variant>.jpg`
 | File(s) | Note |
 |---|---|
 | `v1-splash-connecting-{light,dark}` | Serif "Voxa", a spinner and "Connecting…" while the health check is held. |
@@ -77,7 +77,7 @@ Spinners and shimmer are animated, so any frame may catch them mid-cycle. The st
 | `v1-home-toast-renamed-light` | A real rename: the success ink toast, with the renamed row moved to the top as "Today". |
 | `v1-home-loaded-expanded-{light,dark}`, `v1-home-footer-end-expanded-light` | Expanded width: rows centered at 680 dp, the bar title and the account button aligned with the column, and the FAB in the window corner. |
 
-`b-specimen-<section>-<variant>.png` are the Phase B re-shoots of the specimen sections touched by the owner's decisions and the specimen-1 defects: color, space, buttons, feedback, toast-live, toast-replaced and states.
+`b-specimen-<section>-<variant>.jpg` are the Phase B re-shoots of the specimen sections touched by the owner's decisions and the specimen-1 defects: color, space, buttons, feedback, toast-live, toast-replaced and states.
 
 ## Self-check fixes (visual-review.md §3), each confirmed in a new image
 1. **The FAB came back extended after fast flings at the end of the list** (seen in the first footer shots). A finger lift reports a few pixels of upward drag, and with the list clamped at its end nothing reset the count. The FAB now follows only the user's own drags (`ScrollUpdateNotification.dragDetails`) and needs one upward drag of at least `AppSizes.fabRevealScroll` (32 dp). Covered by tests; re-shot as `v1-home-footer-*` and `v1-home-fab-reextended-light`.

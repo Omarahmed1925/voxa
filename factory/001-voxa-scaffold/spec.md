@@ -262,7 +262,7 @@ Backend dependencies (request §Scope): `web`, `security`, `data-jpa`, `validati
 - Check availability with `flutter emulators` and `flutter devices`.
 - **If an emulator is available**:
   - Run `flutter run -d <emulator-id>` with the backend up.
-  - Capture a screenshot of each state with `adb exec-out screencap -p > factory/001-voxa-scaffold/evidence/<state>.png`. The states are: connected, error after `docker compose stop backend`, and connected again after `docker compose start backend` + Retry.
+  - Capture a screenshot of each state with `adb exec-out screencap -p > factory/001-voxa-scaffold/evidence/<state>.jpg`. The states are: connected, error after `docker compose stop backend`, and connected again after `docker compose start backend` + Retry.
   - Mark AC3a–c PASS with the evidence paths.
 - **If none is available**: mark AC3 `UNVERIFIED - needs human` in build.md. Give the exact manual steps above for the human, and list the substitute evidence (widget tests AC4c, successful `flutter build apk --debug`, host `curl` of the health endpoint). Do not claim a pass.
 

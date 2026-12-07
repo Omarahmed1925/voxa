@@ -16,7 +16,7 @@ VERDICT: PASS
 - Every color is a role-based `ColorScheme` token, so contrast follows the M3 tonal palettes in dark mode. That gives AA-level pairs for `onSurface` on `surface`, `onSurfaceVariant` on `surface`, `primary` on `surface` for the icon, and `onPrimary` on `primary` for the Retry button.
 - There are no hardcoded light-only values that could break in dark mode.
 - build.md (lines 246 and 298) states dark rendering was not checked on a device, and the emulator was in light mode. This is noted as an open item and is not a failure.
-- Light-mode screenshots `1-connected.png` and `2-error-backend-stopped.png` render correctly. The hierarchy is Voxa title, then icon, then message, then button. The error icon is clearly red and the Retry button text is legible.
+- Light-mode screenshots `1-connected.jpg` and `2-error-backend-stopped.jpg` render correctly. The hierarchy is Voxa title, then icon, then message, then button. The error icon is clearly red and the Retry button text is legible.
 
 **Layout and spacing (pass)**
 - There is no absolute positioning. The screen is `Scaffold` > `SafeArea` > `Center` > `SingleChildScrollView` (padding 24) > `Column(mainAxisSize.min)` (`splash_screen.dart:19-26`).

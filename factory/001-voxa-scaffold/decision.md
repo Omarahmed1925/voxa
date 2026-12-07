@@ -25,7 +25,7 @@ Voxa stage 1 (scaffold + health check) meets every acceptance criterion in spec.
 | 1b-1d postgres:16-alpine, healthcheck, volumes, depends_on, Flyway V1 | Verified locally | build.md shows `docker compose ps` (healthy), the mounts, the Flyway log and `flyway_schema_history` returning `1 \| baseline \| t`. I also read `docker-compose.yml` myself. |
 | 1e missing `.env` fails fast | Verified locally | `docker compose config` exits 1 with `${VAR:?…}` messages. |
 | 2a-2c health JSON, Swagger, 404 error shape | Verified locally | curl output in build.md. The 500 path is covered by a test that asserts no internals leak. |
-| 3a-3c emulator flow | Verified on Android emulator | Screenshots `evidence/1…6-*.png`. I viewed 1, 2 and 5: "Backend connected · v0.1.0", a friendly error with Retry, and the "Connecting…" spinner. The app PID was the same before and after Retry. |
+| 3a-3c emulator flow | Verified on Android emulator | Screenshots `evidence/1…6-*.jpg`. I viewed 1, 2 and 5: "Backend connected · v0.1.0", a friendly error with Retry, and the "Connecting…" spinner. The app PID was the same before and after Retry. |
 | 4a-4d tests | Verified locally | Backend 5/5 `@WebMvcTest`, no DB. Flutter 11/11 using a provider override and a stub adapter. `widget_test.dart` is gone and no `@SpringBootTest` or `contextLoads` exists (both checked). |
 | 5a-5c analyze, format, mvn verify | Verified locally | Real output in build.md. |
 | 5d CI | Partly verified | `ci.yml` runs every required command (I read it) and actionlint reports 0 errors. **GitHub Actions has never run because the repo has no git remote.** build.md says "GitHub Actions run pending first push", as the spec requires. |

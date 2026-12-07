@@ -402,14 +402,14 @@ Driven with `adb shell input` and `uiautomator dump`. Screenshots are in `factor
 **AC1s flow: register → Home → kill and relaunch → Home → Log out → Login → log in → Home**
 | Step | Result | Screenshot |
 |---|---|---|
-| First launch after `pm clear` | Login screen | `01-login-first-launch.png` |
-| Register: empty submit | inline `Enter your name` / `Enter your email` / `Enter your password` | `02-register-validation.png` |
-| Register Emu / emu-1796569413@example.com | Home `Hi, Emu` | `03-home-after-register.png` |
-| `am force-stop` + relaunch | Home `Hi, Emu`, no login | `04-relaunch-lands-on-home.png` |
+| First launch after `pm clear` | Login screen | `01-login-first-launch.jpg` |
+| Register: empty submit | inline `Enter your name` / `Enter your email` / `Enter your password` | `02-register-validation.jpg` |
+| Register Emu / emu-1796569413@example.com | Home `Hi, Emu` | `03-home-after-register.jpg` |
+| `am force-stop` + relaunch | Home `Hi, Emu`, no login | `04-relaunch-lands-on-home.jpg` |
 | (AC2h steps, below) | | |
-| Wrong password | banner `Email or password is incorrect.` | `07-login-invalid-credentials.png` |
-| Correct password | Home `Hi, Emu` | `08-home-after-login.png` |
-| Tap `Log out` | Login screen; the DB row for that token is `revoked = t`; a relaunch stays on Login | `09-login-after-logout.png` |
+| Wrong password | banner `Email or password is incorrect.` | `07-login-invalid-credentials.jpg` |
+| Correct password | Home `Hi, Emu` | `08-home-after-login.jpg` |
+| Tap `Log out` | Login screen; the DB row for that token is `revoked = t`; a relaunch stays on Login | `09-login-after-logout.jpg` |
 
 **AC2h flow**
 
@@ -418,7 +418,7 @@ Silent refresh. After registering and relaunching, the user has one active row:
  id | revoked |          expires_at
   7 | f       | 2027-01-05 15:05:22.47199+00
 ```
-I waited 35 s (TTL 30 s), force-stopped and relaunched. The app landed on Home `Hi, Emu` with no Login screen (`05-relaunch-after-access-expiry-silent-refresh.png`):
+I waited 35 s (TTL 30 s), force-stopped and relaunched. The app landed on Home `Hi, Emu` with no Login screen (`05-relaunch-after-access-expiry-silent-refresh.jpg`):
 ```
   7 | t       | 2027-01-05 15:05:22.47199+00
   8 | f       | 2027-01-05 15:06:30.192261+00
@@ -432,7 +432,7 @@ Reuse kills the session. With curl, I logged in as the same user (`Rc=WZoXwbzM..
   9 | t
  10 | t
 ```
-After the app's access token expired (> 30 s), I relaunched. The app's `/me` got `TOKEN_EXPIRED`, the refresh was rejected, and the app landed on Login with the banner `Your session has ended. Please log in again.` (`06-session-ended-after-reuse.png`).
+After the app's access token expired (> 30 s), I relaunched. The app's `/me` got `TOKEN_EXPIRED`, the refresh was rejected, and the app landed on Login with the banner `Your session has ended. Please log in again.` (`06-session-ended-after-reuse.jpg`).
 
 `docker compose down` was run afterwards. The volumes `voxa_pgdata` and `voxa_uploads` are kept, and the emulator was shut down.
 
@@ -522,17 +522,17 @@ Scope: only the items the coordinator listed from the round-1 reviews (`factory/
 | ID | Source | Change (file:line) | Commit | Test | Evidence |
 |---|---|---|---|---|---|
 | **D1** (blocking) | review-database MEDIUM; also closes security LOW-2 | `spring.datasource.hikari.data-source-properties.logServerErrorDetail: false` in the common section, `backend/src/main/resources/application.yml:19-23`. `AuthService.isEmailUniqueViolation` is now package-private for the test; the mapping logic is unchanged. | `11c1659` | `backend/src/test/java/com/omar/voxa/auth/DuplicateEmailIntegrationTest.java:36` and `:59` (see below) | Local + CI test output; compose race (below) |
-| U1 | review-ui 1 | `mobile/lib/presentation/widgets/app_text_field.dart`: `AppTextField` with `.email` / `.name`. Used at `login_screen.dart:96` and `register_screen.dart:98,104`. The hand-built TextFormFields are gone. | `2121e88` | `register_screen_test.dart:62` (shared config of both fields), `login_screen_test.dart:49` | `r2-01-login.png`, `r2-02a-register-hint.png` |
+| U1 | review-ui 1 | `mobile/lib/presentation/widgets/app_text_field.dart`: `AppTextField` with `.email` / `.name`. Used at `login_screen.dart:96` and `register_screen.dart:98,104`. The hand-built TextFormFields are gone. | `2121e88` | `register_screen_test.dart:62` (shared config of both fields), `login_screen_test.dart:49` | `r2-01-login.jpg`, `r2-02a-register-hint.jpg` |
 | U2 | review-ui 2 | `mobile/lib/core/theme/app_theme.dart:23`: `inputDecorationTheme` with `OutlineInputBorder(borderRadius: AppSpacing.cornerRadius)`, built in `_build` for both brightnesses | `2121e88` | `mobile/test/core/theme/app_theme_test.dart` (light and dark) | outlined fields in all r2 screenshots |
-| U3 | review-ui 3 | `mobile/lib/presentation/widgets/auth_header.dart`: brand + headline. `login_screen.dart:83` ("Log in to your account"), `register_screen.dart:87` ("Create your account") | `2121e88` | `login_screen_test.dart` (first test also checks the headline), `register_screen_test.dart:37` | `r2-01-login.png`, `r2-02-register-validation.png` |
+| U3 | review-ui 3 | `mobile/lib/presentation/widgets/auth_header.dart`: brand + headline. `login_screen.dart:83` ("Log in to your account"), `register_screen.dart:87` ("Create your account") | `2121e88` | `login_screen_test.dart` (first test also checks the headline), `register_screen_test.dart:37` | `r2-01-login.jpg`, `r2-02-register-validation.jpg` |
 | U4 | review-ui 4 | `AppConfig.appName` (`mobile/lib/core/config/app_config.dart:6`), used by `app.dart:13`, `auth_header.dart:19`, `splash_screen.dart:16,31`. `LoginScreen.appName` and `SplashScreen.appName` are removed. | `2121e88`, `01474f4` (splash) | login / register / splash tests find `Voxa` | screenshots |
-| U5 | review-ui 5 | `home_screen.dart:48`: `OutlinedButton.icon` Log out. `:31`: `'Hi!'` when the name is empty, never `"Hi, "`. | `98bd5ab` | `home_screen_test.dart:28` (outlined, not filled), `:69` (no `"Hi, "` when unauthenticated) | `r2-03-home.png` |
+| U5 | review-ui 5 | `home_screen.dart:48`: `OutlinedButton.icon` Log out. `:31`: `'Hi!'` when the name is empty, never `"Hi, "`. | `98bd5ab` | `home_screen_test.dart:28` (outlined, not filled), `:69` (no `"Hi, "` when unauthenticated) | `r2-03-home.jpg` |
 | S1 | review-security LOW-1 | `JwtService.java:31,67,77,84`: header `alg` must be HS256 for valid **and** expired tokens | `1027444` | `JwtServiceTest.java:145`: HS384 and HS512 tokens signed with the same 64-byte secret are `Invalid` (valid and expired); HS256 is still `Valid` | Local + CI (`JwtServiceTest` 12/12) |
-| X1 | review-ux 3 | `PasswordField.helperText`; Register passes `AuthValidators.newPasswordHint` ("At least 8 characters, with a letter and a number"), `register_screen.dart:115`, `auth_validators.dart:22` | `2121e88` | `register_screen_test.dart:46`: hint shown before submit, replaced by the validation error | `r2-02a-register-hint.png` |
+| X1 | review-ux 3 | `PasswordField.helperText`; Register passes `AuthValidators.newPasswordHint` ("At least 8 characters, with a letter and a number"), `register_screen.dart:115`, `auth_validators.dart:22` | `2121e88` | `register_screen_test.dart:46`: hint shown before submit, replaced by the validation error | `r2-02a-register-hint.jpg` |
 | X2 | review-ux 2 | `error_interceptor.dart:8-9`: "Can't connect. Check your internet connection and try again." `splash_screen.dart:16`: error title "Couldn't connect to Voxa" (was "Can't reach the backend") | `01474f4` | `splash_screen_test.dart:17` pins both texts. The existing splash tests use `SplashScreen.errorTitle`. | `flutter test` |
 | X3 | review-ux 5 | `app_text_field.dart:38-39`: Login email hints are `email` + `username`; Register email hints are `email` + `newUsername` | `2121e88` | `login_screen_test.dart:49`, `register_screen_test.dart:62` | - |
 | X4 | review-store O3 | `README.md:152-153`: App Review demo account; release signing with an upload key | `8697fe9` | - | README |
-| - | evidence | Round-2 screenshots `r2-01-login.png`, `r2-02a-register-hint.png`, `r2-02-register-validation.png`, `r2-03-home.png` | `754945b` | - | `factory/002-voxa-auth/evidence/` |
+| - | evidence | Round-2 screenshots `r2-01-login.jpg`, `r2-02a-register-hint.jpg`, `r2-02-register-validation.jpg`, `r2-03-home.jpg` | `754945b` | - | `factory/002-voxa-auth/evidence/` |
 
 ### D1 details
 `DuplicateEmailIntegrationTest` runs against real `postgres:16-alpine` through the shared `PostgresIntegrationTestBase` container, with `OutputCaptureExtension`.
@@ -599,10 +599,10 @@ $ flutter test
 That is 113 tests from round 1 plus 9 new: theme 3, splash 1, home 1, login 1, register 3.
 
 APK: `flutter build apk --debug` gave `✓ Built build\app\outputs\flutter-apk\app-debug.apk` (17.7 s, incremental). I installed it on AVD `Pixel_10_Pro_Fold` against the compose backend:
-- Login (`r2-01-login.png`).
-- Register before typing, showing the password hint (`r2-02a-register-hint.png`).
-- Empty submit (`r2-02-register-validation.png`).
-- Register → Home (`r2-03-home.png`), then Log out → Login.
+- Login (`r2-01-login.jpg`).
+- Register before typing, showing the password hint (`r2-02a-register-hint.jpg`).
+- Empty submit (`r2-02-register-validation.jpg`).
+- Register → Home (`r2-03-home.jpg`), then Log out → Login.
 
 The device logcat (app process) had 0 lines matching `Emupass123|eyJ|Bearer |refreshToken|accessToken`. The backend log had 0 hits for the password and the email. Afterwards I ran `docker compose down` (volumes kept) and shut down the emulator.
 

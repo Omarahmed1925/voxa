@@ -16,9 +16,9 @@ PASSES
   - app_theme.dart:23-35 seeds both brightnesses from one color. app.dart:14-16 sets themeMode to system.
   - FormErrorBanner uses errorContainer/onErrorContainer and secondaryContainer/onSecondaryContainer (form_error_banner.dart:539-544). Those pairs are AA-safe in both schemes, and nothing is hard-coded for light mode.
 - Contrast in the evidence screenshots:
-  - 07-login-invalid-credentials.png: dark red on pale pink banner, clearly legible.
-  - 06-session-ended-after-reuse.png: the info banner is clearly distinct from the error banner by color and icon (info_outline vs error_outline), so color is not the only cue.
-  - 02-register-validation.png: the inline errors are legible.
+  - 07-login-invalid-credentials.jpg: dark red on pale pink banner, clearly legible.
+  - 06-session-ended-after-reuse.jpg: the info banner is clearly distinct from the error banner by color and icon (info_outline vs error_outline), so color is not the only cue.
+  - 02-register-validation.jpg: the inline errors are legible.
 - Layout and keyboard: AuthFormLayout (auth_form_layout.dart:490-515) wraps Scaffold, SafeArea, Center and SingleChildScrollView, with maxWidth set to formMaxWidth 480 and mainAxisSize.min.
   - The Scaffold's default keyboard resize plus the scroll view means the form scrolls when the keyboard is open.
   - The screenshots show it centered and capped, with no overflow.
@@ -30,7 +30,7 @@ FINDINGS (all 🟡, none blocking)
    - Where: login_screen.dart:192-201; register_screen.dart:323-331 and 333-342.
    - Why: SKILL §11 says to extract anything reused in 2+ places, and §14 says to configure fields through one shared field widget. PasswordField exists, but plain fields are hand-built each time. The Email config (keyboard type, autocorrect off, autofill hints, next action) is copied verbatim in two screens.
    - Fix: add an AppTextField or EmailField in presentation/widgets/, or add an inputDecorationTheme in AppTheme.
-2. The theme has no inputDecorationTheme, so fields are the M3 default underline style (app_theme.dart:28-35; 02-register-validation.png).
+2. The theme has no inputDecorationTheme, so fields are the M3 default underline style (app_theme.dart:28-35; 02-register-validation.jpg).
    - Why: underline fields next to a cornerRadius 12 banner and pill buttons look slightly mixed. In the validation screenshot, empty fields with errors show only a red label and underline, with no container.
    - Fix: set an OutlineInputBorder using AppSpacing.cornerRadius. This ties to finding 1 and is optional but gives a more finished look.
 3. Title hierarchy differs between sibling screens.

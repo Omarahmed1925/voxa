@@ -14,10 +14,10 @@ Screenshots opened: v1-home-loaded-{light,dark,text200}, v1-home-skeleton-dark, 
 | Restraint | 9/10 | Shadows only on floating layers |
 
 ### Blocking
-None. The iter-2 #7 stale shot is resolved: v2-home-empty-text200.png shows the "+" icon scaled with the label.
+None. The iter-2 #7 stale shot is resolved: v2-home-empty-text200.jpg shows the "+" icon scaled with the label.
 
 ### Non-blocking
-**🟡 At 200% the extended FAB covers the next section header and row** (v1-home-loaded-text200.png, v1-home-row-menu-text200.png: "Previous 7 days" / "Wedding toast draft"). It clears on scroll, but consider collapsing the FAB to an icon when the text scale is 1.5 or more (home_screen.dart FAB builder).
-**🟡 The FAB sits over the last visible row at expanded width** (v2-home-loaded-expanded-light.png, "Car insurance options" date). Add the bottom list padding at expanded width as well.
+**🟡 At 200% the extended FAB covers the next section header and row** (v1-home-loaded-text200.jpg, v1-home-row-menu-text200.jpg: "Previous 7 days" / "Wedding toast draft"). It clears on scroll, but consider collapsing the FAB to an icon when the text scale is 1.5 or more (home_screen.dart FAB builder).
+**🟡 The FAB sits over the last visible row at expanded width** (v2-home-loaded-expanded-light.jpg, "Car insurance options" date). Add the bottom list padding at expanded width as well.
 **🟡 Inline `TextStyle(color: color)`** at home_screen.dart:556 (menu item color). Prefer `textTheme.bodyLarge?.copyWith(color:)` so the font and size tokens are kept.
 **🟡 `submit_button.dart:28` keeps a raw `CircularProgressIndicator(strokeWidth: 2)`** on Login/Register (stage-2 code). Move it to AppButton loading in a later job.

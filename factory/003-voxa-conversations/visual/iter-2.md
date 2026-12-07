@@ -23,5 +23,5 @@ Images opened (all 19 v2): home-footer-loading x light/dark/text200; home-loaded
 | Restraint | 9/10 | shadows only on floating layers |
 
 ### New (non-blocking)
-7. **🟡 Stale shot for fix #5.** v1-home-empty-text200.png predates the `scaledIconSize` fix and still shows a tiny "+" in the filled "New chat". The fix claims to cover this, but there is no v2 image to prove it. Fix: recapture v2-home-empty-text200 (and ideally the loaded-text200 FAB). No code change is expected (widgets/app_button.dart).
+7. **🟡 Stale shot for fix #5.** v1-home-empty-text200.jpg predates the `scaledIconSize` fix and still shows a tiny "+" in the filled "New chat". The fix claims to cover this, but there is no v2 image to prove it. Fix: recapture v2-home-empty-text200 (and ideally the loaded-text200 FAB). No code change is expected (widgets/app_button.dart).
 8. **🟡 FAB covers the last visible row at expanded width.** v2-home-loaded-expanded-light/dark: the FAB sits right above the "Car insurance options" date. This is the standard M3 overlap and it clears as the list scrolls (88 dp end clearance). Optional: add the bottom list padding on expanded width as well.

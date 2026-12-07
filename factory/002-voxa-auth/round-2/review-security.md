@@ -57,7 +57,7 @@ No blocking issues. Both round-1 hardening items (LOW-1 and LOW-2) are fixed and
 - The test-only values are:
   - `"b".repeat(64)` and `"$2a$12$" + "a".repeat(53)` in tests
   - the throwaway emulator and compose passwords named in build.md (`Emupass123`, `Race-pass-123`), which are local test-account values
-- The screenshots show empty or obscured fields and the test display name only (`r2-01-login.png`, `r2-03-home.png`).
+- The screenshots show empty or obscured fields and the test display name only (`r2-01-login.jpg`, `r2-03-home.jpg`).
 - The README additions (`README.md:152-153`) are pending-list text only, with no credentials. Keep the App Review demo account credentials in the store submission notes, never in the repo.
 
 ### Carried forward (unchanged, non-blocking)
