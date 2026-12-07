@@ -41,17 +41,27 @@ public class Message {
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
+    /** The client's id of the send (V5), USER rows only; {@code null} for assistant rows and older clients. */
+    @Column(name = "client_message_id", updatable = false)
+    private UUID clientMessageId;
+
     protected Message() {
         // for JPA
     }
 
     /** @param createdAt truncated to microseconds by the caller, the precision Postgres stores */
     public Message(UUID conversationId, MessageRole role, String content, Instant createdAt) {
+        this(conversationId, role, content, createdAt, null);
+    }
+
+    /** @param clientMessageId the client's id of the send (user messages), or {@code null} */
+    public Message(UUID conversationId, MessageRole role, String content, Instant createdAt, UUID clientMessageId) {
         this.conversationId = conversationId;
         this.role = role;
         this.content = content;
         this.type = MessageType.TEXT;
         this.createdAt = createdAt;
+        this.clientMessageId = clientMessageId;
     }
 
     public UUID getId() {
@@ -80,6 +90,10 @@ public class Message {
 
     public Instant getCreatedAt() {
         return createdAt;
+    }
+
+    public UUID getClientMessageId() {
+        return clientMessageId;
     }
 
     @Override

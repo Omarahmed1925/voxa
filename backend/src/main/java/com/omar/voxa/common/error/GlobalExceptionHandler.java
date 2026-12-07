@@ -13,6 +13,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.lang.Nullable;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
@@ -48,7 +49,9 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler(ApiException.class)
     public ResponseEntity<ErrorResponse> handleApiException(ApiException ex) {
         ErrorCode code = ex.errorCode();
-        ResponseEntity.BodyBuilder response = ResponseEntity.status(code.status());
+        // JSON even when the request accepted only text/event-stream (the stream endpoint's pre-stream errors): a preset
+        // content type skips content negotiation.
+        ResponseEntity.BodyBuilder response = ResponseEntity.status(code.status()).contentType(MediaType.APPLICATION_JSON);
         if (ex instanceof AiProviderBusyException busy) {
             log.warn("AI provider busy; Retry-After {}s", busy.retryAfterSeconds());
             response.header(HttpHeaders.RETRY_AFTER, Long.toString(busy.retryAfterSeconds()));
@@ -59,7 +62,9 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         if (code.status() == HttpStatus.UNAUTHORIZED) {
             response.header(HttpHeaders.WWW_AUTHENTICATE, AuthChallenge.header(code, ex.challengeDescription()));
         }
-        return response.body(error(code.name(), code.defaultMessage()));
+        Long hint = ex instanceof AiProviderBusyException busy && busy.hintSeconds().isPresent()
+                ? busy.hintSeconds().getAsLong() : null;
+        return response.body(new ErrorResponse(code.name(), code.defaultMessage(), Instant.now(clock), hint));
     }
 
     @ExceptionHandler(ConstraintViolationException.class)
@@ -68,14 +73,14 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
                 .map(violation -> leafName(violation) + ": " + violation.getMessage())
                 .sorted()
                 .collect(Collectors.joining("; "));
-        return ResponseEntity.badRequest().body(error(VALIDATION_ERROR, message));
+        return ResponseEntity.badRequest().contentType(MediaType.APPLICATION_JSON).body(error(VALIDATION_ERROR, message));
     }
 
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ErrorResponse> handleUnexpected(Exception ex) {
         // Full details stay in the server log; the client only gets a generic message.
         log.error("Unhandled exception", ex);
-        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).contentType(MediaType.APPLICATION_JSON)
                 .body(error(INTERNAL_ERROR, "An unexpected error occurred."));
     }
 
@@ -90,7 +95,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         }
         ErrorResponse error = error(codeFor(statusCode), messageFor(ex, statusCode));
         // Headers are kept so that, for example, 405 responses still carry the Allow header.
-        return ResponseEntity.status(statusCode).headers(headers).body(error);
+        return ResponseEntity.status(statusCode).headers(headers).contentType(MediaType.APPLICATION_JSON).body(error);
     }
 
     private ErrorResponse error(String code, String message) {

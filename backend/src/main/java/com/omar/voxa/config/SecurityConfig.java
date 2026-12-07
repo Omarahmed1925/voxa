@@ -7,6 +7,7 @@ import com.omar.voxa.security.JwtService;
 import com.omar.voxa.security.RestAccessDeniedHandler;
 import com.omar.voxa.security.RestAuthenticationEntryPoint;
 import com.omar.voxa.security.SecurityErrorWriter;
+import jakarta.servlet.DispatcherType;
 import java.time.Clock;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
@@ -52,6 +53,12 @@ public class SecurityConfig {
                 .formLogin(AbstractHttpConfigurer::disable)
                 .logout(AbstractHttpConfigurer::disable)
                 .authorizeHttpRequests(auth -> auth
+                        // The AuthorizationFilter runs on every dispatch. The REQUEST dispatch of a streamed
+                        // response was already authorized; its ASYNC re-dispatch at stream end carries no
+                        // authentication (the JWT filter runs once per request and nothing is saved in a session),
+                        // so it would answer 401 on a committed text/event-stream response. ERROR dispatches render
+                        // the container error body only.
+                        .dispatcherTypeMatchers(DispatcherType.ASYNC, DispatcherType.ERROR).permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/auth/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/health").permitAll()
                         .requestMatchers(SWAGGER_PATHS).permitAll()

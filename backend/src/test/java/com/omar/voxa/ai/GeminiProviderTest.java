@@ -21,6 +21,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.reactive.function.client.WebClient;
 
 /** Against a local JDK HttpServer: never the real Gemini host. */
 @ExtendWith(OutputCaptureExtension.class)
@@ -85,7 +86,7 @@ class GeminiProviderTest {
         AiProperties properties = new AiProperties(key, model, null,
                 "http://127.0.0.1:" + server.getAddress().getPort(), Duration.ofSeconds(2), readTimeout,
                 Duration.ofMillis(500), 1000);
-        return new GeminiProvider(properties, new ObjectMapper(), RestClient.builder());
+        return new GeminiProvider(properties, new ObjectMapper(), RestClient.builder(), WebClient.builder());
     }
 
     private GeminiProvider provider() {

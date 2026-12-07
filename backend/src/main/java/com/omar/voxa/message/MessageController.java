@@ -17,8 +17,10 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import java.util.UUID;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -29,6 +31,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 /** Messages of the signed-in user's conversations. Foreign and unknown conversation ids answer the same 404. */
 @RestController
@@ -45,9 +48,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class MessageController {
 
     private final ChatService chatService;
+    private final ChatStreamService chatStreamService;
 
-    public MessageController(ChatService chatService) {
+    public MessageController(ChatService chatService, ChatStreamService chatStreamService) {
         this.chatService = chatService;
+        this.chatStreamService = chatStreamService;
     }
 
     @GetMapping("/messages")
@@ -69,9 +74,10 @@ public class MessageController {
 
     @PostMapping(path = "/chat", consumes = MediaType.APPLICATION_JSON_VALUE)
     @ResponseStatus(HttpStatus.CREATED)
-    @Operation(summary = "Send a message and get the assistant's reply", description = "Not streamed. On any AI "
-            + "failure nothing is stored: retry with the same text. The first message of a \"New chat\" sets the "
-            + "title. Can take up to about 61 seconds.")
+    @Operation(summary = "Send a message and get the assistant's reply", description = "Not streamed (the app uses "
+            + "/chat/stream; this stays as the fallback). On any AI failure nothing is stored: retry with the same "
+            + "text and clientMessageId. A clientMessageId that already completed returns the stored exchange. The "
+            + "first message of a \"New chat\" sets the title. Can take up to about 61 seconds.")
     @ApiResponse(responseCode = "201", description = "Both messages stored",
             content = @Content(schema = @Schema(implementation = ChatResponse.class)))
     @ApiResponse(responseCode = "400", description = "VALIDATION_ERROR: blank, over 4000 characters, control "
@@ -86,6 +92,33 @@ public class MessageController {
             @AuthenticationPrincipal AuthenticatedUser principal,
             @PathVariable UUID id,
             @Valid @RequestBody ChatRequest request) {
-        return chatService.chat(principal.id(), id, request.content());
+        return chatService.chat(principal.id(), id, request.content(), request.clientMessageId());
+    }
+
+    @PostMapping(path = "/chat/stream", consumes = MediaType.APPLICATION_JSON_VALUE,
+            produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    @Operation(summary = "Send a message and stream the assistant's reply (Server-Sent Events)", description = """
+            Validation, ownership (404) and a full server (503) are answered before streaming, as JSON errors.             Then text/event-stream with these events, each with JSON data:             `delta` {"text"} once per chunk (never empty);             `done` {"userMessage","assistantMessage","conversation"} (the /chat body) once both messages are             stored, the last event;             `error` {"code":"AI_PROVIDER_BUSY"|"AI_PROVIDER_ERROR","message","retryAfterSeconds"?} the last event,             nothing stored. Comment lines (`:keepalive`) arrive about every 15 s. Only a complete reply is stored:             on error, a disconnect or the 120 s deadline nothing is, so a retry (same text and clientMessageId)             starts a fresh turn. A clientMessageId that already completed answers with `done` only. Sends             Cache-Control: no-store and X-Accel-Buffering: no; proxies must not buffer or compress it.""")
+    @ApiResponse(responseCode = "200", description = "The event stream",
+            content = @Content(mediaType = MediaType.TEXT_EVENT_STREAM_VALUE))
+    @ApiResponse(responseCode = "400", description = "VALIDATION_ERROR: as /chat",
+            content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+                    schema = @Schema(implementation = ErrorResponse.class)))
+    @ApiResponse(responseCode = "503", description = "AI_PROVIDER_BUSY: too many streams right now; try again after "
+            + "Retry-After seconds",
+            headers = @Header(name = "Retry-After", description = "Seconds", schema = @Schema(type = "integer")),
+            content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+                    schema = @Schema(implementation = ErrorResponse.class)))
+    public ResponseEntity<SseEmitter> stream(
+            @AuthenticationPrincipal AuthenticatedUser principal,
+            @PathVariable UUID id,
+            @Valid @RequestBody ChatRequest request) {
+        SseEmitter emitter = chatStreamService.stream(principal.id(), id, request.content(),
+                request.clientMessageId());
+        return ResponseEntity.ok()
+                // Never cached or stored by an intermediary; nginx must not buffer (research 006 section 4).
+                .header(HttpHeaders.CACHE_CONTROL, "no-store")
+                .header("X-Accel-Buffering", "no")
+                .body(emitter);
     }
 }

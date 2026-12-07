@@ -13,7 +13,7 @@ The app never talks to the AI provider directly. The Gemini API key lives only o
 | 3 | Conversations CRUD + Home screen + design system (`mobile/DESIGN_SYSTEM.md`) | Done |
 | 4 | Non-streaming Gemini chat + Assistant screen with text input | Done |
 | 5 | Voice input (STT) + TTS replies | Done |
-| 6 | Streaming chat via SSE | Pending |
+| 6 | Streaming chat via SSE | Done |
 | 7 | Image generation (feature-flagged) + `/assist` intent routing + Gallery | Pending |
 | 8 | Rate limiting + usage screen | Pending |
 | 9 | Tests, CI, README, polish | Pending |
@@ -138,7 +138,8 @@ Another user's conversation answers exactly like one that does not exist (404), 
 
 ## Known limitations
 
-- Replies are not streamed (stage 6); a reply can take up to about 61 s in the worst case (30 s read timeout, one retry after 500 ms on a Gemini 5xx or connection failure).
+- The app streams replies (`POST /api/v1/conversations/{id}/chat/stream`, Server-Sent Events: `delta` `{text}`, then `done` (the same body as `POST /chat`) or `error` `{code, message, retryAfterSeconds?}`; `:keepalive` comments every 15 s). Errors before streaming are normal JSON responses (400, 401, 404, 503). A reverse proxy in front must not buffer or compress `text/event-stream` (the backend sends `X-Accel-Buffering: no` and has response compression off).
+- A streamed reply that breaks mid-way is not stored: the partial text stays on screen marked "not saved" with Retry, until you leave the Assistant. Retry sends the same `clientMessageId`, so a turn that did complete is returned, not asked again.
 - A message that failed to send stays on screen with Retry only while the Assistant is open; it is never stored (the server writes nothing when the AI fails), so it is gone after leaving the screen.
 - The first message of a "New chat" sets its title (first 100 characters); a renamed conversation keeps its title.
 - Page numbers shift when conversations are created or deleted elsewhere while you scroll; the app removes duplicate rows, but a row can be skipped until the next pull-to-refresh.
@@ -181,7 +182,9 @@ CI (`.github/workflows/ci.yml`) runs the same commands on every push and pull re
 | `GEMINI_API_KEY` | *(empty)* | backend | Never commit it; see "Getting a Gemini key". Empty: chat answers 502 `AI_PROVIDER_ERROR`, the app still starts |
 | `GEMINI_CHAT_MODEL` | `gemini-3.8-flash` | backend | A specific stable model id from https://ai.google.dev/gemini-api/docs/models (checked 2026-12-07); never a `*-latest` alias |
 | `GEMINI_BASE_URL` | *(unset, default `https://generativelanguage.googleapis.com`)* | backend | Optional; tests point it at a local mock server |
-| `GEMINI_CHAT_TIMEOUT` | *(unset, default `PT30S`)* | backend | Optional read timeout of one Gemini call |
+| `GEMINI_CHAT_TIMEOUT` | *(unset, default `PT30S`)* | backend | Optional read timeout of one Gemini call; for a streamed reply, the longest gap between two chunks |
+| `CHAT_STREAM_DEADLINE` | *(unset, default `PT120S`)* | backend | Optional cap on one streamed reply; then `error` `AI_PROVIDER_ERROR` and the AI call is cancelled |
+| `CHAT_STREAM_MAX_CONCURRENT` | *(unset, default `32`)* | backend | Optional; streams beyond it get 503 `AI_PROVIDER_BUSY` (no queue) |
 | `GEMINI_IMAGE_MODEL` | `TODO-confirm-current-model-id` | backend | As above (stage 7) |
 | `IMAGE_GENERATION_ENABLED` | `false` | backend | Needs billing; off on the free tier |
 
@@ -210,7 +213,7 @@ The backend refuses to start when `JWT_SECRET` or a database variable is missing
 - Privacy policy and the Play Data Safety / App Store App Privacy declarations (email and display name are collected).
 - Cleanup job for expired and revoked refresh tokens.
 - Rate limiting / brute-force protection (stage 8).
-- Per-user chat limit (stage 8, `DAILY_LIMIT_REACHED`): `POST /chat` has no per-user cap yet. Each call costs a paid Gemini request and can hold a server thread for about 61 s. It must land before any public deployment.
+- Per-user chat limit (stage 8, `DAILY_LIMIT_REACHED`): `POST /chat` and `/chat/stream` have no per-user cap yet. Each call costs a paid Gemini request; a non-streamed one can hold a server thread for about 61 s, a stream one of 32 stream workers for up to 120 s. It must land before any public deployment.
 - App Review demo account (a working login for Apple and Google reviewers, provided in the store submission notes).
 - Release signing with an upload key (Play App Signing); release builds are currently signed with the debug key from the Flutter template.
 - HTTPS for release builds; require `SPRING_PROFILES_ACTIVE=prod` explicitly (the default `dev` profile accepts the placeholder secret).

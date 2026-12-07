@@ -12,7 +12,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
- * AC4.4: Flyway V1..V3 and Hibernate {@code ddl-auto: validate} against real Postgres 16. The context
+ * AC4.4: Flyway V1..V5 and Hibernate {@code ddl-auto: validate} against real Postgres 16. The context
  * starting at all proves validate accepted the entities against the migrated schema.
  */
 class SchemaMigrationIntegrationTest extends PostgresIntegrationTestBase {
@@ -21,11 +21,11 @@ class SchemaMigrationIntegrationTest extends PostgresIntegrationTestBase {
     private JdbcTemplate jdbc;
 
     @Test
-    void flywayAppliedV1ToV4Successfully() {
+    void flywayAppliedV1ToV5Successfully() {
         List<Map<String, Object>> rows = jdbc.queryForList(
                 "select version, success from flyway_schema_history where version is not null order by installed_rank");
 
-        assertThat(rows).extracting(row -> row.get("version")).containsExactly("1", "2", "3", "4");
+        assertThat(rows).extracting(row -> row.get("version")).containsExactly("1", "2", "3", "4", "5");
         assertThat(rows).extracting(row -> row.get("success")).containsOnly(true);
     }
 
@@ -148,6 +148,34 @@ class SchemaMigrationIntegrationTest extends PostgresIntegrationTestBase {
         jdbc.update("delete from conversations where id = ?", conversationId);
         assertThat(jdbc.queryForObject("select count(*) from messages where conversation_id = ?", Integer.class,
                 conversationId)).isZero();
+    }
+
+    @Test
+    void clientMessageIdIsUniquePerConversationOnlyWhenSet() {
+        assertThat(jdbc.queryForObject("select indexdef from pg_indexes where indexname = "
+                + "'ux_messages_conversation_client_message'", String.class))
+                .contains("UNIQUE").contains("(conversation_id, client_message_id)")
+                .contains("WHERE (client_message_id IS NOT NULL)");
+        assertThat(columnType("messages", "client_message_id")).isEqualTo("uuid");
+        UUID userId = insertUser("cmid-" + UUID.randomUUID() + "@x.io");
+        UUID first = UUID.randomUUID();
+        UUID second = UUID.randomUUID();
+        jdbc.update("insert into conversations (id, user_id, title) values (?, ?, 'c')", first, userId);
+        jdbc.update("insert into conversations (id, user_id, title) values (?, ?, 'c')", second, userId);
+        UUID clientId = UUID.randomUUID();
+
+        insertMessage(first, "USER", "a", clientId);
+        insertMessage(second, "USER", "a", clientId);
+        insertMessage(first, "ASSISTANT", "b", null);
+        insertMessage(first, "ASSISTANT", "c", null);
+        assertThatThrownBy(() -> insertMessage(first, "USER", "again", clientId))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("ux_messages_conversation_client_message");
+    }
+
+    private void insertMessage(UUID conversationId, String role, String content, UUID clientMessageId) {
+        jdbc.update("insert into messages (id, conversation_id, role, content, created_at, client_message_id) "
+                + "values (?, ?, ?, ?, now(), ?)", UUID.randomUUID(), conversationId, role, content, clientMessageId);
     }
 
     private void insertMessage(UUID conversationId, String role, String content) {

@@ -1,0 +1,67 @@
+# Spec 006: Voxa streaming chat via SSE (build order step 6)
+
+Flutter factory, development job (Release: no), UI job (Assistant screen). Source: `request.md`, `docs/voxa-spec.md` ("Backend: AI provider", "Backend: endpoints", "Mobile: screens" 4).
+
+## User story
+As a signed-in user, I want the assistant's reply to appear word by word while Gemini writes it, so I see progress at once. I want it read aloud when it finishes, and I want to keep the partial text and tap Retry if the stream breaks.
+
+## Source of API details (read first)
+Exact Gemini `streamGenerateContent?alt=sse` payloads, the Spring SSE choice (SseEmitter vs WebFlux under the current stack) and the dio SSE client approach come from `factory/006-voxa-streaming/research/gemini-streaming.md`. **If that file is missing, the builder must stop and ask.** This spec deliberately does not define wire formats for Gemini or for dio parsing. Where this spec says "event", the names and JSON shapes of the app-facing events are fixed in AC2 only.
+
+## Acceptance criteria
+
+### Backend
+1. `POST /api/v1/conversations/{id}/chat/stream` (same JSON body `ChatRequest`, same auth, `produces text/event-stream`) is added. `POST .../chat` is unchanged and its tests still pass.
+2. App-facing events (JSON `data:`; names fixed here, do not rename):
+   - `delta` `{"text":"..."}`, one per provider chunk, never empty.
+   - `done` `{"userMessage":MessageResponse,"assistantMessage":MessageResponse,"conversation":ConversationResponse}`, the same shapes as `ChatResponse`, sent once after the write transaction commits. It is the last event, then the stream closes.
+   - `error` `{"code":"AI_PROVIDER_BUSY"|"AI_PROVIDER_ERROR","message":"...","retryAfterSeconds":n?}`, sent once, then the stream closes. Error codes and message text match the non-streaming mapping (503 busy, 502 error), and the message carries no provider text.
+   Per-event keepalive or comment frames are allowed if the research file recommends them.
+3. Pre-stream failures return a normal JSON error response with an HTTP status, not an SSE body. These are 400 validation (same rules as non-streaming: blank, length, `\p{Cf}` strip), 401, and the identical 404 for an unknown or other user's conversation (same body and timing class). The conversation lookup and context load happen before the response is committed as `text/event-stream`.
+4. Same context window (20, starting with a user message) as `ChatService.contextWindow`, and the same persona. Reuse the code. Do not copy it.
+5. `AiProvider` gains a streaming method (for example `stream(systemPrompt, history, Consumer<String> onDelta)`). `GeminiProvider` implements it via `:streamGenerateContent?alt=sse` with the key in `x-goog-api-key`, the same connect and read timeouts, and the same busy/error classification as `chat`. It has no retry once the first delta has been emitted. Before the first delta, the existing one-retry rule for 429/5xx applies. `DevFakeAiProvider` streams canned chunks with a short fixed delay (about 60 to 120 ms) so screenshots work without a key.
+6. **Persistence rules** (tested one by one):
+   - Complete: the user and assistant messages (assistant content = concatenated deltas, truncated as in `chat`) are written in one write transaction. The auto-title and the conversation bump are applied as in `chat`. Then `done` is sent.
+   - Provider fails before any delta: nothing is written, `error` is sent (same as non-streaming, so retrying cannot duplicate).
+   - Provider fails mid-stream: nothing is written. `error` is sent. The partial text is not persisted. The client keeps it on screen only. A retry resends the user text and starts a fresh turn.
+   - Client disconnects mid-stream: the provider call is cancelled promptly and nothing is written.
+   - The empty or blocked final answer maps to `error` (AI_PROVIDER_ERROR), writing nothing.
+   - The conversation is deleted during the stream: no write, and `error` or a closed stream. Do not return 500 with a stack trace.
+7. No DB connection is held while streaming: the read transaction ends before the provider call, and the write transaction starts after the last chunk. Test: with a Hikari pool of size 1 (or a connection-count probe), a slow fake stream does not block a concurrent `GET .../messages`. Open-in-view must not keep the connection (verify `spring.jpa.open-in-view=false`).
+8. Timeouts: the provider read timeout is applied per chunk gap, with an overall stream deadline (default 120 s, a property) after which `error` AI_PROVIDER_ERROR is sent and the provider call is cancelled. The server-side SSE timeout is set explicitly. It must not be the container default and not unlimited. A test with a stalled fake covers it.
+9. Streaming runs off the request thread in a bounded executor (no unbounded thread creation). When the executor is saturated the endpoint answers 503 `AI_PROVIDER_BUSY` before streaming. State the pool size and queue in build.md.
+10. Idempotency (carry-forward, decided in scope, minimal): `ChatRequest` accepts an optional `clientMessageId` (UUID, backward-compatible, also honoured by `/chat`). The user message row stores it, with a unique index on `(conversation_id, client_message_id)` in a new Flyway migration (next free version). If a turn with the same id already completed, the endpoints return that stored exchange, as `done` only for stream, without calling the provider. Mobile generates the id per send and reuses it on Retry. Tests cover replay and non-replay, and that a failed attempt (nothing stored) re-runs normally. If the research or design makes this disproportionate, the builder stops and asks. Do not silently drop it.
+11. Retry-After hint (carry-forward, in scope): the `error` event and the existing 503 carry `retryAfterSeconds` when Gemini supplied one (best effort, clamped 1..60). Mobile shows "Try again in N s" on BUSY and disables Retry until then.
+12. Logging (**security.md**): no message content, deltas, tokens, keys or provider bodies are logged at any level, including emitter and executor errors. Pin `org.apache.coyote.http11: INFO` in `application.yml` and add `org.apache`, `org.springframework.web` (and `reactor`/`netty` if WebFlux is used) to the log-capture test. A real-stack log-capture test (`@SpringBootTest` with a random port, a real HTTP client, a stub provider server) captures all log output at DEBUG/TRACE across a successful stream, a mid-stream provider failure and a client disconnect. It asserts that none of a unique prompt marker, a unique reply marker, the bearer token, or the API key appears. **Negative control:** the same test run with a deliberately logging stub (or a log line injected via test-only appender) must fail the assertion, proving the capture works. Also fix the carry-forward in `ChatLoggingIntegrationTest` (`@AfterAll` stop of the stub server, clear static state in `@BeforeEach`).
+13. Security: the stream endpoint sits behind the same JWT filter, owner scoping and per-request size limits. Responses set `Cache-Control: no-store` and `X-Accel-Buffering: no`. Error events never include exception messages. Gemini key remains backend-only (no key or host in `mobile/`).
+
+### Mobile (Assistant screen, UI job)
+14. `ChatRepo` exposes `Stream<ChatStreamEvent>` (sealed: delta, done, error) from a data source that uses dio (`ResponseType.stream`) per the research file. The view model sends via the stream. The non-streaming call stays available but is not used by the screen. The Gemini key and the AI host never appear in `mobile/`.
+15. Live bubble: on send, the user bubble appears at once. An assistant bubble appears as soon as the first delta arrives (the existing thinking indicator shows before that). It grows as deltas arrive. UI updates are coalesced (at most about one frame's worth of rebuilds, with only the streaming bubble rebuilding, not the list or the composer). The list keeps the newest text in view unless the user has scrolled up. On `done`, the local bubbles are replaced by the server messages (ids, timestamps) with no flicker or duplicate.
+16. Composer is disabled (Send replaced by a Stop-free disabled state with a pending hint or tooltip, carry-forward UX) while streaming. Back navigation or screen dispose cancels the request. The voice mic from job 005 behaves as before, and no new mic or recognition flow is added.
+17. TTS: spoken output starts only after `done` (never on partial deltas), reads the final assistant text once, and honours the existing auto-read/voice settings from job 005. On error, nothing is spoken. Stopping or starting a new send stops any current speech.
+18. Error mid-stream: the partial text stays visible in the assistant bubble, marked as incomplete (text plus icon, not colour alone), with a Retry action and a Discard action, both hit areas at least 48 dp (carry-forward). Retry resends the same text with the same `clientMessageId` and replaces the partial bubble. BUSY shows the Retry-After hint (AC11). An error before any delta shows the existing failed-send state. Nothing from a failed turn is shown as saved.
+19. Reduced motion (`MediaQuery.disableAnimations`): no typing cursor or shimmer on the streaming bubble. Text simply updates, and the thinking indicator is static. With motion on, a subtle caret or the existing indicator (token-based durations from `AppMotion`) is allowed.
+20. Screen reader: the streaming bubble is excluded from per-token announcement (no live-region updates per delta). Semantics expose "Assistant is replying" while streaming, and **one** announcement of completion (for example "Assistant replied", via `SemanticsService.announce` or a one-shot live region) after `done`. The announcement fires exactly once per turn and not on error (which announces the error and Retry). Widget tests count announcements across 50 deltas.
+21. Performance carry-forwards (in scope because streaming makes them hot): scope the composer rebuild to the composer (`ValueListenableBuilder`/listener, not `setState` on the screen) and confirm the `RepaintBoundary` on `_ThinkingIndicator` and on the streaming bubble. A widget test or rebuild counter shows no whole-screen rebuild on keystroke or delta.
+22. UI quality: only `AppSizes`/`AppSpacing`/theme tokens, no new `DESIGN_SYSTEM.md` edits (propose any in build.md instead). Pass ≥ 85/100 through the visual loop (`visual-review.md` §3A, max 4 iterations).
+23. Visual evidence: real screenshots (light, dark, 200% text) of: streaming in progress (partial text), completed, and mid-stream error with Retry. JPEG, ≤ 720 px, uncommitted under `evidence/`. `build.md` lists **at most 6 review shots** (`visual-review.md` §1) with an `evidence/README.md` of ≤ 30 lines. `dev-fake-ai` makes them reproducible. A failing stream can be forced through a dev-only fake trigger (for example a magic prompt in `DevFakeAiProvider`, never active outside the dev profile).
+
+### General
+24. Test commands: `cd backend && ./mvnw test` (JDK 21, docker fallback per CLAUDE.md) and `cd mobile && flutter analyze && flutter test`. Real output goes in build.md. The existing 230 backend and 490 mobile tests still pass.
+
+## Carry-forward decisions
+In scope: Tomcat `coyote.http11` pin and log-test hygiene (AC12), idempotency (AC10), composer rebuild and RepaintBoundary (AC21), Retry-After hint (AC11), Retry/Discard at least 48 dp and the Send pending hint (AC16, AC18), and skipping the redundant `findByIdAndUserId` in the write tx if it is touched anyway.
+Not in scope (stay on the backlog): tablet AppBar 720 dp alignment, disabled-Send contrast, empty-state brand voice, evidence recapture for 004, the 005 toast/pulse/strip items, and release items (consent, data safety, privacy, iOS, device checks, store knowledge updates), plus `DAILY_LIMIT_REACHED` (stage 8).
+
+## Technical considerations
+- Backend stack is Spring MVC. Which SSE mechanism and executor to use is settled by the research file. Do not introduce WebFlux as a servlet replacement without that file saying so and the builder noting it in build.md.
+- The three-step shape of `ChatService.chat` (read tx, provider outside any tx, write tx) is kept. Streaming wraps step 2. Factor shared steps so `chat` and `stream` do not diverge.
+- Tests use a fake `AiProvider` for flow tests and a stub HTTP server for `GeminiProvider` and log tests. No real Gemini calls in tests.
+- A proxy or reverse proxy buffering is a deploy concern. Note headers in README, change no compose files.
+
+## Test strategy
+Backend: `ChatStreamIntegrationTest` (events, `done` shape, persistence matrix of AC6, 404 and 400 pre-stream, idempotent replay, pool-size-1 connection test, stall deadline), a `GeminiProvider` stream test against a stub server (chunking, busy, error, a blocked or empty answer), and the log-capture test with its negative control. Mobile: unit tests for the stream parser and data source (split chunks, `done`/`error`, cancel), view-model tests (partial kept on error, retry reuses id, TTS after `done` only, cancel on dispose), widget tests (live growth, reduced motion, announcement count, 48 dp targets, rebuild scope), then the visual loop.
+
+## Out of scope
+Image generation, per-user chat limits and `DAILY_LIMIT_REACHED`, a Stop-generation button, resuming a broken stream, persisting partial replies, WebSocket transport, markdown rendering, any DESIGN_SYSTEM.md change, consent or moderation work, and iOS or physical-device verification. The non-streaming endpoint is not removed.

@@ -135,6 +135,40 @@ class ChatServiceTest {
     }
 
     @Test
+    void completedClientMessageIdIsReplayedWithoutCallingTheProvider() {
+        UUID clientId = UUID.randomUUID();
+        Message user = stored(MessageRole.USER, "Hello", 1);
+        Message assistant = stored(MessageRole.ASSISTANT, "Stored", 2);
+        when(messages.findByConversationIdAndClientMessageId(CONVERSATION, clientId)).thenReturn(Optional.of(user));
+        when(messages.findNextByRole(eq(CONVERSATION), eq(MessageRole.ASSISTANT), any(), any(), any()))
+                .thenReturn(List.of(assistant));
+
+        var response = service.chat(USER, CONVERSATION, "Hello", clientId);
+
+        assertThat(response.assistantMessage().content()).isEqualTo("Stored");
+        verify(ai, never()).chat(any(), any());
+        verify(messages, never()).save(any());
+    }
+
+    @Test
+    void aConcurrentDuplicateSendIsAnsweredWithTheStoredTurn() {
+        UUID clientId = UUID.randomUUID();
+        when(ai.chat(anyString(), any())).thenReturn("Mine");
+        // Not stored when this send starts; the other send commits first and this flush hits the unique index.
+        Message user = stored(MessageRole.USER, "Hello", 1);
+        when(messages.findByConversationIdAndClientMessageId(CONVERSATION, clientId))
+                .thenReturn(Optional.empty(), Optional.of(user));
+        when(messages.findNextByRole(eq(CONVERSATION), eq(MessageRole.ASSISTANT), any(), any(), any()))
+                .thenReturn(List.of(stored(MessageRole.ASSISTANT, "Theirs", 2)));
+        org.mockito.Mockito.doThrow(new org.springframework.dao.DataIntegrityViolationException("dup"))
+                .when(messages).flush();
+
+        var response = service.chat(USER, CONVERSATION, "Hello", clientId);
+
+        assertThat(response.assistantMessage().content()).isEqualTo("Theirs");
+    }
+
+    @Test
     void contextWindowIsAtMost20ChronologicalStartingWithUser() {
         List<Message> newestFirst = new ArrayList<>();
         for (int i = 30; i >= 1; i--) {

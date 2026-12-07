@@ -24,6 +24,9 @@ spring:
 
 server:
   port: ${SERVER_PORT:8080}
+  # Off on purpose: gzip buffers text/event-stream, so streamed replies would arrive in one piece (job 006).
+  compression:
+    enabled: false
   error:
     # Errors that bypass GlobalExceptionHandler (e.g. thrown in filters) must not leak internals either.
     include-stacktrace: never
@@ -45,8 +48,17 @@ voxa:
     image-model: ${GEMINI_IMAGE_MODEL:}
     base-url: ${GEMINI_BASE_URL:https://generativelanguage.googleapis.com}
     connect-timeout: PT5S
-    # Read timeout of one generateContent call; with one retry the worst case is about 61 s.
+    # Read timeout of one generateContent call; with one retry the worst case is about 61 s. For streamed replies it
+    # is the longest gap between two chunks (voxa.chat.stream.deadline caps the whole stream).
     chat-timeout: ${GEMINI_CHAT_TIMEOUT:PT30S}
+  chat:
+    stream:
+      # Explicit (spec 006 AC8): after this the stream ends with error AI_PROVIDER_ERROR and the AI call is
+      # cancelled. The servlet async (SSE) timeout is this plus 30 s, never the container default or unlimited.
+      deadline: ${CHAT_STREAM_DEADLINE:PT120S}
+      heartbeat: PT15S
+      # Concurrent streams (one platform thread each, no queue). One more answers 503 AI_PROVIDER_BUSY.
+      max-concurrent: ${CHAT_STREAM_MAX_CONCURRENT:32}
   image-generation-enabled: ${IMAGE_GENERATION_ENABLED:false}
   storage:
     uploads-dir: ${UPLOADS_DIR:./uploads}
@@ -68,6 +80,15 @@ logging:
     org.postgresql: INFO
     org.apache.hc.client5.http.wire: OFF
     jdk.internal.httpclient.debug: OFF
+    # At DEBUG Tomcat logs raw request bytes, including the Authorization header (004 carry-forward).
+    org.apache.coyote.http11: INFO
+    # Streaming (job 006): the WebClient codecs log encoded and decoded values (prompts, SSE chunks) at DEBUG, and
+    # the Reactor Netty wiretap logs bodies at DEBUG.
+    org.springframework.core.codec: INFO
+    org.springframework.http.codec: INFO
+    org.springframework.web.reactive.function.client: INFO
+    reactor.netty: INFO
+    io.netty.handler.logging: INFO
 
 springdoc:
   # Explicitly on in every profile for now (also prod); revisit before a public deployment.

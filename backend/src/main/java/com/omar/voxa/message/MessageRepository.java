@@ -28,4 +28,14 @@ public interface MessageRepository extends JpaRepository<Message, UUID> {
             @Param("id") UUID id, Pageable pageable);
 
     Optional<Message> findByIdAndConversationId(UUID id, UUID conversationId);
+
+    /** The user message of an earlier send with this client id (served by ux_messages_conversation_client_message). */
+    Optional<Message> findByConversationIdAndClientMessageId(UUID conversationId, UUID clientMessageId);
+
+    /** The first message after the cursor (createdAt, id) with the given role, oldest first. */
+    @Query("select m from Message m where m.conversationId = :conversationId and m.role = :role and "
+            + "(m.createdAt > :createdAt or (m.createdAt = :createdAt and m.id > :id)) "
+            + "order by m.createdAt asc, m.id asc")
+    List<Message> findNextByRole(@Param("conversationId") UUID conversationId, @Param("role") MessageRole role,
+            @Param("createdAt") Instant createdAt, @Param("id") UUID id, Pageable pageable);
 }

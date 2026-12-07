@@ -1,4 +1,5 @@
 import 'package:voxa/domain/models/chat_exchange.dart';
+import 'package:voxa/domain/models/chat_stream_event.dart';
 import 'package:voxa/domain/models/message_page.dart';
 
 /// `/api/v1/conversations/{id}/messages` and `/chat`. Needs the access token
@@ -11,4 +12,12 @@ abstract class ChatRemoteDataSource {
   });
 
   Future<ChatExchange> send(String conversationId, String content);
+
+  /// Streams the reply (see [ChatStreamEvent]). Cancelling the subscription
+  /// aborts the request or closes the open stream.
+  Stream<ChatStreamEvent> stream(
+    String conversationId,
+    String content, {
+    required String clientMessageId,
+  });
 }

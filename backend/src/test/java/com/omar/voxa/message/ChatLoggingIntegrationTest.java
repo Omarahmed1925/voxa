@@ -19,6 +19,8 @@ import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CopyOnWriteArrayList;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.slf4j.LoggerFactory;
@@ -26,6 +28,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.TestPropertySource;
@@ -37,10 +40,13 @@ import org.springframework.test.context.TestPropertySource;
  * log line, on the success path and on a 5xx -> retry -> 4xx path whose upstream error bodies echo the prompt.
  * Positive checks prove the raised loggers really wrote (the test is not vacuous).
  *
+ * <p>The streaming path has its own real-stack capture with everything at TRACE: {@code ChatStreamLoggingIntegrationTest}.
+ *
  * <p>Negative control (recorded in build.md): removing any of the privacy pins from application.yml makes this
  * test fail.
  */
 @ExtendWith(OutputCaptureExtension.class)
+@DirtiesContext
 @TestPropertySource(properties = {
         "logging.level.org=TRACE",
         "logging.level.org.springframework=DEBUG",
@@ -92,6 +98,18 @@ class ChatLoggingIntegrationTest extends PostgresIntegrationTestBase {
     @DynamicPropertySource
     static void geminiStub(DynamicPropertyRegistry registry) {
         registry.add("voxa.gemini.base-url", () -> "http://127.0.0.1:" + STUB.getAddress().getPort());
+    }
+
+    /** The stub belongs to this class (its context is discarded too, see {@code @DirtiesContext}). */
+    @AfterAll
+    static void stopStub() {
+        STUB.stop(0);
+    }
+
+    @BeforeEach
+    void clearStub() {
+        UPSTREAM.clear();
+        SEEN_KEYS.clear();
     }
 
     @LocalServerPort

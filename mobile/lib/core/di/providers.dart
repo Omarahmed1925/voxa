@@ -5,6 +5,7 @@ import 'package:voxa/core/config/app_config.dart';
 import 'package:voxa/core/storage/cached_token_storage.dart';
 import 'package:voxa/core/storage/secure_token_storage.dart';
 import 'package:voxa/core/storage/token_storage.dart';
+import 'package:voxa/core/util/client_message_id.dart';
 import 'package:voxa/data/api/dio_factory.dart';
 import 'package:voxa/data/api/web_services.dart';
 import 'package:voxa/data/data_sources/auth_remote_data_source.dart';
@@ -39,6 +40,7 @@ import 'package:voxa/domain/use_cases/logout_use_case.dart';
 import 'package:voxa/domain/use_cases/register_use_case.dart';
 import 'package:voxa/domain/use_cases/rename_conversation_use_case.dart';
 import 'package:voxa/domain/use_cases/send_message_use_case.dart';
+import 'package:voxa/domain/use_cases/stream_message_use_case.dart';
 import 'package:voxa/domain/voice/app_settings_opener.dart';
 import 'package:voxa/domain/voice/speech_input.dart';
 import 'package:voxa/domain/voice/speech_output.dart';
@@ -196,6 +198,15 @@ final getMessagesUseCaseProvider = Provider<GetMessagesUseCase>(
 
 final sendMessageUseCaseProvider = Provider<SendMessageUseCase>(
   (ref) => SendMessageUseCase(chatRepo: ref.watch(chatRepoProvider)),
+);
+
+final streamMessageUseCaseProvider = Provider<StreamMessageUseCase>(
+  (ref) => StreamMessageUseCase(chatRepo: ref.watch(chatRepoProvider)),
+);
+
+/// A new `clientMessageId` per send (tests override it for fixed ids).
+final clientMessageIdProvider = Provider<String Function()>(
+  (ref) => newClientMessageId,
 );
 
 // ---- voice ----

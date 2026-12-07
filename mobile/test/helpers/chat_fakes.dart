@@ -1,7 +1,9 @@
 import 'dart:async';
 
+import 'package:voxa/core/error/app_exception.dart';
 import 'package:voxa/data/data_sources/chat_remote_data_source.dart';
 import 'package:voxa/domain/models/chat_exchange.dart';
+import 'package:voxa/domain/models/chat_stream_event.dart';
 import 'package:voxa/domain/models/conversation.dart';
 import 'package:voxa/domain/models/message.dart';
 import 'package:voxa/domain/models/message_page.dart';
@@ -29,6 +31,19 @@ class FakeChatRemoteDataSource implements ChatRemoteDataSource {
   final List<String> sent = [];
   Future<MessagePage> Function(String? before)? onPage;
   Future<ChatExchange> Function(String content)? onSend;
+
+  /// The `clientMessageId` of every streamed send, in order.
+  final List<String> clientIds = [];
+
+  /// Full control of a streamed reply. Without it, [stream] answers like
+  /// [send] (and honours [onSend]): one delta with the reply, then done; an
+  /// [AppException] becomes the failed event.
+  Stream<ChatStreamEvent> Function(String content, String clientMessageId)?
+  onStream;
+
+  /// How many streams are listened to and not yet cancelled or finished.
+  int openStreams = 0;
+  int cancelledStreams = 0;
   int _ids = 0;
 
   @override
@@ -55,6 +70,53 @@ class FakeChatRemoteDataSource implements ChatRemoteDataSource {
     final hook = onSend;
     if (hook != null) return hook(content);
     return exchange(content);
+  }
+
+  @override
+  Stream<ChatStreamEvent> stream(
+    String conversationId,
+    String content, {
+    required String clientMessageId,
+  }) {
+    sent.add(content);
+    clientIds.add(clientMessageId);
+    final source = onStream?.call(content, clientMessageId) ?? _bridge(content);
+    late final StreamController<ChatStreamEvent> controller;
+    StreamSubscription<ChatStreamEvent>? inner;
+    controller = StreamController<ChatStreamEvent>(
+      onListen: () {
+        openStreams++;
+        inner = source.listen(
+          controller.add,
+          onError: controller.addError,
+          onDone: () {
+            openStreams--;
+            unawaited(controller.close());
+          },
+        );
+      },
+      onCancel: () async {
+        if (!controller.isClosed) {
+          openStreams--;
+          cancelledStreams++;
+        }
+        await inner?.cancel();
+      },
+    );
+    return controller.stream;
+  }
+
+  Stream<ChatStreamEvent> _bridge(String content) async* {
+    final ChatExchange result;
+    try {
+      final hook = onSend;
+      result = hook != null ? await hook(content) : exchange(content);
+    } on AppException catch (e) {
+      yield ChatStreamFailed(e);
+      return;
+    }
+    yield ChatStreamDelta(result.assistantMessage.content);
+    yield ChatStreamDone(result);
   }
 
   ChatExchange exchange(String content) {

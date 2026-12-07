@@ -6,6 +6,7 @@ import 'package:voxa/core/di/providers.dart';
 import 'package:voxa/core/error/api_error_codes.dart';
 import 'package:voxa/core/error/app_exception.dart';
 import 'package:voxa/domain/models/chat_exchange.dart';
+import 'package:voxa/domain/models/chat_stream_event.dart';
 import 'package:voxa/domain/models/message_page.dart';
 import 'package:voxa/presentation/providers/chat_view_model.dart';
 
@@ -145,5 +146,118 @@ void main() {
 
   test('pages that arrive are MessagePage', () {
     expect(const MessagePage(items: [], hasMore: false).hasMore, isFalse);
+  });
+
+  group('streamed replies (spec 006)', () {
+    /// A stream the test drives event by event.
+    late StreamController<ChatStreamEvent> wire;
+
+    Future<void> flush() async {
+      for (var i = 0; i < 5; i++) {
+        await Future<void>.delayed(Duration.zero);
+      }
+    }
+
+    Future<void> streamed() async {
+      remote = FakeChatRemoteDataSource();
+      await load();
+      remote.onStream = (_, _) {
+        wire = StreamController<ChatStreamEvent>();
+        return wire.stream;
+      };
+    }
+
+    test('deltas grow the live text; one state change; done swaps in the '
+        'server messages', () async {
+      await streamed();
+      final states = <ChatState?>[];
+      container.listen(provider, (_, n) => states.add(n.value));
+      final sending = vm().send('Hi');
+      await flush();
+      expect(state().pending.single.phase, PendingPhase.sending);
+      for (final t in ['Hel', 'lo', ' there']) {
+        wire.add(ChatStreamDelta(t));
+        await flush();
+      }
+      expect(vm().replyText.value, 'Hello there');
+      expect(state().pending.single.phase, PendingPhase.streaming);
+      expect(state().entries.last, isA<ReplyEntry>());
+      // Pending added, then streaming: deltas themselves change no state.
+      expect(states, hasLength(2));
+
+      wire.add(ChatStreamDone(remote.exchange('Hi')));
+      await sending;
+      expect(state().pending, isEmpty);
+      expect(state().messages.map((m) => m.id), ['u0', 'a0']);
+      expect(vm().replyText.value, isEmpty);
+    });
+
+    test('error mid-stream keeps the partial, unsaved; Retry reuses the '
+        'clientMessageId and replaces the partial', () async {
+      await streamed();
+      final sending = vm().send('Hi');
+      await flush();
+      wire
+        ..add(const ChatStreamDelta('Partial'))
+        ..add(const ChatStreamFailed(NetworkException(message: 'cut')));
+      await sending;
+      final failed = state().pending.single;
+      expect(failed.failed, isTrue);
+      expect(failed.partialReply, 'Partial');
+      expect(state().messages, isEmpty, reason: 'nothing shown as saved');
+
+      final retry = vm().retrySend(failed.localId);
+      await flush();
+      expect(remote.clientIds, hasLength(2));
+      expect(remote.clientIds.toSet(), hasLength(1));
+      expect(remote.sent, ['Hi', 'Hi']);
+      expect(state().pending.single.partialReply, isNull);
+      wire.add(ChatStreamDone(remote.exchange('Hi')));
+      await retry;
+      expect(state().pending, isEmpty);
+    });
+
+    test('each new send gets a fresh clientMessageId', () async {
+      remote = FakeChatRemoteDataSource();
+      await load();
+      await vm().send('One');
+      await vm().send('Two');
+      expect(remote.clientIds.toSet(), hasLength(2));
+      expect(
+        remote.clientIds.first,
+        matches(RegExp(r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab]')),
+      );
+    });
+
+    test('BUSY keeps the server hint for the countdown', () async {
+      await streamed();
+      final sending = vm().send('Hi');
+      await flush();
+      wire.add(
+        const ChatStreamFailed(
+          ServerException(
+            message: 'busy',
+            code: ApiErrorCodes.aiProviderBusy,
+            retryAfterSeconds: 12,
+          ),
+        ),
+      );
+      await sending;
+      expect(state().pending.single.retryAfterSeconds, 12);
+      expect(state().pending.single.partialReply, isNull);
+    });
+
+    test('dispose cancels the open stream', () async {
+      await streamed();
+      unawaited(vm().send('Hi'));
+      await flush();
+      wire.add(const ChatStreamDelta('a'));
+      await flush();
+      expect(remote.openStreams, 1);
+      container.dispose();
+      await flush();
+      expect(remote.cancelledStreams, 1);
+      expect(remote.openStreams, 0);
+    });
   });
 }

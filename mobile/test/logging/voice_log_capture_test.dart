@@ -46,7 +46,7 @@ ResponseBody _handle(RequestOptions options) {
       options.path == ApiEndpoints.messages(_conversationId)) {
     return jsonResponse(200, {'items': <Object>[], 'hasMore': false});
   }
-  if (options.path == ApiEndpoints.chat(_conversationId)) {
+  if (options.path == ApiEndpoints.chatStream(_conversationId)) {
     final body = options.data is String
         ? jsonDecode(options.data as String) as Map<String, dynamic>
         : options.data as Map<String, dynamic>;
@@ -58,7 +58,8 @@ ResponseBody _handle(RequestOptions options) {
         errorJson('AI_PROVIDER_BUSY', 'busy while answering "$content"'),
       );
     }
-    return jsonResponse(200, {
+    // The streamed reply (spec 006): deltas, a heartbeat, then done.
+    final done = jsonEncode({
       'userMessage': _message('u1', 'USER', content),
       'assistantMessage': _message('a1', 'ASSISTANT', '$_reply for you'),
       'conversation': {
@@ -68,6 +69,16 @@ ResponseBody _handle(RequestOptions options) {
         'updatedAt': '2026-12-07T10:00:01Z',
       },
     });
+    return ResponseBody.fromString(
+      'event:delta\ndata:${jsonEncode({'text': _reply})}\n\n'
+      ':keepalive\n\n'
+      'event:delta\ndata:${jsonEncode({'text': ' for you'})}\n\n'
+      'event:done\ndata:$done\n\n',
+      200,
+      headers: {
+        Headers.contentTypeHeader: ['text/event-stream'],
+      },
+    );
   }
   return jsonResponse(404, errorJson('NOT_FOUND'));
 }

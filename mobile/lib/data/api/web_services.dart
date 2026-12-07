@@ -149,6 +149,40 @@ class WebServices {
 
   static const Duration chatReceiveTimeout = Duration(seconds: 70);
 
+  /// Opens the reply stream; resolves once the response headers arrived (the
+  /// backend checks ownership and capacity first, so errors come as normal
+  /// JSON statuses). The body is read by the caller as Server-Sent Events.
+  /// [cancelToken] aborts the request and, later, the open stream.
+  Future<ResponseBody> chatStream(
+    String conversationId,
+    ChatRequestDto request, {
+    CancelToken? cancelToken,
+  }) async {
+    final response = await dio.post<ResponseBody>(
+      ApiEndpoints.chatStream(conversationId),
+      data: request.toJson(),
+      cancelToken: cancelToken,
+      options: Options(
+        responseType: ResponseType.stream,
+        headers: {Headers.acceptHeader: 'text/event-stream'},
+        // Not idempotent: never replayed into another session. A replay only
+        // ever happens on an error status, before any byte was streamed.
+        extra: {
+          AuthInterceptor.requiresAuth: true,
+          AuthInterceptor.sameSessionReplayOnly: true,
+        },
+        // Until the headers arrive; the stream's own gaps are bounded by the
+        // data source (the server sends a heartbeat every 15 s).
+        receiveTimeout: streamOpenTimeout,
+      ),
+    );
+    final body = response.data;
+    if (body == null) throw const ServerException.invalidResponse();
+    return body;
+  }
+
+  static const Duration streamOpenTimeout = Duration(seconds: 30);
+
   static Map<String, dynamic> _jsonObject(Object? data) {
     if (data is! Map<String, dynamic>) {
       throw const ServerException.invalidResponse();

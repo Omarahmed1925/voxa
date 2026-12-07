@@ -4,6 +4,7 @@ import 'package:voxa/core/auth/session_events.dart';
 import 'package:voxa/core/storage/token_storage.dart';
 import 'package:voxa/data/api/auth_interceptor.dart';
 import 'package:voxa/data/api/error_interceptor.dart';
+import 'package:voxa/data/api/stream_error_body_interceptor.dart';
 import 'package:voxa/data/api/web_services.dart';
 
 class DioFactory {
@@ -19,7 +20,9 @@ class DioFactory {
     responseType: ResponseType.json,
   );
 
-  /// The app's client. Interceptor order: auth -> error mapping -> logger.
+  /// The app's client. Interceptor order: stream error bodies -> auth ->
+  /// error mapping -> logger (dio runs `onError` in this order too, so the
+  /// auth refresh sees a decoded body even for streamed requests).
   /// [refreshClient] comes from [createRefreshClient] and is used only by the
   /// [AuthInterceptor] to refresh tokens.
   static Dio create({
@@ -30,6 +33,7 @@ class DioFactory {
     void Function(Object object)? logPrint,
   }) {
     final dio = Dio(_baseOptions(baseUrl));
+    dio.interceptors.add(StreamErrorBodyInterceptor());
     dio.interceptors.add(
       AuthInterceptor(
         dio: dio,

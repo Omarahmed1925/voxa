@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -65,6 +66,9 @@ class MessageControllerTest {
     @MockitoBean
     private ChatService chatService;
 
+    @MockitoBean
+    private ChatStreamService chatStreamService;
+
     private ResultActions perform(MockHttpServletRequestBuilder request) throws Exception {
         return mockMvc.perform(request.header(HttpHeaders.AUTHORIZATION,
                 "Bearer " + jwtService.issueAccessToken(USER_ID)));
@@ -80,7 +84,7 @@ class MessageControllerTest {
 
     @Test
     void chatReturns201WithBothMessagesAndTheConversation() throws Exception {
-        when(chatService.chat(USER_ID, CONVERSATION_ID, "Hello")).thenReturn(new ChatResponse(
+        when(chatService.chat(USER_ID, CONVERSATION_ID, "Hello", null)).thenReturn(new ChatResponse(
                 message(MessageRole.USER, "Hello"), message(MessageRole.ASSISTANT, "Hi"),
                 new ConversationResponse(CONVERSATION_ID, "Hello", T, T)));
 
@@ -95,7 +99,7 @@ class MessageControllerTest {
 
     @Test
     void newlinesAndTabsAreAllowed() throws Exception {
-        when(chatService.chat(eq(USER_ID), eq(CONVERSATION_ID), anyString())).thenReturn(new ChatResponse(
+        when(chatService.chat(eq(USER_ID), eq(CONVERSATION_ID), anyString(), isNull())).thenReturn(new ChatResponse(
                 message(MessageRole.USER, "a"), message(MessageRole.ASSISTANT, "b"),
                 new ConversationResponse(CONVERSATION_ID, "a", T, T)));
         chat("{\"content\":\"line one\\n\\tline two\"}").andExpect(status().isCreated());
@@ -112,7 +116,7 @@ class MessageControllerTest {
     @Test
     void contentOver4000CodePointsIs400ButExactly4000IsAccepted() throws Exception {
         chat("{\"content\":\"" + "\uD83D\uDE00".repeat(4001) + "\"}").andExpect(status().isBadRequest());
-        when(chatService.chat(eq(USER_ID), eq(CONVERSATION_ID), anyString())).thenReturn(new ChatResponse(
+        when(chatService.chat(eq(USER_ID), eq(CONVERSATION_ID), anyString(), isNull())).thenReturn(new ChatResponse(
                 message(MessageRole.USER, "a"), message(MessageRole.ASSISTANT, "b"),
                 new ConversationResponse(CONVERSATION_ID, "a", T, T)));
         chat("{\"content\":\"" + "\uD83D\uDE00".repeat(4000) + "\"}").andExpect(status().isCreated());
@@ -120,20 +124,42 @@ class MessageControllerTest {
 
     @Test
     void busyIs503WithRetryAfterAndNoContentInBody() throws Exception {
-        when(chatService.chat(any(), any(), any())).thenThrow(new AiProviderBusyException(Duration.ofSeconds(12)));
+        when(chatService.chat(any(), any(), any(), any())).thenThrow(new AiProviderBusyException(Duration.ofSeconds(12)));
 
         MvcResult result = chat("{\"content\":\"" + SENTINEL + "\"}")
                 .andExpect(status().isServiceUnavailable())
                 .andExpect(header().string(HttpHeaders.RETRY_AFTER, "12"))
                 .andExpect(jsonPath("$.code").value("AI_PROVIDER_BUSY"))
                 .andExpect(jsonPath("$.message").value("The AI is busy, try again in a moment."))
+                .andExpect(jsonPath("$.retryAfterSeconds").value(12))
                 .andReturn();
         assertThat(result.getResponse().getContentAsString()).doesNotContain(SENTINEL);
     }
 
     @Test
+    void busyWithoutAnUpstreamHintKeepsTheHeaderButHasNoBodyHintAndLongHintsAreClamped() throws Exception {
+        when(chatService.chat(any(), any(), any(), any())).thenThrow(new AiProviderBusyException(null));
+        chat("{\"content\":\"hi\"}").andExpect(status().isServiceUnavailable())
+                .andExpect(header().string(HttpHeaders.RETRY_AFTER, "30"))
+                .andExpect(jsonPath("$.retryAfterSeconds").doesNotExist());
+
+        org.mockito.Mockito.doThrow(new AiProviderBusyException(Duration.ofMinutes(5))).when(chatService)
+                .chat(any(), any(), any(), any());
+        chat("{\"content\":\"hi\"}").andExpect(jsonPath("$.retryAfterSeconds").value(60));
+    }
+
+    @Test
+    void clientMessageIdIsPassedToTheService() throws Exception {
+        UUID clientId = UUID.randomUUID();
+        when(chatService.chat(USER_ID, CONVERSATION_ID, "Hello", clientId)).thenReturn(new ChatResponse(
+                message(MessageRole.USER, "Hello"), message(MessageRole.ASSISTANT, "Hi"),
+                new ConversationResponse(CONVERSATION_ID, "Hello", T, T)));
+        chat("{\"content\":\"Hello\",\"clientMessageId\":\"" + clientId + "\"}").andExpect(status().isCreated());
+    }
+
+    @Test
     void providerErrorIs502WithNoContentInBody() throws Exception {
-        when(chatService.chat(any(), any(), any())).thenThrow(new AiProviderErrorException("http_400"));
+        when(chatService.chat(any(), any(), any(), any())).thenThrow(new AiProviderErrorException("http_400"));
 
         MvcResult result = chat("{\"content\":\"" + SENTINEL + "\"}")
                 .andExpect(status().isBadGateway())
@@ -144,7 +170,7 @@ class MessageControllerTest {
 
     @Test
     void unknownConversationIs404OnBothEndpoints() throws Exception {
-        when(chatService.chat(any(), any(), any())).thenThrow(new ConversationNotFoundException());
+        when(chatService.chat(any(), any(), any(), any())).thenThrow(new ConversationNotFoundException());
         when(chatService.messages(any(), any(), any(), anyInt())).thenThrow(new ConversationNotFoundException());
 
         String chatBody = chat("{\"content\":\"hi\"}").andExpect(status().isNotFound())

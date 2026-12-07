@@ -20,11 +20,21 @@ class ServerException extends AppException {
   /// Logic branches on this, never on [message].
   final String? code;
 
-  const ServerException({required super.message, super.statusCode, this.code});
+  /// `AI_PROVIDER_BUSY` only: seconds to wait before retrying, when the
+  /// backend had a hint (1..60). `null` otherwise.
+  final int? retryAfterSeconds;
+
+  const ServerException({
+    required super.message,
+    super.statusCode,
+    this.code,
+    this.retryAfterSeconds,
+  });
 
   /// The body is missing required fields or is not the expected JSON.
   const ServerException.invalidResponse()
     : code = null,
+      retryAfterSeconds = null,
       super(message: 'The server sent an unexpected response.');
 
   /// Status and code only, never [message] (see [AppException.toString]).

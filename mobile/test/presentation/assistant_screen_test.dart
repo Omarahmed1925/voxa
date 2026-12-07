@@ -142,7 +142,10 @@ void main() {
     await tester.tap(_send);
     await settleAssistant(tester);
 
-    expect(find.text('AI is busy, try again in a moment'), findsOneWidget);
+    expect(
+      find.text('Not sent. AI is busy, try again in a moment'),
+      findsOneWidget,
+    );
     remote.onSend = null;
     await tester.tap(find.text(StateView.retryLabel));
     await settleAssistant(tester);

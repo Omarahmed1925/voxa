@@ -21,6 +21,7 @@ import java.util.List;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -34,7 +35,8 @@ import org.springframework.transaction.support.TransactionTemplate;
  * case: 30 s read timeout, 0.5 s backoff, one retry): (1) a short read-only transaction loads the context,
  * (2) the provider is called outside any transaction, (3) one write transaction stores both messages, bumps the
  * conversation and sets the auto-title. If (2) fails nothing is written, so a client retry never duplicates the
- * user message.
+ * user message. With a client message id (V5) a retry after a lost response returns the stored turn instead of
+ * writing it twice. {@link ChatStreamService} reuses steps 1 and 3 around a streamed step 2.
  */
 @Service
 public class ChatService {
@@ -80,45 +82,126 @@ public class ChatService {
         });
     }
 
-    /** @param content already stripped and validated */
+    /** A send without a client id (older clients). */
     public ChatResponse chat(UUID userId, UUID conversationId, String content) {
+        return chat(userId, conversationId, content, null);
+    }
+
+    /**
+     * @param content         already stripped and validated
+     * @param clientMessageId the client's id of this send, or {@code null}; a completed send with the same id is
+     *                        returned as stored, without calling the provider
+     */
+    public ChatResponse chat(UUID userId, UUID conversationId, String content, UUID clientMessageId) {
         // Step 1: short read-only transaction.
-        List<AiMessage> history = readTx.execute(status -> {
-            requireConversation(userId, conversationId);
-            List<Message> latest = messageRepository.findLatest(conversationId,
-                    PageRequest.of(0, MessageRules.CONTEXT_WINDOW - 1));
-            return contextWindow(latest, content);
-        });
+        Turn turn = prepare(userId, conversationId, content, clientMessageId);
+        if (turn.replay() != null) {
+            return turn.replay();
+        }
 
         // Step 2: no transaction, no connection held.
         long started = System.nanoTime();
-        String reply = aiProvider.chat(GeminiPersona.CHAT, history);
+        String reply = aiProvider.chat(GeminiPersona.CHAT, turn.history());
         long tookMs = (System.nanoTime() - started) / 1_000_000;
-        log.info("AI reply for conversation {}: {} context messages, {} ms", conversationId, history.size(), tookMs);
+        log.info("AI reply for conversation {}: {} context messages, {} ms", conversationId, turn.history().size(),
+                tookMs);
 
         // Step 3: one write transaction.
-        return writeTx.execute(status -> {
-            Instant userAt = now();
-            Instant assistantAt = now();
-            if (!assistantAt.isAfter(userAt)) {
-                assistantAt = userAt.plus(1, ChronoUnit.MICROS);
+        return store(userId, conversationId, content, clientMessageId, reply);
+    }
+
+    /**
+     * Step 1 of a send, shared by {@link #chat} and {@link ChatStreamService}: either the stored exchange of an
+     * earlier send with the same client id, or the context window for the provider.
+     */
+    record Turn(List<AiMessage> history, ChatResponse replay) {
+    }
+
+    /**
+     * Step 1: one short read-only transaction. Owner-scoped lookup first (unknown and foreign ids are the same
+     * {@link ConversationNotFoundException}), then the replay check, then the context window.
+     */
+    Turn prepare(UUID userId, UUID conversationId, String content, UUID clientMessageId) {
+        return readTx.execute(status -> {
+            Conversation conversation = requireConversation(userId, conversationId);
+            if (clientMessageId != null) {
+                ChatResponse replay = storedExchange(conversationId, conversation, clientMessageId);
+                if (replay != null) {
+                    log.info("Chat replayed for conversation {}: message {}", conversationId,
+                            replay.userMessage().id());
+                    return new Turn(null, replay);
+                }
             }
-            if (conversationRepository.touchAndAutoTitle(conversationId, userId, assistantAt,
-                    ConversationRules.DEFAULT_TITLE, autoTitle(content)) == 0) {
-                // Deleted while the provider answered.
-                throw new ConversationNotFoundException();
-            }
-            Message user = messageRepository.save(new Message(conversationId, MessageRole.USER, content, userAt));
-            Message assistant = messageRepository.save(new Message(conversationId, MessageRole.ASSISTANT,
-                    truncate(reply, MessageRules.STORED_MAX_CODE_POINTS), assistantAt));
-            messageRepository.flush();
-            Conversation conversation = conversationRepository.findByIdAndUserId(conversationId, userId)
-                    .orElseThrow(ConversationNotFoundException::new);
-            log.info("Chat stored for conversation {}: messages {} and {}", conversationId, user.getId(),
-                    assistant.getId());
-            return new ChatResponse(MessageResponse.from(user), MessageResponse.from(assistant),
-                    ConversationResponse.from(conversation));
+            List<Message> latest = messageRepository.findLatest(conversationId,
+                    PageRequest.of(0, MessageRules.CONTEXT_WINDOW - 1));
+            return new Turn(contextWindow(latest, content), null);
         });
+    }
+
+    /**
+     * Step 3: one write transaction storing both messages, the bump and the auto-title. A concurrent send with the
+     * same client id that committed first trips the unique index; its stored exchange is returned instead.
+     *
+     * @param reply the provider's whole reply, not blank; truncated to the stored limit
+     * @throws ConversationNotFoundException the conversation was deleted meanwhile (nothing is written)
+     */
+    ChatResponse store(UUID userId, UUID conversationId, String content, UUID clientMessageId, String reply) {
+        try {
+            return writeTx.execute(status -> write(userId, conversationId, content, clientMessageId, reply));
+        } catch (DataIntegrityViolationException ex) {
+            if (clientMessageId == null) {
+                throw ex;
+            }
+            ChatResponse stored = readTx.execute(status -> storedExchange(conversationId,
+                    requireConversation(userId, conversationId), clientMessageId));
+            if (stored == null) {
+                throw ex;
+            }
+            log.info("Chat replayed for conversation {} after a concurrent duplicate send", conversationId);
+            return stored;
+        }
+    }
+
+    private ChatResponse write(UUID userId, UUID conversationId, String content, UUID clientMessageId,
+            String reply) {
+        Instant userAt = now();
+        Instant assistantAt = now();
+        if (!assistantAt.isAfter(userAt)) {
+            assistantAt = userAt.plus(1, ChronoUnit.MICROS);
+        }
+        if (conversationRepository.touchAndAutoTitle(conversationId, userId, assistantAt,
+                ConversationRules.DEFAULT_TITLE, autoTitle(content)) == 0) {
+            // Deleted while the provider answered.
+            throw new ConversationNotFoundException();
+        }
+        Message user = messageRepository.save(new Message(conversationId, MessageRole.USER, content, userAt,
+                clientMessageId));
+        Message assistant = messageRepository.save(new Message(conversationId, MessageRole.ASSISTANT,
+                truncate(reply, MessageRules.STORED_MAX_CODE_POINTS), assistantAt));
+        messageRepository.flush();
+        // Read back after the conditional update: the title may have been set here or renamed concurrently.
+        Conversation conversation = conversationRepository.findByIdAndUserId(conversationId, userId)
+                .orElseThrow(ConversationNotFoundException::new);
+        log.info("Chat stored for conversation {}: messages {} and {}", conversationId, user.getId(),
+                assistant.getId());
+        return new ChatResponse(MessageResponse.from(user), MessageResponse.from(assistant),
+                ConversationResponse.from(conversation));
+    }
+
+    /** The completed exchange of an earlier send with this client id, or {@code null}. Inside a transaction. */
+    private ChatResponse storedExchange(UUID conversationId, Conversation conversation, UUID clientMessageId) {
+        Message user = messageRepository.findByConversationIdAndClientMessageId(conversationId, clientMessageId)
+                .orElse(null);
+        if (user == null) {
+            return null;
+        }
+        List<Message> next = messageRepository.findNextByRole(conversationId, MessageRole.ASSISTANT,
+                user.getCreatedAt(), user.getId(), PageRequest.of(0, 1));
+        if (next.isEmpty()) {
+            return null;
+        }
+        return new ChatResponse(MessageResponse.from(user), MessageResponse.from(next.get(0)),
+                ConversationResponse.from(conversation));
     }
 
     /**
@@ -169,8 +252,8 @@ public class ChatService {
         return text.substring(0, text.offsetByCodePoints(0, maxCodePoints));
     }
 
-    private void requireConversation(UUID userId, UUID conversationId) {
-        conversationRepository.findByIdAndUserId(conversationId, userId)
+    private Conversation requireConversation(UUID userId, UUID conversationId) {
+        return conversationRepository.findByIdAndUserId(conversationId, userId)
                 .orElseThrow(ConversationNotFoundException::new);
     }
 

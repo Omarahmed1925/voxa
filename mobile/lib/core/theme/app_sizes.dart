@@ -41,6 +41,9 @@ abstract final class AppSizes {
   /// Thinking indicator dot.
   static const double thinkingDot = 8;
 
+  /// The caret after a reply that is still arriving (motion on only).
+  static const double streamCaretWidth = 2;
+
   /// The composer's action slot (Send or the mic): as tall as the text
   /// field, so the mic is the screen's big voice affordance.
   static const double composerAction = 56;

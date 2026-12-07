@@ -9,6 +9,7 @@ import 'package:voxa/core/validation/message_rules.dart';
 import 'package:voxa/data/voice/shared_prefs_tts_preference_store.dart';
 import 'package:voxa/core/error/app_exception.dart';
 import 'package:voxa/domain/models/chat_exchange.dart';
+import 'package:voxa/domain/models/chat_stream_event.dart';
 import 'package:voxa/domain/models/message.dart';
 import 'package:voxa/domain/voice/speech_input.dart';
 import 'package:voxa/presentation/providers/chat_view_model.dart';
@@ -429,6 +430,50 @@ void main() {
       await container.read(chatProvider.notifier).retrySend(failed);
       await flush();
       expect(voice.output.spoken, ['Reply to Hello']);
+    });
+
+    test('streamed: deltas are never spoken; the stored reply is, once, '
+        'after done', () async {
+      await load();
+      final wire = StreamController<ChatStreamEvent>();
+      remote.onStream = (_, _) => wire.stream;
+      final sending = container.read(chatProvider.notifier).send('Hi');
+      await flush();
+      for (var i = 0; i < 50; i++) {
+        wire.add(ChatStreamDelta('w$i '));
+      }
+      await flush();
+      expect(voice.output.spoken, isEmpty);
+      wire.add(ChatStreamDone(remote.exchange('Hi')));
+      await sending;
+      await flush();
+      expect(voice.output.spoken, ['Reply to Hi']);
+    });
+
+    test('streamed: an error after deltas speaks nothing', () async {
+      await load();
+      final wire = StreamController<ChatStreamEvent>();
+      remote.onStream = (_, _) => wire.stream;
+      final sending = container.read(chatProvider.notifier).send('Hi');
+      await flush();
+      wire
+        ..add(const ChatStreamDelta('Partial'))
+        ..add(const ChatStreamFailed(NetworkException(message: 'cut')));
+      await sending;
+      await flush();
+      expect(voice.output.spoken, isEmpty);
+    });
+
+    test('a new send stops the reply being read aloud', () async {
+      await load();
+      await container.read(chatProvider.notifier).send('First');
+      await flush();
+      expect(state().phase, VoicePhase.speaking);
+      final stops = voice.output.stopCalls;
+      await container.read(chatProvider.notifier).send('Second');
+      await flush();
+      expect(voice.output.stopCalls, greaterThan(stops));
+      expect(voice.output.spoken, ['Reply to First', 'Reply to Second']);
     });
 
     test('TTS off: nothing is spoken', () async {

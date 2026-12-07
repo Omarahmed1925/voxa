@@ -353,6 +353,15 @@ class VoiceViewModel extends Notifier<VoiceState> {
   void _onChat(AsyncValue<ChatState>? previous, AsyncValue<ChatState> next) {
     final before = previous?.value;
     final after = next.value;
+    // A new send stops the previous reply being read aloud.
+    if (after != null &&
+        after.awaitingReply &&
+        !(before?.awaitingReply ?? false) &&
+        state.phase == VoicePhase.speaking) {
+      unawaited(stopSpeaking());
+    }
+    // Streamed replies: only the stored reply after `done` is spoken, never
+    // the deltas (they are not in [ChatState.messages]); nothing on failure.
     // Only a reply to a send in flight while this screen was open: never the
     // history loaded on open or older pages.
     if (before == null || after == null || !before.awaitingReply) return;

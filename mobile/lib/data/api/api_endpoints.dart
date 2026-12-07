@@ -24,4 +24,7 @@ class ApiEndpoints {
 
   /// Send a message and get the assistant's reply (not streamed).
   static String chat(String id) => '${conversation(id)}/chat';
+
+  /// Send a message and stream the reply as Server-Sent Events.
+  static String chatStream(String id) => '${conversation(id)}/chat/stream';
 }

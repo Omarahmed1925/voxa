@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -44,6 +45,23 @@ class AssistantScreen extends ConsumerStatefulWidget {
   static const String loadingOlder = 'Loading earlier messages';
   static const String jumpToLatest = 'Jump to latest';
   static const String discardLabel = 'Discard';
+  static const String replyingLabel = 'Assistant is replying';
+  static const String repliedAnnouncement = 'Assistant replied';
+  static const String interruptedLabel = 'Reply interrupted, not saved.';
+  static const String notSentLabel = 'Not sent.';
+  static const String sendPendingHint = 'Wait for the reply to finish';
+  static String retryIn(int seconds) => 'Try again in $seconds s';
+  static String retryInSemantics(int seconds) =>
+      'Retry available in $seconds seconds';
+
+  /// Debug-only build counters for the rebuild-scope tests (spec 006 AC21):
+  /// a keystroke rebuilds only the composer, a delta only the live bubble.
+  @visibleForTesting
+  static int debugScreenBuilds = 0;
+  @visibleForTesting
+  static int debugComposerBuilds = 0;
+  @visibleForTesting
+  static int debugReplyBuilds = 0;
   static const List<String> examplePrompts = [
     'Plan a relaxing weekend for me',
     'Explain how rainbows form',
@@ -71,7 +89,8 @@ class _AssistantScreenState extends ConsumerState<AssistantScreen> {
   void initState() {
     super.initState();
     _scroll.addListener(_onScroll);
-    _input.addListener(() => setState(() {}));
+    // No listener on _input here: the composer listens to it itself, so a
+    // keystroke never rebuilds the screen or the message list.
     // Background: stop speaking and cancel listening (no audio off-screen).
     _lifecycle = AppLifecycleListener(
       onStateChange: (state) => _voice.onLifecycleChanged(state),
@@ -208,10 +227,18 @@ class _AssistantScreenState extends ConsumerState<AssistantScreen> {
   @override
   Widget build(BuildContext context) {
     final provider = chatViewModelProvider(widget.conversationId);
+    assert(() {
+      AssistantScreen.debugScreenBuilds++;
+      return true;
+    }());
     ref.listen(provider, (previous, next) {
       if (next.value?.gone == true && previous?.value?.gone != true) {
         AppToast.info(context, 'This conversation no longer exists.');
         if (context.canPop()) context.pop();
+      }
+      if (_replyCompleted(previous?.value, next.value)) {
+        // Once per turn, after done: the deltas themselves are silent.
+        _announce(AssistantScreen.repliedAnnouncement);
       }
     });
     final voiceProvider = voiceViewModelProvider(widget.conversationId);
@@ -224,8 +251,6 @@ class _AssistantScreenState extends ConsumerState<AssistantScreen> {
     );
     final readAloud = readRepliesAloud(ref);
     final awaiting = chat.value?.awaitingReply ?? false;
-    final canSend =
-        chat.hasValue && !awaiting && MessageRules.canSend(_input.text);
     // Voice owns the slot while it is busy; otherwise Send once there is text.
     final voiceActive = switch (phase) {
       VoicePhase.listening ||
@@ -234,7 +259,6 @@ class _AssistantScreenState extends ConsumerState<AssistantScreen> {
       VoicePhase.requestingPermission => true,
       _ => false,
     };
-    final showSend = !voiceActive && _input.text.trim().isNotEmpty;
     final micMode = micModeFor(
       phase,
       unavailable: unavailable,
@@ -292,9 +316,9 @@ class _AssistantScreenState extends ConsumerState<AssistantScreen> {
                   _Composer(
                     controller: _input,
                     focusNode: _focus,
-                    canSend: canSend,
+                    busy: !chat.hasValue || awaiting,
+                    voiceActive: voiceActive,
                     onSend: _send,
-                    showSend: showSend,
                     micMode: micMode,
                     onMic: _onMic,
                   ),
@@ -305,6 +329,14 @@ class _AssistantScreenState extends ConsumerState<AssistantScreen> {
         ),
       ),
     );
+  }
+
+  /// A turn ended with both messages stored (not on failure or discard).
+  static bool _replyCompleted(ChatState? before, ChatState? after) {
+    if (before == null || after == null || !before.awaitingReply) return false;
+    if (after.awaitingReply || after.messages.isEmpty) return false;
+    final last = after.messages.last;
+    return !last.isUser && !before.messages.any((m) => m.id == last.id);
   }
 
   Widget _body(AsyncValue<ChatState> chat) {
@@ -327,7 +359,8 @@ class _AssistantScreenState extends ConsumerState<AssistantScreen> {
       );
     }
     final entries = state.entries;
-    final showThinking = state.awaitingReply;
+    // Before the first text only; then the live bubble takes its place.
+    final showThinking = state.awaitingReply && !state.streaming;
     final showTop = state.hasMore || state.loadOlder == LoadMoreStatus.error;
     final count = entries.length + (showThinking ? 1 : 0) + (showTop ? 1 : 0);
     return ListView.builder(
@@ -360,6 +393,18 @@ class _AssistantScreenState extends ConsumerState<AssistantScreen> {
               onRetry: () => unawaited(_vm.retrySend(pending.localId)),
               onDiscard: () => _vm.discard(pending.localId),
             ),
+            ReplyEntry(:final pending) when pending.streaming =>
+              _StreamingBubble(
+                key: ValueKey('reply-${pending.localId}'),
+                text: _vm.replyText,
+              ),
+            ReplyEntry(:final pending) => _InterruptedReply(
+              key: ValueKey('reply-${pending.localId}'),
+              pending: pending,
+              retryEnabled: !state.awaitingReply,
+              onRetry: () => unawaited(_vm.retrySend(pending.localId)),
+              onDiscard: () => _vm.discard(pending.localId),
+            ),
           };
         }
         return state.loadOlder == LoadMoreStatus.error
@@ -370,17 +415,16 @@ class _AssistantScreenState extends ConsumerState<AssistantScreen> {
   }
 }
 
-class _Bubble extends StatelessWidget {
-  const _Bubble({super.key, required this.isUser, required this.text});
+/// The shape and color of a chat bubble; the caller supplies the text.
+class _BubbleFrame extends StatelessWidget {
+  const _BubbleFrame({required this.isUser, required this.child});
 
   final bool isUser;
-  final String text;
+  final Widget child;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final style = Theme.of(context).textTheme.bodyLarge
-        ?.copyWith(color: isUser ? scheme.onPrimary : scheme.onSurface);
     const radius = Radius.circular(AppRadius.lg);
     const tail = Radius.circular(AppRadius.sm);
     return Padding(
@@ -394,26 +438,22 @@ class _Bubble extends StatelessWidget {
             constraints: BoxConstraints(
               maxWidth: constraints.maxWidth * AppSizes.bubbleMaxWidthFactor,
             ),
-            child: Semantics(
-              label: '${isUser ? 'You said' : 'Assistant said'} $text',
-              excludeSemantics: true,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: isUser ? scheme.primary : scheme.surfaceContainerHigh,
-                  borderRadius: BorderRadiusDirectional.only(
-                    topStart: radius,
-                    topEnd: radius,
-                    bottomStart: isUser ? radius : tail,
-                    bottomEnd: isUser ? tail : radius,
-                  ),
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: isUser ? scheme.primary : scheme.surfaceContainerHigh,
+                borderRadius: BorderRadiusDirectional.only(
+                  topStart: radius,
+                  topEnd: radius,
+                  bottomStart: isUser ? radius : tail,
+                  bottomEnd: isUser ? tail : radius,
                 ),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppSpacing.lg,
-                    vertical: AppSpacing.md,
-                  ),
-                  child: SelectableText(text, style: style),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.lg,
+                  vertical: AppSpacing.md,
                 ),
+                child: child,
               ),
             ),
           ),
@@ -423,6 +463,257 @@ class _Bubble extends StatelessWidget {
   }
 }
 
+TextStyle? _bubbleStyle(BuildContext context, {required bool isUser}) {
+  final scheme = Theme.of(context).colorScheme;
+  return Theme.of(context).textTheme.bodyLarge
+      ?.copyWith(color: isUser ? scheme.onPrimary : scheme.onSurface);
+}
+
+class _Bubble extends StatelessWidget {
+  const _Bubble({super.key, required this.isUser, required this.text});
+
+  final bool isUser;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    label: '${isUser ? 'You said' : 'Assistant said'} $text',
+    excludeSemantics: true,
+    child: _BubbleFrame(
+      isUser: isUser,
+      child: SelectableText(text, style: _bubbleStyle(context, isUser: isUser)),
+    ),
+  );
+}
+
+/// The reply while it streams. Only this widget listens to the text, behind a
+/// RepaintBoundary, so a delta repaints the bubble and nothing else. For
+/// screen readers it is one steady "Assistant is replying" (no live region:
+/// no per-token announcements); the screen announces once at the end.
+class _StreamingBubble extends StatelessWidget {
+  const _StreamingBubble({super.key, required this.text});
+
+  final ValueListenable<String> text;
+
+  @override
+  Widget build(BuildContext context) {
+    final reduced = AppMotion.reduced(context);
+    final style = _bubbleStyle(context, isUser: false);
+    return RepaintBoundary(
+      child: Semantics(
+        container: true,
+        label: AssistantScreen.replyingLabel,
+        excludeSemantics: true,
+        child: _BubbleFrame(
+          isUser: false,
+          child: ValueListenableBuilder<String>(
+            valueListenable: text,
+            builder: (context, value, _) {
+              assert(() {
+                AssistantScreen.debugReplyBuilds++;
+                return true;
+              }());
+              // Reduced motion: the text simply updates, no caret.
+              if (reduced) return Text(value, style: style);
+              return Text.rich(
+                TextSpan(
+                  // The word joiner keeps the caret on the line of the last
+                  // word: the line never breaks just before the caret.
+                  text: '$value\u2060',
+                  children: [
+                    WidgetSpan(
+                      alignment: PlaceholderAlignment.middle,
+                      child: _Caret(style: style),
+                    ),
+                  ],
+                ),
+                style: style,
+              );
+            },
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A thin primary caret after the newest word, fading in and out (motion on
+/// only). It marks the reply as still arriving.
+class _Caret extends StatefulWidget {
+  const _Caret({required this.style});
+
+  final TextStyle? style;
+
+  @override
+  State<_Caret> createState() => _CaretState();
+}
+
+class _CaretState extends State<_Caret> with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: AppMotion.tokens.long,
+  );
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _controller.duration = AppMotion.of(context).long;
+    if (!_controller.isAnimating) {
+      unawaited(_controller.repeat(reverse: true));
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final fontSize = MediaQuery.textScalerOf(context)
+        .scale(widget.style?.fontSize ?? AppSizes.iconSm);
+    return Padding(
+      padding: const EdgeInsetsDirectional.only(start: AppSpacing.xs),
+      child: FadeTransition(
+        opacity: CurvedAnimation(
+          parent: _controller,
+          curve: AppMotion.of(context).standard,
+        ),
+        child: SizedBox(
+          width: AppSizes.streamCaretWidth,
+          height: fontSize,
+          child: ColoredBox(color: Theme.of(context).colorScheme.primary),
+        ),
+      ),
+    );
+  }
+}
+
+/// Icon plus text (never color alone), announced once when it appears.
+class _FailureNote extends StatelessWidget {
+  const _FailureNote({required this.text, required this.alignEnd});
+
+  final String text;
+  final bool alignEnd;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Semantics(
+      liveRegion: true,
+      container: true,
+      label: text,
+      child: ExcludeSemantics(
+        child: Padding(
+          padding: const EdgeInsets.only(top: AppSpacing.xs),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: alignEnd
+                ? MainAxisAlignment.end
+                : MainAxisAlignment.start,
+            // The icon sits on the first line when the text wraps.
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(
+                Icons.error_outline,
+                size: scaledIconSize(context, AppSizes.iconSm),
+                color: theme.colorScheme.error,
+              ),
+              const SizedBox(width: AppSpacing.xs),
+              Flexible(
+                child: Text(
+                  text,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.error,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Discard and Retry of a failed turn (48dp targets from the theme). On AI
+/// busy with a server hint, Retry stays disabled and counts down first.
+class _TurnActions extends StatefulWidget {
+  const _TurnActions({
+    super.key,
+    required this.retryEnabled,
+    required this.retryAfterSeconds,
+    required this.onRetry,
+    required this.onDiscard,
+    required this.alignEnd,
+  });
+
+  final bool retryEnabled;
+  final int? retryAfterSeconds;
+  final VoidCallback onRetry;
+  final VoidCallback onDiscard;
+  final bool alignEnd;
+
+  @override
+  State<_TurnActions> createState() => _TurnActionsState();
+}
+
+class _TurnActionsState extends State<_TurnActions> {
+  static const Duration _tick = Duration(seconds: 1);
+  Timer? _timer;
+  int _wait = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _wait = widget.retryAfterSeconds ?? 0;
+    if (_wait > 0) {
+      _timer = Timer.periodic(_tick, (timer) {
+        setState(() => _wait--);
+        if (_wait <= 0) timer.cancel();
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final waiting = _wait > 0;
+    return Wrap(
+      alignment: widget.alignEnd ? WrapAlignment.end : WrapAlignment.start,
+      spacing: AppSpacing.sm,
+      children: [
+        TextButton(
+          onPressed: widget.onDiscard,
+          child: const Text(AssistantScreen.discardLabel),
+        ),
+        Semantics(
+          label: waiting ? AssistantScreen.retryInSemantics(_wait) : null,
+          excludeSemantics: waiting,
+          child: TextButton.icon(
+            onPressed: widget.retryEnabled && !waiting ? widget.onRetry : null,
+            icon: Icon(
+              waiting ? Icons.schedule_outlined : Icons.refresh_outlined,
+              size: scaledIconSize(context, AppSizes.iconSm),
+            ),
+            label: Text(
+              waiting ? AssistantScreen.retryIn(_wait) : StateView.retryLabel,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// The user's side of an unsent turn. Failed before any reply text: the
+/// "Not sent" note and the actions sit under it.
 class _PendingBubble extends StatelessWidget {
   const _PendingBubble({
     super.key,
@@ -441,61 +732,74 @@ class _PendingBubble extends StatelessWidget {
   Widget build(BuildContext context) {
     final failure = pending.failure;
     final bubble = _Bubble(isUser: true, text: pending.content);
-    if (failure == null) return bubble;
-    final theme = Theme.of(context);
+    // Streaming, or failed mid-stream (the reply below carries the note).
+    if (failure == null || pending.partialReply != null) return bubble;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.end,
       children: [
         // Full contrast: the error row below marks the failure, not a fade.
         bubble,
+        _FailureNote(
+          text: '${AssistantScreen.notSentLabel} $failure',
+          alignEnd: true,
+        ),
+        _TurnActions(
+          key: ObjectKey(pending),
+          retryEnabled: retryEnabled,
+          retryAfterSeconds: pending.retryAfterSeconds,
+          onRetry: onRetry,
+          onDiscard: onDiscard,
+          alignEnd: true,
+        ),
+      ],
+    );
+  }
+}
+
+/// A reply that broke mid-stream: the text that arrived stays readable,
+/// marked as interrupted and not saved, with Retry (a fresh turn) and Discard.
+class _InterruptedReply extends StatelessWidget {
+  const _InterruptedReply({
+    super.key,
+    required this.pending,
+    required this.retryEnabled,
+    required this.onRetry,
+    required this.onDiscard,
+  });
+
+  final PendingMessage pending;
+  final bool retryEnabled;
+  final VoidCallback onRetry;
+  final VoidCallback onDiscard;
+
+  @override
+  Widget build(BuildContext context) {
+    final partial = pending.partialReply ?? '';
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
         Semantics(
-          liveRegion: true,
-          container: true,
-          label: 'Not sent. $failure',
-          child: ExcludeSemantics(
-            child: Padding(
-              padding: const EdgeInsets.only(top: AppSpacing.xs),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                // The icon sits on the first line when the text wraps.
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Icon(
-                    Icons.error_outline,
-                    size: scaledIconSize(context, AppSizes.iconSm),
-                    color: theme.colorScheme.error,
-                  ),
-                  const SizedBox(width: AppSpacing.xs),
-                  Flexible(
-                    child: Text(
-                      failure,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.error,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
+          label: 'Assistant said, incomplete: $partial',
+          excludeSemantics: true,
+          child: _BubbleFrame(
+            isUser: false,
+            child: SelectableText(
+              partial,
+              style: _bubbleStyle(context, isUser: false),
             ),
           ),
         ),
-        Wrap(
-          alignment: WrapAlignment.end,
-          spacing: AppSpacing.sm,
-          children: [
-            TextButton(
-              onPressed: onDiscard,
-              child: const Text(AssistantScreen.discardLabel),
-            ),
-            TextButton.icon(
-              onPressed: retryEnabled ? onRetry : null,
-              icon: Icon(
-                Icons.refresh_outlined,
-                size: scaledIconSize(context, AppSizes.iconSm),
-              ),
-              label: const Text(StateView.retryLabel),
-            ),
-          ],
+        _FailureNote(
+          text: '${AssistantScreen.interruptedLabel} ${pending.failure ?? ''}',
+          alignEnd: false,
+        ),
+        _TurnActions(
+          key: ObjectKey(pending),
+          retryEnabled: retryEnabled,
+          retryAfterSeconds: pending.retryAfterSeconds,
+          onRetry: onRetry,
+          onDiscard: onDiscard,
+          alignEnd: false,
         ),
       ],
     );
@@ -769,24 +1073,27 @@ class _EmptyChat extends StatelessWidget {
   }
 }
 
+/// Listens to the text field itself, so a keystroke rebuilds only this.
 class _Composer extends StatelessWidget {
   const _Composer({
     required this.controller,
     required this.focusNode,
-    required this.canSend,
+    required this.busy,
+    required this.voiceActive,
     required this.onSend,
-    required this.showSend,
     required this.micMode,
     required this.onMic,
   });
 
   final TextEditingController controller;
   final FocusNode focusNode;
-  final bool canSend;
-  final VoidCallback onSend;
 
-  /// The shared slot shows Send (text present) or the mic.
-  final bool showSend;
+  /// History loading or a reply pending: Send is disabled with a hint.
+  final bool busy;
+
+  /// Voice owns the action slot (listening, permission flow).
+  final bool voiceActive;
+  final VoidCallback onSend;
   final MicMode micMode;
   final VoidCallback onMic;
 
@@ -806,64 +1113,87 @@ class _Composer extends StatelessWidget {
           AppSpacing.lg,
           AppSpacing.sm,
         ),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: [
-            Expanded(
-              child: TextField(
-                controller: controller,
-                focusNode: focusNode,
-                minLines: 1,
-                maxLines: 5,
-                keyboardType: TextInputType.multiline,
-                textInputAction: TextInputAction.newline,
-                textCapitalization: TextCapitalization.sentences,
-                maxLength: MessageRules.maxLength,
-                // A spoken message over the limit lands here for editing:
-                // never cut it silently, let the user shorten it.
-                maxLengthEnforcement:
-                    controller.text.runes.length > MessageRules.maxLength
-                    ? MaxLengthEnforcement.none
-                    : MaxLengthEnforcement.enforced,
-                buildCounter:
-                    (
-                      context, {
-                      required currentLength,
-                      required isFocused,
-                      required maxLength,
-                    }) => currentLength < MessageRules.counterThreshold
-                    ? null
-                    : Text(
-                        '$currentLength / $maxLength',
-                        semanticsLabel:
-                            '$currentLength of $maxLength characters',
-                      ),
-                decoration: const InputDecoration(
-                  hintText: AssistantScreen.inputHint,
-                ),
-              ),
-            ),
-            const SizedBox(width: AppSpacing.sm),
-            AnimatedSwitcher(
-              duration: AppMotion.resolve(context, AppMotion.of(context).short),
-              child: showSend
-                  ? IconButton.filled(
-                      key: const ValueKey('send'),
-                      onPressed: canSend ? onSend : null,
-                      tooltip: AssistantScreen.sendLabel,
-                      style: IconButton.styleFrom(
-                        fixedSize: const Size.square(AppSizes.composerAction),
-                        minimumSize: const Size.square(AppSizes.composerAction),
-                      ),
-                      icon: const Icon(Icons.arrow_upward),
-                    )
-                  : MicButton(
-                      key: const ValueKey('mic'),
-                      mode: micMode,
-                      onPressed: onMic,
+        child: ValueListenableBuilder<TextEditingValue>(
+          valueListenable: controller,
+          builder: (context, value, _) {
+            assert(() {
+              AssistantScreen.debugComposerBuilds++;
+              return true;
+            }());
+            final text = value.text;
+            final canSend = !busy && MessageRules.canSend(text);
+            // The shared slot shows Send (text present) or the mic.
+            final showSend = !voiceActive && text.trim().isNotEmpty;
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: controller,
+                    focusNode: focusNode,
+                    minLines: 1,
+                    maxLines: 5,
+                    keyboardType: TextInputType.multiline,
+                    textInputAction: TextInputAction.newline,
+                    textCapitalization: TextCapitalization.sentences,
+                    maxLength: MessageRules.maxLength,
+                    // A spoken message over the limit lands here for editing:
+                    // never cut it silently, let the user shorten it.
+                    maxLengthEnforcement:
+                        text.runes.length > MessageRules.maxLength
+                        ? MaxLengthEnforcement.none
+                        : MaxLengthEnforcement.enforced,
+                    buildCounter:
+                        (
+                          context, {
+                          required currentLength,
+                          required isFocused,
+                          required maxLength,
+                        }) => currentLength < MessageRules.counterThreshold
+                        ? null
+                        : Text(
+                            '$currentLength / $maxLength',
+                            semanticsLabel:
+                                '$currentLength of $maxLength characters',
+                          ),
+                    decoration: const InputDecoration(
+                      hintText: AssistantScreen.inputHint,
                     ),
-            ),
-          ],
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.sm),
+                AnimatedSwitcher(
+                  duration: AppMotion.resolve(
+                    context,
+                    AppMotion.of(context).short,
+                  ),
+                  child: showSend
+                      ? IconButton.filled(
+                          key: const ValueKey('send'),
+                          onPressed: canSend ? onSend : null,
+                          // Disabled while a reply arrives: say why.
+                          tooltip: busy
+                              ? AssistantScreen.sendPendingHint
+                              : AssistantScreen.sendLabel,
+                          style: IconButton.styleFrom(
+                            fixedSize: const Size.square(
+                              AppSizes.composerAction,
+                            ),
+                            minimumSize: const Size.square(
+                              AppSizes.composerAction,
+                            ),
+                          ),
+                          icon: const Icon(Icons.arrow_upward),
+                        )
+                      : MicButton(
+                          key: const ValueKey('mic'),
+                          mode: micMode,
+                          onPressed: onMic,
+                        ),
+                ),
+              ],
+            );
+          },
         ),
       ),
     );

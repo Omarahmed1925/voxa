@@ -40,6 +40,7 @@ class ErrorInterceptor extends Interceptor {
               genericServerMessage,
           statusCode: err.response?.statusCode,
           code: code,
+          retryAfterSeconds: retryAfterSeconds(data),
         );
       case DioExceptionType.cancel:
       case DioExceptionType.unknown:
@@ -55,6 +56,19 @@ class ErrorInterceptor extends Interceptor {
     }
     return null;
   }
+
+  /// The optional `retryAfterSeconds` hint of an `AI_PROVIDER_BUSY` body or
+  /// stream `error` event, kept only when it is a sane 1..60.
+  static int? retryAfterSeconds(Object? data) {
+    if (data is Map) {
+      final value = data['retryAfterSeconds'];
+      if (value is int && value >= 1 && value <= 60) return value;
+    }
+    return null;
+  }
+
+  /// [backendMessage] for other callers (the stream `error` event).
+  static String? backendMessage(Object? data) => _backendMessage(data);
 
   static String? _backendMessage(Object? data) {
     if (data is Map) {
