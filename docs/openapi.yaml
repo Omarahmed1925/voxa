@@ -14,9 +14,93 @@ tags:
   description: The signed-in user
 - name: Auth
   description: "Register, log in, refresh tokens, log out"
+- name: Conversations
+  description: The signed-in user's conversations
 - name: Health
   description: Service liveness
 paths:
+  /api/v1/conversations:
+    get:
+      tags:
+      - Conversations
+      summary: List conversations
+      description: "Newest activity first (updated_at, then id). Paged without a total\
+        \ count: use hasNext."
+      operationId: list
+      parameters:
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 0
+          minimum: 0
+      - name: size
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 20
+          maximum: 50
+          minimum: 1
+      responses:
+        "200":
+          description: One page
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConversationPageResponse"
+        "400":
+          description: "VALIDATION_ERROR: page < 0, or size outside 1-50"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: "UNAUTHORIZED: no access token. TOKEN_EXPIRED: refresh and\
+            \ retry. TOKEN_INVALID: log in again"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+      security:
+      - bearerAuth: []
+    post:
+      tags:
+      - Conversations
+      summary: Create a conversation
+      description: The body is optional. A missing or blank title becomes "New chat".
+      operationId: create
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateConversationRequest"
+      responses:
+        "201":
+          description: Created; Location points at the new conversation
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConversationResponse"
+        "400":
+          description: "VALIDATION_ERROR: title over 100 characters, control characters,\
+            \ or malformed JSON"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: "UNAUTHORIZED: no access token. TOKEN_EXPIRED: refresh and\
+            \ retry. TOKEN_INVALID: log in again"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+      security:
+      - bearerAuth: []
   /api/v1/auth/register:
     post:
       tags:
@@ -140,6 +224,95 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/conversations/{id}:
+    delete:
+      tags:
+      - Conversations
+      summary: Delete a conversation
+      description: Permanent; stage 4 messages are deleted with it.
+      operationId: delete
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "204":
+          description: Deleted
+        "400":
+          description: "VALIDATION_ERROR: malformed id"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: "CONVERSATION_NOT_FOUND: no such conversation for this user\
+            \ (unknown and other users' ids look the same)"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: "UNAUTHORIZED: no access token. TOKEN_EXPIRED: refresh and\
+            \ retry. TOKEN_INVALID: log in again"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+      security:
+      - bearerAuth: []
+    patch:
+      tags:
+      - Conversations
+      summary: Rename a conversation
+      description: Trims the title and moves the conversation to the top of the list
+        (updatedAt changes).
+      operationId: rename
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RenameConversationRequest"
+        required: true
+      responses:
+        "200":
+          description: Renamed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConversationResponse"
+        "400":
+          description: "VALIDATION_ERROR: blank or missing title, over 100 characters,\
+            \ control characters, malformed JSON, or malformed id"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: "CONVERSATION_NOT_FOUND: no such conversation for this user\
+            \ (unknown and other users' ids look the same)"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: "UNAUTHORIZED: no access token. TOKEN_EXPIRED: refresh and\
+            \ retry. TOKEN_INVALID: log in again"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+      security:
+      - bearerAuth: []
   /api/v1/me:
     get:
       tags:
@@ -185,6 +358,56 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
 components:
   schemas:
+    CreateConversationRequest:
+      type: object
+      description: New conversation. A missing or blank title becomes "New chat";
+        otherwise it is trimmed.
+      properties:
+        title:
+          type:
+          - string
+          - "null"
+          example: Trip ideas
+          maxLength: 100
+          pattern: "\\P{Cc}*"
+    ConversationResponse:
+      type: object
+      description: A conversation of the signed-in user
+      properties:
+        id:
+          type: string
+          format: uuid
+          example: 6a1f0c4e-2b7d-4f3a-9c55-0e8d1b2a3c4d
+        title:
+          type: string
+          example: Trip ideas
+          maxLength: 100
+        createdAt:
+          type: string
+          format: date-time
+          example: 2026-12-06T10:00:00Z
+        updatedAt:
+          type: string
+          format: date-time
+          description: "Last activity; the list is ordered by it, newest first"
+          example: 2026-12-06T10:05:00Z
+    ErrorResponse:
+      type: object
+      description: Error body returned by every failing /api endpoint
+      properties:
+        code:
+          type: string
+          description: Machine-readable UPPER_SNAKE error code
+          example: NOT_FOUND
+        message:
+          type: string
+          description: "Human-readable message, safe to show to users"
+          example: Resource not found.
+        timestamp:
+          type: string
+          format: date-time
+          description: "When the error occurred, ISO-8601 UTC instant"
+          example: 2026-12-05T21:30:00.123Z
     RegisterRequest:
       type: object
       description: New account. Email is trimmed and lower-cased; the display name
@@ -244,23 +467,6 @@ components:
           type: string
           format: date-time
           example: 2026-12-06T10:00:00Z
-    ErrorResponse:
-      type: object
-      description: Error body returned by every failing /api endpoint
-      properties:
-        code:
-          type: string
-          description: Machine-readable UPPER_SNAKE error code
-          example: NOT_FOUND
-        message:
-          type: string
-          description: "Human-readable message, safe to show to users"
-          example: Resource not found.
-        timestamp:
-          type: string
-          format: date-time
-          description: "When the error occurred, ISO-8601 UTC instant"
-          example: 2026-12-05T21:30:00.123Z
     RefreshRequest:
       type: object
       description: "The refresh token from the last AuthResponse. It is single-use:\
@@ -301,6 +507,19 @@ components:
       required:
       - email
       - password
+    RenameConversationRequest:
+      type: object
+      description: "New title, trimmed; 1-100 characters (code points), no control\
+        \ characters"
+      properties:
+        title:
+          type: string
+          example: Trip ideas
+          maxLength: 100
+          minLength: 1
+          pattern: "\\P{Cc}*"
+      required:
+      - title
     HealthResponse:
       type: object
       description: Backend liveness information
@@ -318,6 +537,28 @@ components:
           format: date-time
           description: Server time as an ISO-8601 UTC instant
           example: 2026-12-05T21:30:00.123Z
+    ConversationPageResponse:
+      type: object
+      description: "One page of conversations, newest activity first. There is no\
+        \ total count."
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ConversationResponse"
+        page:
+          type: integer
+          format: int32
+          description: Zero-based page index
+          example: 0
+        size:
+          type: integer
+          format: int32
+          description: Requested page size
+          example: 20
+        hasNext:
+          type: boolean
+          description: Whether a next page exists
   securitySchemes:
     bearerAuth:
       type: http

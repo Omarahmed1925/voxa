@@ -10,7 +10,7 @@ The app never talks to the AI provider directly. The Gemini API key lives only o
 |---|---|---|
 | 1 | Scaffold both projects + docker compose + health endpoint, Flutter hits it | Done |
 | 2 | Auth (register/login/refresh/logout) backend + Flutter screens + token storage | Done |
-| 3 | Conversations CRUD + Home screen | Pending |
+| 3 | Conversations CRUD + Home screen + design system (`mobile/DESIGN_SYSTEM.md`) | Done |
 | 4 | Non-streaming Gemini chat + Assistant screen with text input | Pending |
 | 5 | Voice input (STT) + TTS replies | Pending |
 | 6 | Streaming chat via SSE | Pending |
@@ -69,7 +69,7 @@ flutter run --dart-define=API_BASE_URL=http://192.168.1.20:8080
 Cleartext HTTP is allowed only in debug builds (`android/app/src/debug/AndroidManifest.xml`). Release builds need an HTTPS backend.
 
 The app starts on a splash screen that checks the backend. If the backend is unreachable, it shows an error with a **Retry** button.
-Otherwise it restores the stored session (`GET /api/v1/me`) and opens Home (`Hi, <name>` + **Log out**), or Login / Register when there is no session.
+Otherwise it restores the stored session (`GET /api/v1/me`) and opens Home (your conversations; **Log out** is in the account menu), or Login / Register when there is no session.
 Tokens are kept only in `flutter_secure_storage` (Keychain / Android Keystore).
 
 ## Auth
@@ -98,6 +98,29 @@ Security decisions (stage 2):
 - There is no refresh grace window. A client that loses a refresh response and retries with the old token ends all its sessions; the app's single-flight refresh keeps this rare.
 - Rotating `JWT_SECRET` invalidates all access tokens (clients refresh); refresh tokens are not affected because they are not JWTs.
 - Account lockout is deferred to stage 8 rate limiting: per-account lockout would let anyone lock out any user.
+
+## Conversations
+
+| Endpoint (`Authorization: Bearer <accessToken>`) | Success | Errors |
+|---|---|---|
+| `GET /api/v1/conversations?page=0&size=20` | 200 `{items:[{id,title,createdAt,updatedAt}], page, size, hasNext}`, newest activity first | 400 `VALIDATION_ERROR` (page < 0, size outside 1-50), 401 |
+| `POST /api/v1/conversations` `{title?}` | 201 + `Location`, one item; a missing or blank title becomes "New chat" | 400, 401 |
+| `PATCH /api/v1/conversations/{id}` `{title}` | 200 item, `updatedAt` moves it to the top | 400, 401, 404 `CONVERSATION_NOT_FOUND` |
+| `DELETE /api/v1/conversations/{id}` | 204, permanent | 400 (malformed id), 401, 404 |
+
+```bash
+curl -s -X POST localhost:8080/api/v1/conversations -H "Authorization: Bearer <accessToken>"
+curl -s "localhost:8080/api/v1/conversations?page=0&size=20" -H "Authorization: Bearer <accessToken>"
+```
+
+Rules: titles are trimmed, 1-100 characters (Unicode code points, so an emoji counts as one), with no control characters (line breaks, tabs).
+Another user's conversation answers exactly like one that does not exist (404), so ids are never confirmed. Titles are user data and never appear in logs or error bodies.
+
+## Known limitations
+
+- **Opening a conversation is not built yet (stage 3).** Tapping a row on Home only shows "Chat arrives soon". Stage 4 adds messages and the chat screen and removes this.
+- Titles are not generated from the first message yet (stage 4); new conversations are called "New chat" until renamed.
+- Page numbers shift when conversations are created or deleted elsewhere while you scroll; the app removes duplicate rows, but a row can be skipped until the next pull-to-refresh.
 
 ## Running tests
 
@@ -152,5 +175,6 @@ The backend refuses to start when `JWT_SECRET` or a database variable is missing
 - App Review demo account (a working login for Apple and Google reviewers, provided in the store submission notes).
 - Release signing with an upload key (Play App Signing); release builds are currently signed with the debug key from the Flutter template.
 - HTTPS for release builds; require `SPRING_PROFILES_ACTIVE=prod` explicitly (the default `dev` profile accepts the placeholder secret).
+- Managed Postgres: set `log_error_verbosity = terse` in the server parameters, as `docker-compose.yml` does. The default verbosity writes the DETAIL line of constraint errors (for example the email of a duplicate account) to the database log.
 
 The full README (architecture diagram, Gemini key guide, security decisions) arrives in stage 9.

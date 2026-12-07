@@ -61,7 +61,7 @@ Usage:
 
 ## Backend — rules
 - Rate limit per user per day: 30 chat requests, 5 image requests (configurable in application.yml). Exceeded → HTTP 429 with code "DAILY_LIMIT_REACHED".
-- Users can only access their own conversations and images (403 otherwise).
+- Users can only access their own conversations and images. Another user's id answers exactly like an unknown id: 404 (for conversations, `CONVERSATION_NOT_FOUND`), so ids are never confirmed. (Amended in stage 3; it said 403.)
 - Conversation title auto-generated from the first user message.
 - Send the last 20 messages of the conversation as context to the chat model.
 - Profiles: `dev` (local docker Postgres) and `prod` (env vars). CORS enabled for dev.
