@@ -4,7 +4,6 @@ Queue of features waiting for `/factory next` / `/flutter-factory next`. Each pr
 
 ## Backlog Items
 
-- [ ] **Voxa stage 3 — Conversations CRUD + Home screen + design foundation** (docs/voxa-spec.md build order step 3). In progress as job 003-voxa-conversations. It also absorbs the former "Voxa design system + component library" item: DESIGN_SYSTEM.md, tokens and shared components, with the owner's approval of the direction first.
   - Carry forward: factory/002-voxa-auth/decision.md "Carry-forward to next job" and the follow-ups in factory/improvements/2026-12-06-output-files-log-capture/decision.md:
     - in-memory secure-storage token cache
     - the stale-session TOKEN_INVALID race
@@ -43,5 +42,6 @@ Queue of features waiting for `/factory next` / `/flutter-factory next`. Each pr
 ## Completed
 
 - [x] 001-voxa-scaffold — Voxa stage 1: scaffold + health check (APPROVE, merged 2026-12-05)
+- [x] 003-voxa-conversations — Voxa stage 3: conversations + Home + design foundation (APPROVE round 1, merged 2026-12-07)
 - [x] 002-voxa-auth — Voxa stage 2: authentication (APPROVE after 2 rounds, merged 2026-12-06)
 - [x] improve 2026-12-06-output-files-log-capture — agent output contract + real-stack log-capture tests (ADOPT, eval skipped: no eval tasks yet)

@@ -55,7 +55,7 @@
       "id": "003-voxa-conversations",
       "type": "flutter",
       "branch": "factory/003-voxa-conversations",
-      "stage": "decide",
+      "stage": "merged",
       "round": 1,
       "release": false,
       "reviews": {
@@ -72,8 +72,8 @@
       "specimen_review": "VISUAL: PASS 91",
       "direction": "approved 2026-12-06",
       "visual_loop": "PASS 93 (2 iterations)",
-      "decision": "APPROVE (merge after CI green)",
-      "note": "APPROVE; merge blocked until branch is pushed and CI is green (push denied in-session 2026-12-07 06:40)"
+      "decision": "APPROVE",
+      "ci": "green (run 47852948438)"
     },
     {
       "id": "004-voxa-chat",
