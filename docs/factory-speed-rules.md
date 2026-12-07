@@ -64,6 +64,14 @@ them directly — no /improve cycle needed. Commit as `perf(factory): faster loo
    full diff since the last release tag, with opus for every reviewer
    (UI pass threshold ≥90).
 
+10. Screenshots (added 2026-12-07; job 003's evidence alone was 19 MB):
+    - JPEG, at most 720 px wide, quality about 80. Use
+      `factory/tools/evidence_jpeg.py`.
+    - At most 6 committed per job in `factory/<job>/evidence/`.
+    - Everything else, including visual-loop iterations, goes in the
+      git-ignored `factory/<job>/evidence/_scratch/`.
+    - Details: `.claude/skills/flutter/visual-review.md` §1–2.
+
 Protected rules stay unchanged: wait for all spawned reviewers, max 2 rounds,
 never merge on ESCALATE, only the orchestrator writes board.json, only the
 builder edits source.

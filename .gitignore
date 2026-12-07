@@ -40,3 +40,6 @@ Thumbs.db
 
 # Tool scratch output
 .playwright-mcp/
+
+# Factory working screenshots (only <= 6 per job are committed in evidence/)
+factory/*/evidence/_scratch/

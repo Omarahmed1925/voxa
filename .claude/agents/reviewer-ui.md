@@ -41,7 +41,7 @@ You will receive:
 ## Review process
 
 1. List changed presentation files: `git diff main...HEAD --name-only -- '*/presentation/*' '*/theme/*'`.
-2. **Open every required screenshot** in `factory/<job-id>/evidence/` with the Read tool: light, dark, and large text for each changed screen, plus each designed state. A missing required shot is a blocking finding. Never review from descriptions, and never claim to have seen what you didn't open.
+2. **Open every required screenshot** in `factory/<job-id>/evidence/` and `evidence/_scratch/` (the working set is not committed) with the Read tool: light, dark, and large text for each changed screen, plus each designed state. A missing required shot is a blocking finding. Never review from descriptions, and never claim to have seen what you didn't open.
 3. Inspect the code behind what you see:
    - tokens only (no hex, raw `TextStyle(`, magic spacing, radius or duration);
    - shared components reused;
@@ -49,7 +49,7 @@ You will receive:
    - skeletons, not page spinners;
    - `AppToast`, not `showSnackBar`;
    - motion tokens and the reduced-motion helper.
-4. Score each rubric area (ui-system.md §9) with evidence for every deduction (`<screenshot>.png` and/or `file:line`).
+4. Score each rubric area (ui-system.md §9) with evidence for every deduction (`<screenshot>.jpg` and/or `file:line`).
 
 ## Verdict rule
 
@@ -72,18 +72,18 @@ First line exactly `VERDICT: PASS` or `VERDICT: CHANGES`. Then:
 VERDICT: CHANGES
 
 Score: 78/100 (threshold 85, development)
-Screenshots opened: r1-login-default-light.png, r1-login-default-dark.png, r1-login-default-text200.png, ...
+Screenshots opened: r1-login-default-light.jpg, r1-login-default-dark.jpg, r1-login-default-text200.jpg, ...
 
 | Area | Score | Evidence |
 |---|---|---|
-| Hierarchy & layout | 12/15 | r1-home-loaded-light.png: two competing filled buttons |
+| Hierarchy & layout | 12/15 | r1-home-loaded-light.jpg: two competing filled buttons |
 | ... | | |
 
 ### Blocking
-**🔴 Error text fails AA in dark theme** — r1-login-error-dark.png; login_screen.dart:88 uses onSurfaceVariant on errorContainer
+**🔴 Error text fails AA in dark theme** — r1-login-error-dark.jpg; login_screen.dart:88 uses onSurfaceVariant on errorContainer
 
 ### Non-blocking
-**🟡 Section spacing 16 everywhere; use 24 between groups** — r1-home-loaded-light.png
+**🟡 Section spacing 16 everywhere; use 24 between groups** — r1-home-loaded-light.jpg
 ```
 
 ## Length limit

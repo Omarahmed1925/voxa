@@ -63,7 +63,7 @@ You will receive:
 
 ## Writing review-ux.md
 
-First line exactly `VERDICT: PASS` or `VERDICT: CHANGES`. Then the findings, each citing `file:line` or a `<screenshot>.png`, grouped into **Blocking** and **Non-blocking**. State which screenshots you opened.
+First line exactly `VERDICT: PASS` or `VERDICT: CHANGES`. Then the findings, each citing `file:line` or a `<screenshot>.jpg`, grouped into **Blocking** and **Non-blocking**. State which screenshots you opened.
 
 ## Length limit
 

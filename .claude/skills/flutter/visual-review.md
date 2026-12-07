@@ -8,7 +8,13 @@ Load this for any job that changes `presentation/` (screens, widgets, theme). It
 
 ## 1. Required shots per changed screen
 
-Save to `factory/<job-id>/evidence/` (outside the factory: any `evidence/` folder the task names). Name files `<round>-<screen>-<state>-<variant>.png`, e.g. `r1-login-error-light.png`, `r1-home-loaded-dark.png`, `r1-login-default-text200.png`.
+Name files `<round>-<screen>-<state>-<variant>.jpg`, e.g. `r1-login-error-light.jpg`, `r1-home-loaded-dark.jpg`, `r1-login-default-text200.jpg`. Outside the factory, use any `evidence/` folder the task names.
+
+**Size and count (keeps git and pushes small; owner's rule, 2026-12-07):**
+- **Format:** JPEG, at most 720 px wide, quality about 80. Capture as PNG, then run `python factory/tools/evidence_jpeg.py <file-or-folder>`. It converts every PNG it finds and deletes the PNG.
+- **Working shots** go in `factory/<job-id>/evidence/_scratch/`, which is git-ignored. That covers the full required set below, every visual-loop iteration and every superseded shot. Reviewers open them there; they exist only on this machine.
+- **Committed shots:** at most **6 per job** in `factory/<job-id>/evidence/`. Pick the final shots that best show the job, for example the main screen in light, dark and 200% text plus the key states. When one is re-shot, overwrite it rather than adding a new file.
+- `evidence/README.md` lists every shot. It marks which ones are committed and gives the folder of each.
 
 | Variant | Required |
 |---|---|
@@ -26,7 +32,7 @@ Run the app on an emulator or device against the real local backend whenever the
 
 **A. adb (simplest, Android emulator or device)**
 ```bash
-adb exec-out screencap -p > factory/<job-id>/evidence/r1-login-default-light.png
+adb exec-out screencap -p > factory/<job-id>/evidence/_scratch/r1-login-default-light.png
 adb shell cmd uimode night yes          # dark mode   (night no to revert)
 adb shell settings put system font_scale 2.0   # large text (1.0 to revert)
 ```
@@ -34,7 +40,7 @@ Always revert the dark-mode and font-scale settings afterwards.
 
 **B. flutter screenshot (app started with `flutter run`)**
 ```bash
-flutter screenshot --out=factory/<job-id>/evidence/r1-home-loaded-light.png
+flutter screenshot --out=factory/<job-id>/evidence/_scratch/r1-home-loaded-light.png
 ```
 
 **C. integration_test (repeatable, scripted states)**
@@ -54,7 +60,7 @@ import 'dart:io';
 import 'package:integration_test/integration_test_driver_extended.dart';
 Future<void> main() => integrationDriver(
   onScreenshot: (name, bytes, [args]) async {
-    await File('../factory/<job-id>/evidence/$name.png').writeAsBytes(bytes);
+    await File('../factory/<job-id>/evidence/_scratch/$name.png').writeAsBytes(bytes);
     return true;
   },
 );
@@ -64,6 +70,8 @@ flutter drive --driver=test_driver/integration_test.dart --target=integration_te
 ```
 Use C to show states that are hard to reach by hand (error, empty, skeleton), by overriding providers with fakes.
 
+Whichever method you use, convert right after capturing: `python factory/tools/evidence_jpeg.py factory/<job-id>/evidence/_scratch`. Then copy the at most 6 shots you are committing into `evidence/` (§1).
+
 Golden tests (`matchesGoldenFile`) are a good regression net for shared components, but they render with test fonts. They **do not** replace device screenshots for review.
 
 ## 3. Builder self-check (before the visual loop)
@@ -72,7 +80,7 @@ After implementing:
 1. Capture the required shots (§1).
 2. Open each one and check the anti-generic list and the 6 screen questions (`ui-system.md` §1, §8): overflow, clipped text, contrast in dark mode, skeleton shape, toast position, spacing rhythm.
 3. Fix the obvious issues and re-shoot only what changed.
-4. List every screenshot in `evidence/README.md` with a one-line note each, and answer the 6 questions per screen there. build.md links to it, keeping build.md ≤ 60 lines.
+4. List every screenshot in `evidence/README.md` with a one-line note each, mark which ones (at most 6) are committed, and answer the 6 questions per screen there. build.md links to it, keeping build.md ≤ 60 lines.
 
 The self-check is the builder's own pass. It never replaces the independent visual loop (§3A).
 
@@ -80,7 +88,7 @@ The self-check is the builder's own pass. It never replaces the independent visu
 
 Implement → run the app → capture real screenshots → an independent reviewer inspects them → fix → repeat, until the screens meet the standard. The orchestrator runs it after the builder's self-check and **before** formal review round 1.
 
-1. **Iteration k.** The builder has captured `v<k>-<screen>-<state>-<variant>.png` (iteration 1 may reuse the self-check shots) and listed them in `evidence/README.md`.
+1. **Iteration k.** The builder has captured `v<k>-<screen>-<state>-<variant>.jpg` in `evidence/_scratch/` (iteration 1 may reuse the self-check shots) and listed them in `evidence/README.md`.
 2. **Independent inspection.** The orchestrator spawns a **fresh** reviewer-ui in *visual mode* with output `factory/<job-id>/visual/iter-<k>.md`. It opens every listed image, scores the rubric (`ui-system.md` §9) from what the images show, and uses code only to locate the cause of a defect it saw. Its first line is `VISUAL: PASS` or `VISUAL: FIX`, followed by numbered defects (image file, what is wrong, likely `file:line`, the fix). From iteration 2 on, it opens the previous iteration file and confirms or rejects each earlier defect against the new images.
 3. **Fix.** On `VISUAL: FIX` the orchestrator resumes the builder (SendMessage) with that file. The builder fixes every listed defect, re-shoots every affected screen as `v<k+1>-…`, notes each fix in `evidence/README.md`, and commits.
 4. **Exit.** Stop on `VISUAL: PASS`: score ≥ threshold (85 development, 90 release or design-foundation) with no blocking finding. Then start formal round 1. After **4 iterations** without a pass, set the job to `needs-human` with the latest images and iteration file.
@@ -128,7 +136,7 @@ for (final size in const [Size(320, 640), Size(1280, 800)]) {
   - text at 200%
   - state design (skeleton shape matches content; empty/error have an action)
   - the toast position, if shown
-- Cite the file name for every finding, e.g. `r1-home-loaded-dark.png: secondary text on surfaceContainer is low-contrast`. Pair it with file:line when the cause is visible in code.
+- Cite the file name for every finding, e.g. `r1-home-loaded-dark.jpg: secondary text on surfaceContainer is low-contrast`. Pair it with file:line when the cause is visible in code.
 - Compare with the previous round's shots when reworking; confirm each fix in the new image.
 - State exactly which images you opened. If a required shot is missing, that is a blocking finding for reviewer-ui ("no real screenshots for <screen> <variant>"), not a pass by inspection.
 - Never describe what a screen "would" look like. Only what the image shows.

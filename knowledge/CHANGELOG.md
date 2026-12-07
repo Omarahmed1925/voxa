@@ -4,6 +4,19 @@
 
 ---
 
+## 2026-12-07 — Small evidence screenshots (owner's factory-rule change)
+
+**Changes**:
+- Evidence screenshots are JPEG, at most 720 px wide, quality about 80. The converter is `factory/tools/evidence_jpeg.py`.
+- At most 6 are committed per job in `evidence/`. Working shots and visual-loop iterations go in the git-ignored `evidence/_scratch/`.
+- Existing evidence for jobs 001–005 was converted to the new format, with links updated. Git history was not rewritten.
+
+**Files**: visual-review.md §1–3A, builder, reviewer-ui, reviewer-ux, docs/factory-speed-rules.md §10, .gitignore
+
+**Source**: owner. Job 003's evidence was 19 MB and slowed pushes.
+
+---
+
 ## 2026-12-06 — Toast limit and shared-widget location (owner's decision)
 
 **Changes**:
