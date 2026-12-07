@@ -81,10 +81,24 @@
       "branch": "factory/004-voxa-chat",
       "worktree": "../voxa-004",
       "stacked_on": "003-voxa-conversations",
+      "stage": "review",
+      "round": 1,
+      "release": false,
+      "reviews": {},
+      "visual_loop": "PASS 89 (2 iterations)",
+      "note": "build done (backend 227, mobile 398); round-1 reviewers not yet spawned (weekly limit)"
+    },
+    {
+      "id": "005-voxa-voice",
+      "type": "flutter",
+      "branch": "factory/005-voxa-voice",
+      "worktree": "../voxa-005",
+      "stacked_on": "004-voxa-chat",
       "stage": "build",
       "round": 1,
       "release": false,
-      "reviews": {}
+      "reviews": {},
+      "note": "non-device work done (478 tests, APK builds); screenshot capture interrupted by weekly limit; builder WIP uncommitted in worktree; emulator stopped (low memory)"
     }
   ],
   "improvements": [
