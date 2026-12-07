@@ -41,7 +41,7 @@ You will receive:
 ## Review process
 
 1. List changed presentation files: `git diff main...HEAD --name-only -- '*/presentation/*' '*/theme/*'`.
-2. **Open every required screenshot** in `factory/<job-id>/evidence/` and `evidence/_scratch/` (the working set is not committed) with the Read tool: light, dark, and large text for each changed screen, plus each designed state. A missing required shot is a blocking finding. Never review from descriptions, and never claim to have seen what you didn't open.
+2. **Open the review shots** listed in build.md ("Review shots") from `factory/<job-id>/evidence/` with the Read tool. Open **at most 6 images per round or visual iteration**: they must together cover light, dark and large text for the changed screens, plus the key designed states. If you need a different shot to confirm a defect, swap one out and say which. A missing review shot is a blocking finding. Never review from descriptions, and never claim to have seen what you didn't open.
 3. Inspect the code behind what you see:
    - tokens only (no hex, raw `TextStyle(`, magic spacing, radius or duration);
    - shared components reused;

@@ -96,3 +96,7 @@ Add 3 new rules to flutter-conventions.md about startup, jank, and image sizing.
 - **Cite URLs and verification dates** so curator and approver can verify
 - **Be specific**: include line numbers, version numbers, examples from docs
 - **Mine retros**: collect evidence for general patterns
+
+## Length limit
+
+Each `research/<topic>.md` is **≤ 60 lines**. Keep only findings with a source URL and date, and the gaps. Don't paste documentation, and don't restate the existing knowledge files.

@@ -4,16 +4,22 @@
 
 ---
 
-## 2026-12-07 — Small evidence screenshots (owner's factory-rule change)
+## 2026-12-07 — Evidence stays local; squash merges (owner's factory-rule change)
 
 **Changes**:
-- Evidence screenshots are JPEG, at most 720 px wide, quality about 80. The converter is `factory/tools/evidence_jpeg.py`.
-- At most 6 are committed per job in `evidence/`. Working shots and visual-loop iterations go in the git-ignored `evidence/_scratch/`.
-- Existing evidence for jobs 001–005 was converted to the new format, with links updated. Git history was not rewritten.
+- **Screenshots:**
+  - Evidence screenshots are never committed: `factory/*/evidence/` is git-ignored and reviews cite them by filename.
+  - The format is JPEG, at most 720 px wide, quality about 80 (`factory/tools/evidence_jpeg.py`).
+  - The only committed images are 4–6 README shots in `docs/screenshots/`.
+- **Review set:** build.md lists 6 or fewer review shots. Each reviewer opens at most 6 images per round or visual iteration.
+- **Length caps:** `evidence/README.md` ≤ 30 lines; `research/*.md` and `design/references.md` ≤ 60 lines.
+- **New agent:** `design-researcher` (sonnet, medium) replaces the opus researcher for design references.
+- **Merging:** jobs are squash-merged into main (one commit per job) after the full local test suites pass. Only main is pushed; job branches never are.
+- **Existing evidence:** for jobs 001–005 it was converted to JPEG and untracked; the files stay on disk. Git history was not rewritten.
 
-**Files**: visual-review.md §1–3A, builder, reviewer-ui, reviewer-ux, docs/factory-speed-rules.md §10, .gitignore
+**Files**: visual-review.md §1–3B and §5, builder, reviewer-ui, reviewer-ux, researcher, design-researcher (new), factory and flutter-factory skills, docs/factory-speed-rules.md §10–11, .gitignore
 
-**Source**: owner. Job 003's evidence was 19 MB and slowed pushes.
+**Source**: the owner. Job 003's evidence was 19 MB and slowed pushes.
 
 ---
 

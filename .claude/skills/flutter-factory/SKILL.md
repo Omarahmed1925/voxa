@@ -30,7 +30,7 @@ Create a new job and run it through the loop:
 3. Create a feature branch: `factory/NNN-short-name`
 4. Spawn **spec-writer** agent to write `factory/NNN-short-name/spec.md`
 5. After spec is ready, spawn **builder** agent to implement and write `factory/NNN-short-name/build.md`. For UI jobs, the builder follows `.claude/skills/flutter/ui-system.md` + `visual-review.md`, captures screenshots into `factory/NNN-short-name/evidence/`, and does its self-check.
-   - **Design-foundation job** (creates or changes the app's `DESIGN_SYSTEM.md`): first spawn a researcher for `design/references.md`. The builder then delivers the specimen and `design/direction.md` and stops; run one visual-mode reviewer-ui on the specimen; show the owner the direction and the images and **wait for approval** before resuming the builder (visual-review.md §3B).
+   - **Design-foundation job** (creates or changes the app's `DESIGN_SYSTEM.md`): first spawn the **design-researcher** for `design/references.md`. The builder then delivers the specimen and `design/direction.md` and stops; run one visual-mode reviewer-ui on the specimen; show the owner the direction and the images and **wait for approval** before resuming the builder (visual-review.md §3B).
    - **UI job:** run the **visual loop** (visual-review.md §3A): a fresh visual-mode reviewer-ui per iteration writes `visual/iter-<k>.md`; on `VISUAL: FIX` resume the builder with it; repeat until `VISUAL: PASS`; after 4 iterations without a pass, `needs-human`.
 6. After builder finishes, create `factory/NNN-short-name/round-1/` folder
 7. **Route and spawn reviewers** per "Routing and speed" below (store-compliance included when it applies; all reviewers on opus for release jobs)
@@ -48,7 +48,7 @@ Read `factory/backlog.md`, find the first unchecked item, and run it as a new fe
 When a job is in needs-human state:
 1. Read `factory/<job-id>/decision.md` to understand why it escalated
 2. Confirm with the user (if needed)
-3. Merge the feature branch to main
+3. Squash-merge the job into main and push main only (see "Merging")
 4. Update `factory/board.json` to mark MERGED
 
 ### `/flutter-factory rework <job-id> <note>`
@@ -149,6 +149,12 @@ Stages: `spec`, `build`, `review`, `decide`, `retro`, `merged`, `needs-human`.
 **Retro.**
 - Spawn retro-curator only after a rework round, an ESCALATE, or on every 3rd merged job (count merged jobs on the board).
 - Otherwise the orchestrator appends one line to `factory/retro-log.md`: `<date> <job-id> <decision> rounds=<n> — <one-line note>`.
+
+**Merging (owner's rule, 2026-12-07).** After APPROVE (or a human `approve`):
+1. Squash the job into main: on `main`, run `git merge --squash factory/<job-id>`. Commit as `feat: <stage title> (job <job-id>)`; one commit per job.
+2. Run the full test suites from `CLAUDE.md` locally, and fix any failure before committing.
+3. Push **main only**, then confirm CI passes on GitHub.
+4. **Never push job branches**: their history carries working files such as screenshots. Then delete the local branch (`git branch -D`) and remove its worktree, if it has one.
 
 **Release tag.** After a release job is approved and merged, tag the merge commit `release-YYYY-MM-DD` and push the tag together with main.
 

@@ -41,5 +41,6 @@ Thumbs.db
 # Tool scratch output
 .playwright-mcp/
 
-# Factory working screenshots (only <= 6 per job are committed in evidence/)
-factory/*/evidence/_scratch/
+# Factory evidence screenshots stay local (reviews cite them by filename).
+# The only committed screenshots are docs/screenshots/ for the README.
+factory/*/evidence/

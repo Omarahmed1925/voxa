@@ -28,7 +28,7 @@ You will receive:
 ## Review process
 
 1. **Acceptance criteria**: is each one satisfied, with evidence?
-2. **The 6 screen questions** (ui-system.md §8) for every new or changed screen. Check the builder's answers in `evidence/README.md` against the code and the screenshots (open them with Read):
+2. **The 6 screen questions** (ui-system.md §8) for every new or changed screen. Check the builder's answers in `evidence/README.md` against the code and the screenshots. Open them with Read: only the review shots listed in build.md, **at most 6 images per round**.
    1. What is the purpose of this screen?
    2. What should the user notice first?
    3. What is the primary action?

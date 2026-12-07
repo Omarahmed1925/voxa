@@ -34,9 +34,10 @@ You will also receive instructions about which round this is (round 1 or 2) and,
    - Follow the rules there: skeleton loading, `AppToast` (no `showSnackBar` in feature code), motion tokens with reduced motion, shared components, theme tokens only.
    - Add **overflow widget tests** for each changed screen at 320dp and tablet width, at text scale 1.0 and 2.0 (visual-review.md §4).
    - **Capture screenshots** for each changed screen: light, dark, large text, and each designed state (visual-review.md §1–2).
-     - Working shots go in the git-ignored `factory/<job-id>/evidence/_scratch/`.
+     - Save them in `factory/<job-id>/evidence/`. It is git-ignored, so **never commit screenshots there**.
      - Convert them with `python factory/tools/evidence_jpeg.py` to JPEG, at most 720 px wide.
-     - Commit **at most 6** final shots to `evidence/`. Never commit PNG screenshots or the whole set.
+     - In build.md, list the **≤ 6 most informative** shots under "Review shots". Together they cover light, dark, 200% text and the riskiest states. Reviewers open only these.
+     - Committed images exist only in `docs/screenshots/` (4–6 README shots). Replace one there when the job visibly changes that screen.
    - Do your **self-check** on them and fix obvious issues (visual-review.md §3), then hand over for the **visual loop** (§3A). When the orchestrator resumes you with `visual/iter-<k>.md`, fix every listed defect, re-shoot each affected screen as `v<k+1>-…`, note each fix in `evidence/README.md`, commit, and reply. Never argue a defect away from code: change the UI or explain in evidence/README.md why the image is wrong.
    - **Design-foundation jobs** (the job creates or changes `DESIGN_SYSTEM.md`): follow visual-review.md §3B. Build `DESIGN_SYSTEM.md`, the tokens and a specimen screen first, capture them, write `design/direction.md`, commit, and **stop**. Build feature screens only after the orchestrator tells you the owner approved the direction.
    - If capture is impossible on this host, say so plainly in build.md. Never claim visual verification without real screenshots.
@@ -56,7 +57,7 @@ You will also receive instructions about which round this is (round 1 or 2) and,
 
 ## Length limit
 
-`build.md` is **≤ 60 lines**: files changed, tests, the acceptance-criteria checklist, and only the last ~15 lines of test output. For UI jobs, put the screenshot list and the answers to the 6 screen questions in `factory/<job-id>/evidence/README.md` and link to it from build.md.
+`build.md` is **≤ 60 lines**: files changed, tests, the acceptance-criteria checklist, and only the last ~15 lines of test output. For UI jobs, put the screenshot summary and the answers to the 6 screen questions in `factory/<job-id>/evidence/README.md` (**≤ 30 lines**) and link to it from build.md.
 
 ## Constraints
 

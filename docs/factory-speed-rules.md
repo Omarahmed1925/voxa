@@ -64,13 +64,25 @@ them directly — no /improve cycle needed. Commit as `perf(factory): faster loo
    full diff since the last release tag, with opus for every reviewer
    (UI pass threshold ≥90).
 
-10. Screenshots (added 2026-12-07; job 003's evidence alone was 19 MB):
-    - JPEG, at most 720 px wide, quality about 80. Use
+10. Screenshots (2026-12-07; job 003's evidence alone was 19 MB):
+    - Evidence is never committed. `factory/*/evidence/` is git-ignored, and
+      reviews cite shots by filename.
+    - Format: JPEG, at most 720 px wide, quality about 80. Use
       `factory/tools/evidence_jpeg.py`.
-    - At most 6 committed per job in `factory/<job>/evidence/`.
-    - Everything else, including visual-loop iterations, goes in the
-      git-ignored `factory/<job>/evidence/_scratch/`.
-    - Details: `.claude/skills/flutter/visual-review.md` §1–2.
+    - The only committed images are 4–6 README shots in
+      `docs/screenshots/`.
+    - build.md lists 6 or fewer "Review shots". Each reviewer opens at most 6
+      images per round or visual iteration.
+    - Length caps: `evidence/README.md` is 30 lines or fewer, and
+      `research/*.md` and `design/references.md` are 60 or fewer.
+    - The design-researcher agent runs on sonnet at medium effort.
+    - Details: `.claude/skills/flutter/visual-review.md` §1–3A and §5.
+
+11. Merging (2026-12-07):
+    - Squash every job into main (`git merge --squash`), one commit per job.
+    - Run the full test suites locally before committing.
+    - Push main only, and check CI on GitHub.
+    - Never push job branches. Delete them and their worktrees afterwards.
 
 Protected rules stay unchanged: wait for all spawned reviewers, max 2 rounds,
 never merge on ESCALATE, only the orchestrator writes board.json, only the
