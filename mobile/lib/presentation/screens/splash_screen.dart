@@ -3,8 +3,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:voxa/core/config/app_config.dart';
 import 'package:voxa/core/error/api_error_codes.dart';
 import 'package:voxa/core/error/app_exception.dart';
+import 'package:voxa/core/theme/app_sizes.dart';
 import 'package:voxa/core/theme/app_spacing.dart';
 import 'package:voxa/presentation/providers/splash_view_model.dart';
+import 'package:voxa/widgets/state_view.dart';
 
 /// Start screen: checks the backend, then restores the stored session. The
 /// router leaves this screen as soon as the auth state is known; it only
@@ -37,9 +39,11 @@ class SplashScreen extends ConsumerWidget {
                   loading: () => const _ConnectingView(),
                   // Done: the router is about to move on.
                   data: (_) => const _ConnectingView(),
-                  error: (error, _) => _ErrorView(
+                  // The same error state as the rest of the app.
+                  error: (error, _) => StateView.error(
+                    title: errorTitle,
                     message: _userMessage(error),
-                    onRetry: () =>
+                    onAction: () =>
                         ref.read(splashViewModelProvider.notifier).retry(),
                   ),
                 ),
@@ -51,9 +55,16 @@ class SplashScreen extends ConsumerWidget {
     );
   }
 
+  /// Body under [errorTitle] when the server can't be reached; it does not
+  /// repeat the title.
+  static const String networkMessage = 'Check your connection and try again.';
+
   /// Only [AppException] messages are written for users; anything else gets a generic text.
-  static String _userMessage(Object error) =>
-      error is AppException ? error.message : ApiErrorCodes.genericMessage;
+  static String _userMessage(Object error) => switch (error) {
+    NetworkException() => networkMessage,
+    AppException(:final message) => message,
+    _ => ApiErrorCodes.genericMessage,
+  };
 }
 
 class _ConnectingView extends StatelessWidget {
@@ -61,46 +72,23 @@ class _ConnectingView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final color = Theme.of(context).colorScheme.primary;
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        const CircularProgressIndicator(),
+        // The shared spinner style (with its faint track), at state-icon size.
+        SizedBox.square(
+          dimension: AppSizes.stateIcon,
+          child: CircularProgressIndicator(
+            strokeWidth: AppSizes.spinnerStroke,
+            color: color,
+            backgroundColor: color.withValues(
+              alpha: color.a * AppSizes.spinnerTrackOpacity,
+            ),
+          ),
+        ),
         const SizedBox(height: AppSpacing.item),
         Text('Connecting…', style: Theme.of(context).textTheme.bodyLarge),
-      ],
-    );
-  }
-}
-
-class _ErrorView extends StatelessWidget {
-  const _ErrorView({required this.message, required this.onRetry});
-
-  final String message;
-  final VoidCallback onRetry;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(Icons.cloud_off, color: theme.colorScheme.error),
-        const SizedBox(height: AppSpacing.item),
-        Text(
-          SplashScreen.errorTitle,
-          style: theme.textTheme.titleMedium,
-          textAlign: TextAlign.center,
-        ),
-        const SizedBox(height: AppSpacing.item),
-        Text(
-          message,
-          style: theme.textTheme.bodyMedium?.copyWith(
-            color: theme.colorScheme.onSurfaceVariant,
-          ),
-          textAlign: TextAlign.center,
-        ),
-        const SizedBox(height: AppSpacing.section),
-        FilledButton(onPressed: onRetry, child: const Text('Retry')),
       ],
     );
   }
