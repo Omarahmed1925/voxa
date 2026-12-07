@@ -599,6 +599,26 @@ void main() {
       expect(row.center.dx, closeTo(640, 1));
     });
 
+    for (final size in overflowSizes) {
+      testWidgets('the bar title lines up with the rows at $size', (
+        tester,
+      ) async {
+        useWindow(tester, size);
+        await pumpHome(tester);
+
+        final title = tester.getTopLeft(find.text(HomeScreen.title));
+        final rowText = tester.getTopLeft(find.text('Chat 0'));
+        expect(title.dx, closeTo(rowText.dx, 1));
+        final account = tester.getRect(
+          find.byTooltip(HomeScreen.accountTooltip),
+        );
+        final menu = tester.getRect(
+          find.byTooltip(HomeScreen.moreOptions).first,
+        );
+        expect(account.right, closeTo(menu.right, 1));
+      });
+    }
+
     testWidgets('reduced motion: content without waiting for animations', (
       tester,
     ) async {

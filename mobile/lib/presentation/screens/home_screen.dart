@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -252,12 +253,15 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       });
     }
 
+    // On wide windows the bar lines up with the centered list below it.
+    final inset = _ReadableWidth.insetOf(context);
     return Scaffold(
       appBar: AppBar(
         title: const Text(HomeScreen.title),
-        actions: const [
-          _AccountMenu(),
-          SizedBox(width: AppSpacing.xs),
+        titleSpacing: NavigationToolbar.kMiddleSpacing + inset,
+        actions: [
+          const _AccountMenu(),
+          SizedBox(width: AppSpacing.xs + inset),
         ],
       ),
       // Hidden while the list is empty: the empty state's "New chat" is
@@ -325,6 +329,12 @@ class _ReadableWidth extends StatelessWidget {
   const _ReadableWidth({required this.child});
 
   final Widget child;
+
+  /// Space on each side of the centered content; 0 on compact windows.
+  static double insetOf(BuildContext context) => math.max(
+    0,
+    (MediaQuery.sizeOf(context).width - AppSizes.contentMaxWidth) / 2,
+  );
 
   @override
   Widget build(BuildContext context) => Align(
