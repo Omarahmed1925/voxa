@@ -119,6 +119,44 @@
       "visual_loop": "PASS 90 (1 iteration)",
       "decision": "APPROVE",
       "merge": "squash ccc9e77"
+    },
+    {
+      "id": "006-voxa-streaming",
+      "type": "flutter",
+      "branch": "factory/006-voxa-streaming",
+      "worktree": ".wt/006",
+      "stage": "spec",
+      "round": 0,
+      "release": false,
+      "reviews": {
+        "code": "pending",
+        "security": "pending",
+        "database": "pending",
+        "performance": "pending",
+        "ux": "pending",
+        "ui": "pending",
+        "store-compliance": "pending"
+      },
+      "note": "spec + research"
+    },
+    {
+      "id": "007-voxa-images",
+      "type": "flutter",
+      "branch": "factory/007-voxa-images",
+      "worktree": ".wt/007",
+      "stage": "spec",
+      "round": 0,
+      "release": false,
+      "reviews": {
+        "code": "pending",
+        "security": "pending",
+        "database": "pending",
+        "performance": "pending",
+        "ux": "pending",
+        "ui": "pending",
+        "store-compliance": "pending"
+      },
+      "note": "spec + research; build waits for 006 merge"
     }
   ],
   "improvements": [
