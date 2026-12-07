@@ -142,3 +142,9 @@ Spinners and shimmer are animated, so any frame may catch them mid-cycle. The st
 | 4 | Splash error off-system | `StateView.error` (serif heading, 40 dp icon, tonal Retry with icon); body "Check your connection and try again." for network errors, so it no longer repeats the title. | v2-splash-error-{light,dark} |
 | 5 | Button icons don't scale | `scaledIconSize`: icon follows the text scale from 20 dp, capped at 32 dp (`AppSizes.iconMaxScaled`); the FAB "+" too. Test: 20 / 26 / 32 dp at x1.0 / x1.3 / x2.0. | v2-home-footer-error-text200, v2-home-error-text200 |
 | 6 | Splash page spinner | Themed spinner (primary on a 30% track, 2.5 dp stroke) at state-icon size. | v2-splash-connecting-{light,dark} |
+
+# Visual loop iteration 2, item 7
+
+| # | Defect | Fix | Image |
+|---|---|---|---|
+| 7 | v1 empty-text200 predates the icon fix (tiny "+") | Recaptured; no code change. The filled "New chat" "+" is now 32 dp next to the 200% label. The empty list comes from the capture proxy's new `empty-list` mode, which answers the first page with no items and no next page, like a new account's (capture-fault-proxy.py). | v2-home-empty-text200 |
