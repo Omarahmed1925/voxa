@@ -81,7 +81,7 @@
       "branch": "factory/004-voxa-chat",
       "worktree": "../voxa-004",
       "stacked_on": "003-voxa-conversations",
-      "stage": "decide",
+      "stage": "merged",
       "round": 2,
       "release": false,
       "reviews": {
@@ -94,8 +94,8 @@
         "store-compliance": "PASS"
       },
       "visual_loop": "PASS 89 (2 iterations)",
-      "note": "APPROVE round 2; merge after push + green CI",
-      "decision": "APPROVE"
+      "decision": "APPROVE",
+      "merge": "squash 55767f8"
     },
     {
       "id": "005-voxa-voice",
@@ -103,7 +103,7 @@
       "branch": "factory/005-voxa-voice",
       "worktree": "../voxa-005",
       "stacked_on": "004-voxa-chat",
-      "stage": "decide",
+      "stage": "merged",
       "round": 2,
       "release": false,
       "reviews": {
@@ -115,9 +115,10 @@
         "ui": "PASS",
         "store-compliance": "PASS"
       },
-      "note": "APPROVE round 2; merge after 004 merged, push + green CI; DESIGN_SYSTEM.md additions await owner",
+      "note": "DESIGN_SYSTEM.md additions approved by owner and applied",
       "visual_loop": "PASS 90 (1 iteration)",
-      "decision": "APPROVE"
+      "decision": "APPROVE",
+      "merge": "squash ccc9e77"
     }
   ],
   "improvements": [

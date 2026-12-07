@@ -4,14 +4,12 @@ Queue of features waiting for `/factory next` / `/flutter-factory next`. Each pr
 
 ## Backlog Items
 
-  - Carry forward: factory/002-voxa-auth/decision.md "Carry-forward to next job" and the follow-ups in factory/improvements/2026-12-06-output-files-log-capture/decision.md:
+  - Carry forward to stage 6: the carry-forward lists in factory/004-voxa-chat/decision.md and factory/005-voxa-voice/decision.md. Items still open from earlier jobs: factory/002-voxa-auth/decision.md "Carry-forward to next job" and the follow-ups in factory/improvements/2026-12-06-output-files-log-capture/decision.md:
     - in-memory secure-storage token cache
     - the stale-session TOKEN_INVALID race
     - the mobile log-capture test through `debugPrint`, with error paths and a negative control
     - the unexplained device-log line
     - Postgres `log_error_verbosity=terse`
-- [ ] **Voxa stage 4 — Non-streaming Gemini chat + Assistant screen with text input** (spec step 4). The Gemini key stays backend-only; the app never calls the AI provider.
-- [ ] **Voxa stage 5 — Voice input (STT) + TTS replies** (spec step 5)
 - [ ] **Voxa stage 6 — Streaming chat via SSE** (spec step 6)
 - [ ] **Voxa stage 7 — Image generation (feature-flagged) + /assist intent routing + Gallery** (spec step 7)
 - [ ] **Voxa stage 8 — Rate limiting + usage screen** (spec step 8). Includes login/register rate limiting and lockout, carried from job 002.
@@ -19,6 +17,15 @@ Queue of features waiting for `/factory next` / `/flutter-factory next`. Each pr
 - [ ] **Account deletion** (store requirement, before release): in-app account deletion plus a web deletion link (Google Play and App Store). Deletes the account and all user data, and revokes tokens. Re-check the store rules first (see the improve queue).
 - [ ] **Release job** (`Release: yes`): all reviewers on opus over the full diff since the last `release-*` tag; reviewer-ui threshold ≥ 90.
   - Release blockers to clear: privacy policy, Data safety / App Privacy, iOS privacy manifest, App Review demo account, release signing with an upload key, HTTPS, iOS deployment target 15.0, a fresh release-manifest check, Android auto-backup exclusion for secure storage.
+  - From jobs 004–005:
+    - an in-app report for AI replies (Play AI-content policy)
+    - first-use consent naming Gemini (Apple 5.1.2(i))
+    - Data safety and App Privacy for message content and voice audio
+    - the content-rating questionnaire (generative AI)
+    - a UGC moderation stance
+    - the iOS privacy manifest, and CocoaPods for flutter_tts
+    - a physical-device check of speech recognition and spoken replies
+    - re-check permission_handler 13.1.1
   - Tag `release-YYYY-MM-DD` on merge.
 
 ## Improve Queue (`/improve`)
@@ -42,6 +49,8 @@ Queue of features waiting for `/factory next` / `/flutter-factory next`. Each pr
 ## Completed
 
 - [x] 001-voxa-scaffold — Voxa stage 1: scaffold + health check (APPROVE, merged 2026-12-05)
+- [x] 004-voxa-chat — Voxa stage 4: Gemini chat (APPROVE round 2, squash-merged 2026-12-07)
+- [x] 005-voxa-voice — Voxa stage 5: voice input + TTS (APPROVE round 2, squash-merged 2026-12-07)
 - [x] 003-voxa-conversations — Voxa stage 3: conversations + Home + design foundation (APPROVE round 1, merged 2026-12-07)
 - [x] 002-voxa-auth — Voxa stage 2: authentication (APPROVE after 2 rounds, merged 2026-12-06)
 - [x] improve 2026-12-06-output-files-log-capture — agent output contract + real-stack log-capture tests (ADOPT, eval skipped: no eval tasks yet)
