@@ -13,13 +13,11 @@
 - **Backend (165 in total):**
   - Service (8) and Controller (17) tests;
   - `ConversationFlowIntegrationTest` (2 users, 3 pages, cross-user 404, cascade, log capture with a sentinel and a negative control);
-  - V3 schema tests;
-  - Postgres-log check with a negative control.
+  - V3 schema tests, and the Postgres-log check with a negative control.
 - **Mobile (359 in total):**
   - view model (13), data source (13), token cache (6), stale-token interceptor (2);
   - `home_screen_test` (~48: all states, the footer, create, rename, delete and swipe, semantics, the 320/1280 × 1.0/2.0 × light/dark matrix, FAB jitter, bar alignment);
-  - toast, contrast and button tests;
-  - log-capture tests, each with a negative control.
+  - toast, contrast and button tests, and log-capture tests, each with a negative control.
 
 ### Implementation Notes
 - **Temporary tap (incomplete by design):** tapping a row shows the info toast "Chat arrives soon" until stage 4 (README "Known limitations").
@@ -40,17 +38,13 @@
 - DEFER: #1-9 to release prep and stage 8; #11-15 to stage 8 hardening (unrelated); #17 and #18 to the polish pass; #19 is a human check; #20 is stage 8; #21 is `/improve`.
 
 ### Acceptance Criteria Status
-- ✓ 1 Gate: owner approved Phase A before Home.
-- ✓ 2 Empty state: "New chat" creates at the top.
-- ✓ 3 Paging: `hasNext`; 400 for size 51 or 0 and page -1.
-- ✓ 4 Titles: 100 code points accepted, 101 or a control character rejected; PATCH bumps `updated_at`.
+- ✓ 1 Gate: owner approved Phase A before Home. ✓ 2 Empty state: "New chat" creates at the top.
+- ✓ 3 Paging: `hasNext`; 400 for size 51 or 0 and page -1. ✓ 4 Titles: 100 code points accepted, 101 or a control character rejected; PATCH bumps `updated_at`.
 - ✓ 5 Cross-user: 404 that looks like a random id; malformed id gives 400; no token gives 401 (`evidence/e2e-curl.txt`).
 - ✓ 6 Delete: always confirmed (swipe, menu, semantics); a second DELETE gives 404.
-- ✓ 7 States, §4A pagination, inline rename validation.
-- ✓ 8 Feedback: `AppToast` only, tokens only.
+- ✓ 7 States, §4A pagination, inline rename validation. ✓ 8 Feedback: `AppToast` only, tokens only.
 - ✓ 9 Layout: compact and expanded, 48 dp, AA, 200% text, reduced motion, semantics.
-- ✓ 10 Tap toast: documented.
-- ✓ 12 Carry-forward rows: done above.
+- ✓ 10 Tap toast: documented. ✓ 12 Carry-forward rows: done above.
 - ⏳ 11 Visual loop: pending. Screenshots and the 6 answers are in [evidence/README.md](evidence/README.md).
 - ◐ 13 Tests: local suites and the end-to-end check pass; CI has not run.
 
