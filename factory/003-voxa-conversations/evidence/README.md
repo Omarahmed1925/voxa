@@ -131,3 +131,14 @@ Spinners and shimmer are animated, so any frame may catch them mid-cycle. The st
 4. **Easy to understand:** labelled fields and password rules as helper text.
 5. **Minimal friction:** two or three fields, a show-password toggle, and a link to the other screen.
 6. **When something goes wrong:** field errors inline and a form error banner (stage 2 behavior, unchanged).
+
+# Visual loop iteration 1 fixes (visual/iter-1.md), shots `v2-…`
+
+| # | Defect | Fix | Image |
+|---|---|---|---|
+| 1 | footer-loading dark/text200 showed the error footer | Recaptured with page 2 held by the proxy (`hang-more`); the app restarts per variant so the held request never times out. No code change. | v2-home-footer-loading-{light,dark,text200} |
+| 2 | FAB in the window corner over the centered column at expanded width | FAB gets the bar's side inset (`_ReadableWidth.insetOf`), so it sits 16 dp in from the column edge, as on a phone. Test: "the FAB keeps to the column edge" at 320 and 1280 wide. It still floats over the trailing edge of the row beneath it while scrolling (standard M3, 88 dp end clearance), as on compact. | v2-home-loaded-expanded-{light,dark} |
+| 3 | Dialog inset shrinks at 200% text | Material scales AlertDialog padding down even when set explicitly, so the 24 dp title/content padding now lives in our own widgets (Material's is zero). Test: insets are 24 dp at x1.0 and x2.0. | v2-home-rename-error-*, v2-home-delete-confirm-* |
+| 4 | Splash error off-system | `StateView.error` (serif heading, 40 dp icon, tonal Retry with icon); body "Check your connection and try again." for network errors, so it no longer repeats the title. | v2-splash-error-{light,dark} |
+| 5 | Button icons don't scale | `scaledIconSize`: icon follows the text scale from 20 dp, capped at 32 dp (`AppSizes.iconMaxScaled`); the FAB "+" too. Test: 20 / 26 / 32 dp at x1.0 / x1.3 / x2.0. | v2-home-footer-error-text200, v2-home-error-text200 |
+| 6 | Splash page spinner | Themed spinner (primary on a 30% track, 2.5 dp stroke) at state-icon size. | v2-splash-connecting-{light,dark} |
