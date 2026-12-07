@@ -7,14 +7,20 @@ import 'package:voxa/core/di/providers.dart';
 import 'fakes.dart';
 
 /// The real app (router, theme, view models, repositories, use cases) with
-/// fakes at the edges: health repo, remote auth data source, token storage.
+/// fakes at the edges: health repo, remote auth and conversation data
+/// sources, token storage, and a fixed clock ([testNow]).
 class AppHarness {
-  AppHarness({FakeHealthRepo? health, InMemoryTokenStorage? storage})
-    : health = health ?? FakeHealthRepo(autoHealthy: true),
-      storage = storage ?? InMemoryTokenStorage();
+  AppHarness({
+    FakeHealthRepo? health,
+    InMemoryTokenStorage? storage,
+    FakeConversationRemoteDataSource? conversations,
+  }) : health = health ?? FakeHealthRepo(autoHealthy: true),
+       storage = storage ?? InMemoryTokenStorage(),
+       conversations = conversations ?? FakeConversationRemoteDataSource();
 
   final FakeHealthRepo health;
   final InMemoryTokenStorage storage;
+  final FakeConversationRemoteDataSource conversations;
   final FakeAuthRemoteDataSource remote = FakeAuthRemoteDataSource();
   late final ProviderContainer container;
 
@@ -24,6 +30,8 @@ class AppHarness {
         healthRepoProvider.overrideWithValue(health),
         tokenStorageProvider.overrideWithValue(storage),
         authRemoteDataSourceProvider.overrideWithValue(remote),
+        conversationRemoteDataSourceProvider.overrideWithValue(conversations),
+        clockProvider.overrideWithValue(() => testNow),
       ],
     );
     addTearDown(container.dispose);

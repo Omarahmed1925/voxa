@@ -65,7 +65,7 @@ void main() {
     app.container.read(appRouterProvider).go(AppRoutes.login);
     await AppHarness.settle(tester);
 
-    expect(find.text('Hi, Omar'), findsOneWidget);
+    expect(find.text('Conversations'), findsOneWidget);
   });
 
   testWidgets('a session-ended event goes to Login with a one-time banner', (
@@ -75,7 +75,7 @@ void main() {
       storage: InMemoryTokenStorage(accessToken: 'A1', refreshToken: 'R1'),
     );
     await app.pump(tester);
-    expect(find.text('Hi, Omar'), findsOneWidget);
+    expect(find.text('Conversations'), findsOneWidget);
 
     app.container.read(sessionEventsProvider).emitSessionEnded();
     await AppHarness.settle(tester);

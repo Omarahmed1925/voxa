@@ -7,6 +7,9 @@ services:
   postgres:
     image: postgres:16-alpine
     restart: unless-stopped
+    # terse: the server log keeps the error and constraint name but drops the DETAIL line
+    # ("Key (lower(email))=(...)", "Failing row contains (...)"), which would put user data in the log.
+    command: ["postgres", "-c", "log_error_verbosity=terse"]
     environment:
       POSTGRES_DB: ${POSTGRES_DB:?POSTGRES_DB is not set - copy .env.example to .env}
       POSTGRES_USER: ${POSTGRES_USER:?POSTGRES_USER is not set - copy .env.example to .env}

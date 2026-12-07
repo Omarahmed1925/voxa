@@ -55,6 +55,8 @@ class DioFactory {
     return dio;
   }
 
+  static void _debugPrintLine(Object object) => debugPrint(object.toString());
+
   /// Debug builds only; release builds log nothing. Headers and bodies are
   /// never logged, so passwords and tokens cannot end up in logs: switched off
   /// rather than redacted, which is safe by construction.
@@ -65,22 +67,16 @@ class DioFactory {
     const requestBody = false;
     const responseBody = false;
     dio.interceptors.add(
-      logPrint == null
-          // LogInterceptor's own default printer.
-          ? LogInterceptor(
-              requestHeader: requestHeader,
-              responseHeader: responseHeader,
-              requestBody: requestBody,
-              responseBody: responseBody,
-            )
-          // Tests capture the output to prove nothing secret is printed.
-          : LogInterceptor(
-              requestHeader: requestHeader,
-              responseHeader: responseHeader,
-              requestBody: requestBody,
-              responseBody: responseBody,
-              logPrint: logPrint,
-            ),
+      LogInterceptor(
+        requestHeader: requestHeader,
+        responseHeader: responseHeader,
+        requestBody: requestBody,
+        responseBody: responseBody,
+        // Production: Flutter's debugPrint (dio's documented choice), which
+        // tests can capture without injecting anything. Errors print as
+        // `DioException ... Error: ServerException(statusCode, code)`.
+        logPrint: logPrint ?? _debugPrintLine,
+      ),
     );
   }
 }

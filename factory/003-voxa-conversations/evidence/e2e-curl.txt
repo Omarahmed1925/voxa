@@ -1,0 +1,83 @@
+$ POST /auth/register {"email": "alice-a493d977@example.com", "password": "<test-password>", "displayName": "Alice"}
+-> 201  {"accessToken": "<redacted>", "refreshToken": "<redacted>", "user": {"id": "770df822-c886-482a-bc20-d5567a81b9de", "email": "alice-a493d977@example.com", "displayName": "Alice", "createdAt": "2026-12-07T02:44:56.369738Z"}}
+
+$ POST /auth/register {"email": "bob-228cee1e@example.com", "password": "<test-password>", "displayName": "Bob"}
+-> 201  {"accessToken": "<redacted>", "refreshToken": "<redacted>", "user": {"id": "bb45a9c0-cde9-4553-9fa3-592381f2b0b3", "email": "bob-228cee1e@example.com", "displayName": "Bob", "createdAt": "2026-12-07T02:44:56.839777Z"}}
+
+$ GET /conversations  (Bearer <alice>)
+-> 200  {"items": [], "page": 0, "size": 20, "hasNext": false}
+
+$ POST /conversations  (Bearer <alice>)
+-> 201  Location: http://localhost:8080/api/v1/conversations/e4bb7a25-e25c-4de9-a48d-cdb5c8f3c798  {"id": "e4bb7a25-e25c-4de9-a48d-cdb5c8f3c798", "title": "New chat", "createdAt": "2026-12-07T02:44:56.944338Z", "updatedAt": "2026-12-07T02:44:56.944338Z"}
+
+$ POST /conversations {"title": "  Trip ideas \ud83d\ude00 "}  (Bearer <alice>)
+-> 201  Location: http://localhost:8080/api/v1/conversations/9c01f06c-feab-453f-b219-5d97c230c182  {"id": "9c01f06c-feab-453f-b219-5d97c230c182", "title": "Trip ideas \ud83d\ude00", "createdAt": "2026-12-07T02:44:56.984577Z", "updatedAt": "2026-12-07T02:44:56.984577Z"}
+
+$ POST /conversations {"title": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}  (Bearer <alice>)
+-> 400  {"code": "VALIDATION_ERROR", "message": "title: must be between 1 and 100 characters", "timestamp": "2026-12-07T02:44:57.034187430Z"}
+
+$ POST /conversations {"title": "line\nbreak"}  (Bearer <alice>)
+-> 400  {"code": "VALIDATION_ERROR", "message": "title: must not contain control characters", "timestamp": "2026-12-07T02:44:57.051372238Z"}
+
+$ GET /conversations?page=0&size=1  (Bearer <alice>)
+-> 200  {"items": [{"id": "9c01f06c-feab-453f-b219-5d97c230c182", "title": "Trip ideas \ud83d\ude00", "createdAt": "2026-12-07T02:44:56.984577Z", "updatedAt": "2026-12-07T02:44:56.984577Z"}], "page": 0, "size": 1, "hasNext": true}
+
+$ GET /conversations?page=1&size=1  (Bearer <alice>)
+-> 200  {"items": [{"id": "e4bb7a25-e25c-4de9-a48d-cdb5c8f3c798", "title": "New chat", "createdAt": "2026-12-07T02:44:56.944338Z", "updatedAt": "2026-12-07T02:44:56.944338Z"}], "page": 1, "size": 1, "hasNext": false}
+
+$ GET /conversations?size=51  (Bearer <alice>)
+-> 400  {"code": "VALIDATION_ERROR", "message": "size: must be less than or equal to 50", "timestamp": "2026-12-07T02:44:57.093060474Z"}
+
+$ PATCH /conversations/e4bb7a25-e25c-4de9-a48d-cdb5c8f3c798 {"title": "Renamed"}  (Bearer <alice>)
+-> 200  {"id": "e4bb7a25-e25c-4de9-a48d-cdb5c8f3c798", "title": "Renamed", "createdAt": "2026-12-07T02:44:56.944338Z", "updatedAt": "2026-12-07T02:44:57.127474Z"}
+
+$ PATCH /conversations/e4bb7a25-e25c-4de9-a48d-cdb5c8f3c798 {"title": "   "}  (Bearer <alice>)
+-> 400  {"code": "VALIDATION_ERROR", "message": "title: must be between 1 and 100 characters", "timestamp": "2026-12-07T02:44:57.155423749Z"}
+
+$ GET /conversations  (Bearer <bob>)
+-> 200  {"items": [], "page": 0, "size": 20, "hasNext": false}
+
+$ PATCH /conversations/9c01f06c-feab-453f-b219-5d97c230c182 {"title": "Mine now"}  (Bearer <bob>)
+-> 404  {"code": "CONVERSATION_NOT_FOUND", "message": "Conversation not found.", "timestamp": "2026-12-07T02:44:57.181158030Z"}
+
+$ DELETE /conversations/9c01f06c-feab-453f-b219-5d97c230c182  (Bearer <bob>)
+-> 404  {"code": "CONVERSATION_NOT_FOUND", "message": "Conversation not found.", "timestamp": "2026-12-07T02:44:57.201129693Z"}
+
+$ DELETE /conversations/17847604-407c-4d2a-b7c6-854e667be41e  (Bearer <bob>)
+-> 404  {"code": "CONVERSATION_NOT_FOUND", "message": "Conversation not found.", "timestamp": "2026-12-07T02:44:57.210786251Z"}
+
+$ DELETE /conversations/not-a-uuid  (Bearer <alice>)
+-> 400  {"code": "VALIDATION_ERROR", "message": "The request is malformed or invalid.", "timestamp": "2026-12-07T02:44:57.222129767Z"}
+
+$ GET /conversations
+-> 401  {"code": "UNAUTHORIZED", "message": "Authentication is required.", "timestamp": "2026-12-07T02:44:57.229223968Z"}
+
+$ DELETE /conversations/e4bb7a25-e25c-4de9-a48d-cdb5c8f3c798  (Bearer <alice>)
+-> 204  
+
+$ DELETE /conversations/e4bb7a25-e25c-4de9-a48d-cdb5c8f3c798  (Bearer <alice>)
+-> 404  {"code": "CONVERSATION_NOT_FOUND", "message": "Conversation not found.", "timestamp": "2026-12-07T02:44:57.252136035Z"}
+
+
+$ psql: select c.id, u.display_name as owner, c.title, c.created_at, c.updated_at from conversations c join users u on u.id = c.user_id where c.id in (both ids)
+                  id                  | owner |     title     |          created_at           |          updated_at           
+--------------------------------------+-------+---------------+-------------------------------+-------------------------------
+ 9c01f06c-feab-453f-b219-5d97c230c182 | Alice | Trip ideas 😀 | 2026-12-07 02:44:56.984577+00 | 2026-12-07 02:44:56.984577+00
+(1 row)
+
+$ psql: select version, description, success from flyway_schema_history
+ version |       description        | success 
+---------+--------------------------+---------
+ 1       | baseline                 | t
+ 2       | users and refresh tokens | t
+ 3       | conversations            | t
+(3 rows)
+
+$ docker compose logs backend | grep -c "Trip ideas"  (titles never logged)
+0
+$ docker compose logs backend | grep "Conversation .* (created|deleted)" | tail -3
+INFO 1 --- [voxa-backend] [nio-8080-exec-8] c.o.v.conversation.ConversationService   : Conversation e4bb7a25-e25c-4de9-a48d-cdb5c8f3c798 created for user 770df822-c886-482a-bc20-d5567a81b9de
+INFO 1 --- [voxa-backend] [nio-8080-exec-9] c.o.v.conversation.ConversationService   : Conversation 9c01f06c-feab-453f-b219-5d97c230c182 created for user 770df822-c886-482a-bc20-d5567a81b9de
+INFO 1 --- [voxa-backend] [nio-8080-exec-3] c.o.v.conversation.ConversationService   : Conversation e4bb7a25-e25c-4de9-a48d-cdb5c8f3c798 deleted by user 770df822-c886-482a-bc20-d5567a81b9de
+$ docker exec voxa-postgres-1 postgres log_error_verbosity
+terse

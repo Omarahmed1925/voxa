@@ -183,7 +183,7 @@ void main() {
     await _fill(tester, name: '  Omar ', email: ' omar@example.com');
     await _submit(tester);
 
-    expect(find.text('Hi, Omar'), findsOneWidget);
+    expect(find.text('Conversations'), findsOneWidget);
     final sent = app.remote.registerCalls.single;
     expect(sent.displayName, 'Omar');
     expect(sent.email, 'omar@example.com');

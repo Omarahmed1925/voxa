@@ -6,9 +6,12 @@ sealed class AppException implements Exception {
 
   const AppException({required this.message, this.statusCode});
 
+  /// Type and status only. This string reaches device logs (dio's
+  /// `LogInterceptor` prints `DioException.toString()`, which embeds it), so
+  /// it never carries [message]: a backend message may echo what the user
+  /// typed.
   @override
-  String toString() =>
-      '$runtimeType(statusCode: $statusCode, message: $message)';
+  String toString() => '$runtimeType(statusCode: $statusCode)';
 }
 
 /// The backend answered with an error status or an unusable body.
@@ -24,9 +27,9 @@ class ServerException extends AppException {
     : code = null,
       super(message: 'The server sent an unexpected response.');
 
+  /// Status and code only, never [message] (see [AppException.toString]).
   @override
-  String toString() =>
-      'ServerException(statusCode: $statusCode, code: $code, message: $message)';
+  String toString() => 'ServerException(statusCode: $statusCode, code: $code)';
 }
 
 /// The backend could not be reached (offline, refused, timed out).

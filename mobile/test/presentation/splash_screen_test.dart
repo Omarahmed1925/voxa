@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:voxa/core/error/app_exception.dart';
 import 'package:voxa/data/api/error_interceptor.dart';
 import 'package:voxa/presentation/screens/splash_screen.dart';
+import 'package:voxa/widgets/state_view.dart';
 
 import '../helpers/app_harness.dart';
 import '../helpers/fakes.dart';
@@ -11,7 +12,7 @@ const _networkError = NetworkException(
   message: ErrorInterceptor.networkMessage,
 );
 
-Finder get _retry => find.widgetWithText(FilledButton, 'Retry');
+Finder get _retry => find.text(StateView.retryLabel);
 
 void main() {
   test('error texts are written for users, not developers', () {
@@ -42,7 +43,9 @@ void main() {
     await AppHarness.settle(tester);
 
     expect(find.text(SplashScreen.errorTitle), findsOneWidget);
-    expect(find.text(_networkError.message), findsOneWidget);
+    // The body does not repeat the title's "can't connect".
+    expect(find.text(SplashScreen.networkMessage), findsOneWidget);
+    expect(find.byType(StateView), findsOneWidget);
     expect(_retry, findsOneWidget);
     expect(find.textContaining('Exception'), findsNothing);
     await tester.pump(const Duration(seconds: 5));
@@ -125,7 +128,7 @@ void main() {
     );
     await app.pump(tester);
 
-    expect(find.text('Hi, Omar'), findsOneWidget);
+    expect(find.text('Conversations'), findsOneWidget);
     expect(app.remote.getCurrentUserCalls, 1);
   });
 
@@ -144,7 +147,7 @@ void main() {
     app.remote.onGetCurrentUser = null; // back online
     await tester.tap(_retry);
     await AppHarness.settle(tester);
-    expect(find.text('Hi, Omar'), findsOneWidget);
+    expect(find.text('Conversations'), findsOneWidget);
   });
 
   testWidgets('/me 401 that survived the interceptor: goes to Login', (

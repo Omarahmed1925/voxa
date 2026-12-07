@@ -12,7 +12,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
- * AC4.4: Flyway V1 + V2 and Hibernate {@code ddl-auto: validate} against real Postgres 16. The context
+ * AC4.4: Flyway V1..V3 and Hibernate {@code ddl-auto: validate} against real Postgres 16. The context
  * starting at all proves validate accepted the entities against the migrated schema.
  */
 class SchemaMigrationIntegrationTest extends PostgresIntegrationTestBase {
@@ -21,11 +21,11 @@ class SchemaMigrationIntegrationTest extends PostgresIntegrationTestBase {
     private JdbcTemplate jdbc;
 
     @Test
-    void flywayAppliedV1AndV2Successfully() {
+    void flywayAppliedV1ToV3Successfully() {
         List<Map<String, Object>> rows = jdbc.queryForList(
                 "select version, success from flyway_schema_history where version is not null order by installed_rank");
 
-        assertThat(rows).extracting(row -> row.get("version")).containsExactly("1", "2");
+        assertThat(rows).extracting(row -> row.get("version")).containsExactly("1", "2", "3");
         assertThat(rows).extracting(row -> row.get("success")).containsOnly(true);
     }
 
@@ -89,6 +89,50 @@ class SchemaMigrationIntegrationTest extends PostgresIntegrationTestBase {
                 "insert into refresh_tokens (user_id, token_hash, expires_at) values (?, 'short', now())", userId))
                 .isInstanceOf(DataIntegrityViolationException.class)
                 .hasMessageContaining("ck_refresh_tokens_token_hash_length");
+    }
+
+    @Test
+    void conversationIndexServesTheOwnersNewestFirstList() {
+        String definition = jdbc.queryForObject(
+                "select indexdef from pg_indexes where indexname = 'ix_conversations_user_updated'", String.class);
+
+        assertThat(definition).contains("(user_id, updated_at DESC, id DESC)");
+        assertThat(columnType("conversations", "id")).isEqualTo("uuid");
+        assertThat(columnType("conversations", "user_id")).isEqualTo("uuid");
+        assertThat(columnType("conversations", "updated_at")).isEqualTo("timestamp with time zone");
+    }
+
+    @Test
+    void conversationTitleLengthIsCheckedInCodePoints() {
+        UUID userId = insertUser("title-" + UUID.randomUUID() + "@x.io");
+
+        assertThatThrownBy(() -> insertConversation(userId, ""))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("ck_conversations_title_length");
+        assertThatThrownBy(() -> insertConversation(userId, "a".repeat(101)))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        // 100 code points, 10 of them emoji (20 UTF-16 chars): accepted.
+        insertConversation(userId, "😀".repeat(10) + "a".repeat(90));
+        assertThat(conversationCount(userId)).isEqualTo(1);
+    }
+
+    @Test
+    void deletingAUserCascadesToItsConversations() {
+        UUID userId = insertUser("conv-cascade-" + UUID.randomUUID() + "@x.io");
+        insertConversation(userId, "Gone with the user");
+
+        jdbc.update("delete from users where id = ?", userId);
+
+        assertThat(conversationCount(userId)).isZero();
+    }
+
+    private void insertConversation(UUID userId, String title) {
+        jdbc.update("insert into conversations (id, user_id, title) values (?, ?, ?)", UUID.randomUUID(), userId,
+                title);
+    }
+
+    private Integer conversationCount(UUID userId) {
+        return jdbc.queryForObject("select count(*) from conversations where user_id = ?", Integer.class, userId);
     }
 
     private UUID insertUser(String email) {
