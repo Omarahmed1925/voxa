@@ -140,20 +140,48 @@ class AppDialogFrame extends StatelessWidget {
     final body = this.body;
     return AlertDialog(
       scrollable: true,
+      // Fixed insets. Material scales its title and content padding down as
+      // text grows (to a third at 200%), even when given explicitly, which left
+      // the text almost touching the edge. So the padding lives in our own
+      // widgets and Material's is zero.
+      titlePadding: EdgeInsets.zero,
+      contentPadding: EdgeInsets.zero,
+      actionsPadding: const EdgeInsets.fromLTRB(
+        AppSpacing.xl,
+        0,
+        AppSpacing.xl,
+        AppSpacing.xl,
+      ),
       constraints: const BoxConstraints(
         minWidth: AppSizes.dialogMinWidth,
         maxWidth: AppSizes.dialogMaxWidth,
       ),
-      title: Text(title),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (message != null) Text(message),
-          if (message != null && body != null)
-            const SizedBox(height: AppSpacing.lg),
-          ?body,
-        ],
+      title: Padding(
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.xl,
+          AppSpacing.xl,
+          AppSpacing.xl,
+          0,
+        ),
+        child: Text(title),
+      ),
+      content: Padding(
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.xl,
+          AppSpacing.lg,
+          AppSpacing.xl,
+          AppSpacing.xl,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (message != null) Text(message),
+            if (message != null && body != null)
+              const SizedBox(height: AppSpacing.lg),
+            ?body,
+          ],
+        ),
       ),
       // When the actions don't fit side by side (large text), they stack
       // with the verb on top.

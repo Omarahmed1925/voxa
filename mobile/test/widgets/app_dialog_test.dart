@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:voxa/core/theme/app_spacing.dart';
 import 'package:voxa/core/theme/app_theme.dart';
 import 'package:voxa/widgets/app_button.dart';
 import 'package:voxa/widgets/app_dialog.dart';
@@ -56,6 +57,37 @@ Future<bool> _delete(BuildContext c) => AppDialog.destructive(
 );
 
 void main() {
+  for (final scale in [1.0, 2.0]) {
+    testWidgets('keeps 24dp insets at text x$scale', (tester) async {
+      await _open(tester, const _Opener(_delete, <bool>[]), textScale: scale);
+
+      final dialog = tester.getRect(
+        find
+            .descendant(
+              of: find.byType(Dialog),
+              matching: find.byType(Material),
+            )
+            .first,
+      );
+      final title = tester.getRect(find.text('Delete conversation?'));
+      final body = tester.getRect(
+        find.text(
+          'This permanently deletes the conversation and its messages.',
+        ),
+      );
+      expect(title.left - dialog.left, closeTo(AppSpacing.xl, 0.5));
+      expect(title.top - dialog.top, closeTo(AppSpacing.xl, 0.5));
+      expect(body.left - dialog.left, closeTo(AppSpacing.xl, 0.5));
+      // At large text the actions stack (Delete on top), so measure the
+      // lowest one.
+      final lowest = [
+        tester.getRect(find.widgetWithText(FilledButton, 'Delete')).bottom,
+        tester.getRect(find.widgetWithText(TextButton, 'Cancel')).bottom,
+      ].reduce((a, b) => a > b ? a : b);
+      expect(dialog.bottom - lowest, closeTo(AppSpacing.xl, 0.5));
+    });
+  }
+
   group('destructive confirm', () {
     testWidgets('names the action; Delete is destructive, Cancel is text', (
       tester,
