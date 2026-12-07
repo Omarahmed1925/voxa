@@ -103,10 +103,19 @@
       "worktree": "../voxa-005",
       "stacked_on": "004-voxa-chat",
       "stage": "build",
-      "round": 1,
+      "round": 2,
       "release": false,
-      "reviews": {},
-      "note": "non-device work done (478 tests, APK builds); screenshot capture interrupted by weekly limit; builder WIP uncommitted in worktree; emulator stopped (low memory)"
+      "reviews": {
+        "code": "PASS",
+        "security": "PASS",
+        "database": "skipped",
+        "performance": "CHANGES",
+        "ux": "PASS",
+        "ui": "PASS",
+        "store-compliance": "PASS"
+      },
+      "note": "round 1: 5 PASS, performance CHANGES (rebuild scope); rework in progress",
+      "visual_loop": "PASS 90 (1 iteration)"
     }
   ],
   "improvements": [
