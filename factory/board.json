@@ -84,9 +84,17 @@
       "stage": "review",
       "round": 1,
       "release": false,
-      "reviews": {},
+      "reviews": {
+        "code": "PASS",
+        "database": "PASS",
+        "performance": "PASS",
+        "ux": "PASS",
+        "ui": "PASS",
+        "store-compliance": "PASS",
+        "security": "pending"
+      },
       "visual_loop": "PASS 89 (2 iterations)",
-      "note": "build done (backend 227, mobile 398); round-1 reviewers not yet spawned (weekly limit)"
+      "note": "6/7 PASS; security review (opus) waits for weekly reset Dec 10 09:00"
     },
     {
       "id": "005-voxa-voice",
