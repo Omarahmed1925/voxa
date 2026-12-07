@@ -1,0 +1,2 @@
+VERDICT: SKIPPED
+No migrations, entities, repositories or SQL changed (Round-2 diff (0402fe0..HEAD) touches only assistant_screen.dart, voice_controls.dart, voice_view_model.dart, speech_to_text_input.dart (rebuild scope, RepaintBoundary, double-tap guard, recognizer release), their tests and build.md).

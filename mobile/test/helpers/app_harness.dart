@@ -5,6 +5,7 @@ import 'package:voxa/app.dart';
 import 'package:voxa/core/di/providers.dart';
 
 import 'fakes.dart';
+import 'voice_fakes.dart';
 
 /// The real app (router, theme, view models, repositories, use cases) with
 /// fakes at the edges: health repo, remote auth and conversation data
@@ -22,6 +23,7 @@ class AppHarness {
   final InMemoryTokenStorage storage;
   final FakeConversationRemoteDataSource conversations;
   final FakeAuthRemoteDataSource remote = FakeAuthRemoteDataSource();
+  final VoiceFakes voice = VoiceFakes();
   late final ProviderContainer container;
 
   Future<void> pump(WidgetTester tester) async {
@@ -32,6 +34,7 @@ class AppHarness {
         authRemoteDataSourceProvider.overrideWithValue(remote),
         conversationRemoteDataSourceProvider.overrideWithValue(conversations),
         clockProvider.overrideWithValue(() => testNow),
+        ...voice.overrides,
       ],
     );
     addTearDown(container.dispose);

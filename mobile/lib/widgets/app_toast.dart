@@ -312,11 +312,48 @@ class ToastCard extends StatelessWidget {
   static Color surfaceFor(ToastColors colors, ToastKind kind) =>
       kind == ToastKind.error ? colors.errorSurface : colors.surface;
 
+  /// From this text scale on, the action sits under the message.
+  static const double stackActionTextScale = 1.3;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = ToastColors.of(context);
     final toastAction = action;
+    // Large text (>= 1.3x, as list rows): the action moves under the
+    // message, so the message keeps a readable width instead of breaking
+    // words beside a wide button.
+    final stacked =
+        toastAction != null &&
+        MediaQuery.textScalerOf(context).scale(1) >= stackActionTextScale;
+    final icon = Icon(
+      iconFor(kind),
+      color: iconColorFor(colors, kind),
+      size: AppSizes.iconMd,
+    );
+    const gap = SizedBox(width: AppSpacing.md);
+    final message = Expanded(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+        child: Text(
+          this.message,
+          style: theme.textTheme.bodyMedium?.copyWith(color: colors.onSurface),
+        ),
+      ),
+    );
+    final button = toastAction == null
+        ? null
+        : Padding(
+            padding: const EdgeInsetsDirectional.only(start: AppSpacing.xs),
+            child: TextButton(
+              onPressed: onAction,
+              style: TextButton.styleFrom(
+                foregroundColor: colors.action,
+                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+              ),
+              child: Text(toastAction.label),
+            ),
+          );
     return Material(
       color: surfaceFor(colors, kind),
       elevation: AppElevation.level2,
@@ -330,47 +367,22 @@ class ToastCard extends StatelessWidget {
         child: Padding(
           padding: EdgeInsetsDirectional.only(
             start: AppSpacing.lg,
-            end: toastAction == null ? AppSpacing.lg : AppSpacing.xs,
+            end: toastAction == null || stacked ? AppSpacing.lg : AppSpacing.xs,
             top: AppSpacing.xs,
             bottom: AppSpacing.xs,
           ),
-          child: Row(
-            children: [
-              Icon(
-                iconFor(kind),
-                color: iconColorFor(colors, kind),
-                size: AppSizes.iconMd,
-              ),
-              const SizedBox(width: AppSpacing.md),
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
-                  child: Text(
-                    message,
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: colors.onSurface,
+          child: stacked
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(children: [icon, gap, message]),
+                    Align(
+                      alignment: AlignmentDirectional.centerEnd,
+                      child: button,
                     ),
-                  ),
-                ),
-              ),
-              if (toastAction != null)
-                Padding(
-                  padding: const EdgeInsetsDirectional.only(
-                    start: AppSpacing.xs,
-                  ),
-                  child: TextButton(
-                    onPressed: onAction,
-                    style: TextButton.styleFrom(
-                      foregroundColor: colors.action,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: AppSpacing.md,
-                      ),
-                    ),
-                    child: Text(toastAction.label),
-                  ),
-                ),
-            ],
-          ),
+                  ],
+                )
+              : Row(children: [icon, gap, message, ?button]),
         ),
       ),
     );

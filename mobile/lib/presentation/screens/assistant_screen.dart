@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -11,15 +12,21 @@ import 'package:voxa/core/theme/app_sizes.dart';
 import 'package:voxa/core/theme/app_spacing.dart';
 import 'package:voxa/core/validation/message_rules.dart';
 import 'package:voxa/presentation/providers/chat_view_model.dart';
+import 'package:voxa/presentation/providers/tts_preference_view_model.dart';
+import 'package:voxa/presentation/providers/voice_view_model.dart';
+import 'package:voxa/presentation/screens/voice/voice_controls.dart';
+import 'package:voxa/widgets/app_dialog.dart';
 import 'package:voxa/widgets/app_button.dart';
 import 'package:voxa/widgets/app_skeleton.dart';
 import 'package:voxa/widgets/app_toast.dart';
 import 'package:voxa/widgets/state_view.dart';
 
-/// The Assistant: one conversation, text chat (DESIGN_SYSTEM.md). Newest at
-/// the bottom (reversed list), older pages load when scrolling up. A failed
-/// message stays on screen with Retry until the screen closes; it is not
-/// stored anywhere.
+/// The Assistant: one conversation, text and voice chat (DESIGN_SYSTEM.md).
+/// Newest at the bottom (reversed list), older pages load when scrolling up.
+/// A failed message stays on screen with Retry until the screen closes; it is
+/// not stored anywhere. Voice: the composer's slot is the mic while the text
+/// field is empty (Send once there is text); the final transcript is sent
+/// like typed text, and replies are read aloud when the app bar switch is on.
 class AssistantScreen extends ConsumerStatefulWidget {
   const AssistantScreen({super.key, required this.conversationId});
 
@@ -51,20 +58,29 @@ class _AssistantScreenState extends ConsumerState<AssistantScreen> {
   final _input = TextEditingController();
   final _focus = FocusNode();
   final _scroll = ScrollController();
+  late final AppLifecycleListener _lifecycle;
   bool _showJump = false;
 
   ChatViewModel get _vm =>
       ref.read(chatViewModelProvider(widget.conversationId).notifier);
+
+  VoiceViewModel get _voice =>
+      ref.read(voiceViewModelProvider(widget.conversationId).notifier);
 
   @override
   void initState() {
     super.initState();
     _scroll.addListener(_onScroll);
     _input.addListener(() => setState(() {}));
+    // Background: stop speaking and cancel listening (no audio off-screen).
+    _lifecycle = AppLifecycleListener(
+      onStateChange: (state) => _voice.onLifecycleChanged(state),
+    );
   }
 
   @override
   void dispose() {
+    _lifecycle.dispose();
     _input.dispose();
     _focus.dispose();
     _scroll.dispose();
@@ -103,6 +119,92 @@ class _AssistantScreenState extends ConsumerState<AssistantScreen> {
     await sent;
   }
 
+  void _onMic() {
+    FocusScope.of(context).unfocus();
+    unawaited(_voice.onMicTap());
+  }
+
+  void _announce(String message) => unawaited(
+    SemanticsService.sendAnnouncement(
+      View.of(context),
+      message,
+      Directionality.of(context),
+    ),
+  );
+
+  void _toggleReadAloud() {
+    final enabled = !readRepliesAloud(ref);
+    toggleReadRepliesAloud(ref);
+    _announce(
+      enabled ? VoiceCopy.readAloudEnabled : VoiceCopy.readAloudDisabled,
+    );
+  }
+
+  Future<void> _showRationale() async {
+    final accepted = await AppDialog.confirm(
+      context,
+      title: VoiceCopy.rationaleTitle,
+      message: VoiceCopy.rationaleMessage,
+      confirmLabel: VoiceCopy.rationaleContinue,
+      dismissLabel: VoiceCopy.rationaleNotNow,
+    );
+    if (!mounted) return;
+    unawaited(_voice.onRationaleResult(accepted: accepted));
+  }
+
+  void _onVoiceChange(VoiceState? previous, VoiceState next) {
+    if (next.phase == VoicePhase.rationale &&
+        previous?.phase != VoicePhase.rationale) {
+      unawaited(_showRationale());
+    }
+    if (next.phase == VoicePhase.listening &&
+        previous?.phase != VoicePhase.listening) {
+      _jumpToLatest();
+    }
+    if (next.phase == VoicePhase.sending &&
+        previous?.phase != VoicePhase.sending) {
+      // The final words, announced once (the partials are not).
+      _announce('${VoiceCopy.youSaid}: ${next.transcript}');
+      _jumpToLatest();
+    }
+    final draft = next.draft;
+    if (draft != null && next.draftSeq != previous?.draftSeq) {
+      _input.text = draft;
+      _input.selection = TextSelection.collapsed(offset: draft.length);
+      _focus.requestFocus();
+    }
+    final notice = next.notice;
+    if (notice != null && next.noticeSeq != previous?.noticeSeq) {
+      _showNotice(notice);
+    }
+  }
+
+  void _showNotice(VoiceNotice notice) {
+    switch (notice) {
+      case VoiceNotice.noSpeech:
+        AppToast.info(context, VoiceCopy.noSpeech);
+      case VoiceNotice.networkRequired:
+        AppToast.warning(context, VoiceCopy.networkRequired);
+      case VoiceNotice.unavailable:
+        AppToast.info(context, VoiceCopy.unavailable);
+      case VoiceNotice.failed:
+        AppToast.error(context, VoiceCopy.failed, polite: true);
+      case VoiceNotice.permissionDenied:
+        AppToast.info(context, VoiceCopy.permissionDenied);
+      case VoiceNotice.permanentlyDenied:
+        AppToast.info(
+          context,
+          VoiceCopy.permanentlyDenied,
+          action: ToastAction(
+            VoiceCopy.openSettings,
+            () => unawaited(_voice.openSettings()),
+          ),
+        );
+      case VoiceNotice.tooLong:
+        AppToast.warning(context, VoiceCopy.tooLong);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final provider = chatViewModelProvider(widget.conversationId);
@@ -112,49 +214,92 @@ class _AssistantScreenState extends ConsumerState<AssistantScreen> {
         if (context.canPop()) context.pop();
       }
     });
+    final voiceProvider = voiceViewModelProvider(widget.conversationId);
+    ref.listen(voiceProvider, _onVoiceChange);
     final chat = ref.watch(provider);
+    // Only what the screen shows: partial transcripts must not rebuild the
+    // message list or the composer (the status panel watches those alone).
+    final (phase, unavailable) = ref.watch(
+      voiceProvider.select((v) => (v.phase, v.unavailable)),
+    );
+    final readAloud = readRepliesAloud(ref);
     final awaiting = chat.value?.awaitingReply ?? false;
     final canSend =
         chat.hasValue && !awaiting && MessageRules.canSend(_input.text);
+    // Voice owns the slot while it is busy; otherwise Send once there is text.
+    final voiceActive = switch (phase) {
+      VoicePhase.listening ||
+      VoicePhase.finalizing ||
+      VoicePhase.rationale ||
+      VoicePhase.requestingPermission => true,
+      _ => false,
+    };
+    final showSend = !voiceActive && _input.text.trim().isNotEmpty;
+    final micMode = micModeFor(
+      phase,
+      unavailable: unavailable,
+      awaitingReply: awaiting || !chat.hasValue,
+    );
 
     return Scaffold(
       resizeToAvoidBottomInset: true,
-      appBar: AppBar(title: const Text(AssistantScreen.title)),
+      appBar: AppBar(
+        title: const Text(AssistantScreen.title),
+        actions: [
+          ReadAloudToggle(enabled: readAloud, onPressed: _toggleReadAloud),
+          const SizedBox(width: AppSpacing.xs),
+        ],
+      ),
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: AppSizes.chatMaxWidth),
-            child: Column(
-              children: [
-                Expanded(
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.translucent,
-                    onTap: () => FocusScope.of(context).unfocus(),
-                    child: Stack(
-                      children: [
-                        Positioned.fill(child: _body(chat)),
-                        if (_showJump)
-                          PositionedDirectional(
-                            end: AppSpacing.lg,
-                            bottom: AppSpacing.lg,
-                            child: FloatingActionButton.small(
-                              heroTag: null,
-                              tooltip: AssistantScreen.jumpToLatest,
-                              onPressed: _jumpToLatest,
-                              child: const Icon(Icons.arrow_downward),
+            child: LayoutBuilder(
+              builder: (context, constraints) => Column(
+                children: [
+                  Expanded(
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.translucent,
+                      onTap: () => FocusScope.of(context).unfocus(),
+                      child: Stack(
+                        children: [
+                          Positioned.fill(child: _body(chat)),
+                          if (_showJump)
+                            PositionedDirectional(
+                              end: AppSpacing.lg,
+                              bottom: AppSpacing.lg,
+                              child: FloatingActionButton.small(
+                                heroTag: null,
+                                tooltip: AssistantScreen.jumpToLatest,
+                                onPressed: _jumpToLatest,
+                                child: const Icon(Icons.arrow_downward),
+                              ),
                             ),
-                          ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
-                ),
-                _Composer(
-                  controller: _input,
-                  focusNode: _focus,
-                  canSend: canSend,
-                  onSend: _send,
-                ),
-              ],
+                  // The live transcript is read here only.
+                  Consumer(
+                    builder: (context, ref, _) => VoiceStatusPanel(
+                      voice: ref.watch(voiceProvider),
+                      maxHeight:
+                          constraints.maxHeight *
+                          AppSizes.voicePanelMaxHeightFactor,
+                      onStopSpeaking: () => unawaited(_voice.stopSpeaking()),
+                    ),
+                  ),
+                  _Composer(
+                    controller: _input,
+                    focusNode: _focus,
+                    canSend: canSend,
+                    onSend: _send,
+                    showSend: showSend,
+                    micMode: micMode,
+                    onMic: _onMic,
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -630,12 +775,20 @@ class _Composer extends StatelessWidget {
     required this.focusNode,
     required this.canSend,
     required this.onSend,
+    required this.showSend,
+    required this.micMode,
+    required this.onMic,
   });
 
   final TextEditingController controller;
   final FocusNode focusNode;
   final bool canSend;
   final VoidCallback onSend;
+
+  /// The shared slot shows Send (text present) or the mic.
+  final bool showSend;
+  final MicMode micMode;
+  final VoidCallback onMic;
 
   @override
   Widget build(BuildContext context) {
@@ -666,7 +819,12 @@ class _Composer extends StatelessWidget {
                 textInputAction: TextInputAction.newline,
                 textCapitalization: TextCapitalization.sentences,
                 maxLength: MessageRules.maxLength,
-                maxLengthEnforcement: MaxLengthEnforcement.enforced,
+                // A spoken message over the limit lands here for editing:
+                // never cut it silently, let the user shorten it.
+                maxLengthEnforcement:
+                    controller.text.runes.length > MessageRules.maxLength
+                    ? MaxLengthEnforcement.none
+                    : MaxLengthEnforcement.enforced,
                 buildCounter:
                     (
                       context, {
@@ -686,14 +844,24 @@ class _Composer extends StatelessWidget {
               ),
             ),
             const SizedBox(width: AppSpacing.sm),
-            IconButton.filled(
-              onPressed: canSend ? onSend : null,
-              tooltip: AssistantScreen.sendLabel,
-              constraints: const BoxConstraints(
-                minWidth: AppSizes.minTouchTarget,
-                minHeight: AppSizes.minTouchTarget,
-              ),
-              icon: const Icon(Icons.arrow_upward),
+            AnimatedSwitcher(
+              duration: AppMotion.resolve(context, AppMotion.of(context).short),
+              child: showSend
+                  ? IconButton.filled(
+                      key: const ValueKey('send'),
+                      onPressed: canSend ? onSend : null,
+                      tooltip: AssistantScreen.sendLabel,
+                      style: IconButton.styleFrom(
+                        fixedSize: const Size.square(AppSizes.composerAction),
+                        minimumSize: const Size.square(AppSizes.composerAction),
+                      ),
+                      icon: const Icon(Icons.arrow_upward),
+                    )
+                  : MicButton(
+                      key: const ValueKey('mic'),
+                      mode: micMode,
+                      onPressed: onMic,
+                    ),
             ),
           ],
         ),

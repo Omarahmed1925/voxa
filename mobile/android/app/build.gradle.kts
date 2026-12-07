@@ -7,7 +7,9 @@ plugins {
 android {
     namespace = "com.omar.voxa"
     // Pinned explicitly (not flutter.*) so SDK levels are reviewable for store compliance.
-    compileSdk = 36
+    // 37 because permission_handler_android 14.x (permission_handler 13) requires it
+    // (AAR metadata check). Compile-time only: targetSdk (runtime behaviour) stays 36.
+    compileSdk = 37
     ndkVersion = flutter.ndkVersion
 
     compileOptions {

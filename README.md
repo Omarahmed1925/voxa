@@ -12,11 +12,19 @@ The app never talks to the AI provider directly. The Gemini API key lives only o
 | 2 | Auth (register/login/refresh/logout) backend + Flutter screens + token storage | Done |
 | 3 | Conversations CRUD + Home screen + design system (`mobile/DESIGN_SYSTEM.md`) | Done |
 | 4 | Non-streaming Gemini chat + Assistant screen with text input | Done |
-| 5 | Voice input (STT) + TTS replies | Pending |
+| 5 | Voice input (STT) + TTS replies | Done |
 | 6 | Streaming chat via SSE | Pending |
 | 7 | Image generation (feature-flagged) + `/assist` intent routing + Gallery | Pending |
 | 8 | Rate limiting + usage screen | Pending |
 | 9 | Tests, CI, README, polish | Pending |
+
+## Screenshots
+
+Android, against the local backend with the `dev-fake-ai` profile (sample replies, no Gemini key). The voice shots come from a development entry point that scripts the recognizer.
+
+| Log in | Conversations | Speaking to Voxa | Reading a reply aloud (dark) |
+|---|---|---|---|
+| ![Log in](docs/screenshots/login-light.jpg) | ![Conversations](docs/screenshots/conversations-light.jpg) | ![Listening](docs/screenshots/voice-listening-light.jpg) | ![Reading aloud](docs/screenshots/read-aloud-dark.jpg) |
 
 ## Repository layout
 
@@ -71,6 +79,18 @@ Cleartext HTTP is allowed only in debug builds (`android/app/src/debug/AndroidMa
 The app starts on a splash screen that checks the backend. If the backend is unreachable, it shows an error with a **Retry** button.
 Otherwise it restores the stored session (`GET /api/v1/me`) and opens Home (your conversations; **Log out** is in the account menu), or Login / Register when there is no session.
 Tokens are kept only in `flutter_secure_storage` (Keychain / Android Keystore).
+
+### Voice (stage 5)
+
+On the Assistant, the composer's round button is the **mic** while the text field is empty (it turns into **Send** once you type).
+Tap it to talk: your words appear live above the text field, and tapping again (or pausing) sends them like a typed message.
+The first time, Voxa explains why it needs the microphone before Android or iOS asks; if access is off for good, the message offers **Open settings**.
+Replies to what you send are read aloud; the speaker button in the app bar turns that off (remembered on the device), and **Stop** silences the current reply.
+Speech stops when you talk, leave the screen or switch apps. The text field always works, also when voice is unavailable.
+Voxa never records or stores audio; transcripts are never logged and exist only as the message you send.
+
+On the emulator, microphone input is off until you turn on **Enable Host Microphone Access** in Extended controls, and its recognizer may need the Google app.
+To see every voice state without a microphone: `flutter run -t lib/dev/main_voice_demo.dart --dart-define=VOICE_DEMO_PERMISSION=ask` (see the file for the other options; development only).
 
 ## Auth
 
@@ -180,6 +200,12 @@ The backend refuses to start when `JWT_SECRET` or a database variable is missing
 - Privacy: conversation titles and message content are stored on our server, and messages are sent to Google Gemini for processing (data shared with a third party). Cover this in the privacy policy, the Play Data Safety form and the App Store App Privacy labels.
 - AI-generated content (Google Play AI-content policy): add an in-app way to report or flag an assistant reply, and a consent / notice that messages are processed by an AI provider, before release. Not built yet.
 
+- Voice (stage 5), owner decisions before release:
+  - Speech recognition is done by the platform, not by Voxa. On Android the app asks for the on-device recognizer (Android 12+, when the device has one for the language) and otherwise uses the default recognizer, which Android documents as "likely to stream audio to remote servers" (Google on most devices). On iOS the app uses Apple's standard recognizer (`SFSpeechRecognizer`), which may send audio to Apple; on-device-only is not requested because the plugin cannot check support before listening. The iOS permission text says so.
+  - The resulting text is sent to the Voxa backend as a normal message (already declared as user content).
+  - Replies are spoken by the system text-to-speech engine. No source found says where engines synthesize, so make no on-device claim.
+  - Play Data safety: Google's form does not say whether audio streamed by an OS speech service counts as "collected" by the app ("Voice or sound recordings"). Decide and declare it, and cover it in the privacy policy and App Store privacy labels.
+  - iOS voice is configured (usage strings, permissions) but not built or tested: there is no macOS host. flutter_tts is CocoaPods-only (no Swift package), so the iOS build falls back to CocoaPods for it.
 - In-app account deletion (required by the App Store and Google Play once accounts exist), planned for a later stage (proposed: stage 8 Profile screen, `DELETE /api/v1/me`).
 - Privacy policy and the Play Data Safety / App Store App Privacy declarations (email and display name are collected).
 - Cleanup job for expired and revoked refresh tokens.

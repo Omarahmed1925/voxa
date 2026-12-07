@@ -21,6 +21,14 @@ dependencies:
   # shared-axis page transition. No toast package: AppToast is custom.
   skeletonizer: ^3.0.0
   animations: ^3.0.0
+  # Voice (stage 5, factory/005-voxa-voice/research/voice-packages.md): STT and
+  # TTS use the platform speech services; permission_handler drives the
+  # rationale -> request -> permanently denied -> Settings flow.
+  speech_to_text: ^7.5.0
+  flutter_tts: ^4.2.5
+  permission_handler: ^13.1.1
+  # Non-secret per-device preference (read replies aloud on/off).
+  shared_preferences: ^2.5.6
 
 dev_dependencies:
   flutter_test:

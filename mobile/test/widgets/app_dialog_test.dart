@@ -57,6 +57,29 @@ Future<bool> _delete(BuildContext c) => AppDialog.destructive(
 );
 
 void main() {
+  testWidgets('confirm: a custom dismiss label replaces Cancel', (
+    tester,
+  ) async {
+    final results = <bool>[];
+    await _open(
+      tester,
+      _Opener<bool>(
+        (c) => AppDialog.confirm(
+          c,
+          title: 'Talk to Voxa',
+          message: 'Your device will ask for permission next.',
+          confirmLabel: 'Continue',
+          dismissLabel: 'Not now',
+        ),
+        results,
+      ),
+    );
+    expect(find.text(AppDialog.cancelLabel), findsNothing);
+    await tester.tap(find.text('Not now'));
+    await tester.pumpAndSettle();
+    expect(results, [false]);
+  });
+
   for (final scale in [1.0, 2.0]) {
     testWidgets('keeps 24dp insets at text x$scale', (tester) async {
       await _open(tester, const _Opener(_delete, <bool>[]), textScale: scale);

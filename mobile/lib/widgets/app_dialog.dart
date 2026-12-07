@@ -21,11 +21,14 @@ abstract final class AppDialog {
   static const String cancelLabel = 'Cancel';
 
   /// A plain confirmation. Resolves `true` only when [confirmLabel] is tapped.
+  /// [dismissLabel] replaces "Cancel" where there is nothing to cancel, e.g.
+  /// "Not now" on a permission rationale.
   static Future<bool> confirm(
     BuildContext context, {
     required String title,
     required String message,
     required String confirmLabel,
+    String dismissLabel = cancelLabel,
   }) async {
     final result = await _show<bool>(
       context,
@@ -33,6 +36,7 @@ abstract final class AppDialog {
         title: title,
         message: message,
         confirmLabel: confirmLabel,
+        dismissLabel: dismissLabel,
         onCancel: () => Navigator.of(context, rootNavigator: true).pop(false),
         onConfirm: () => Navigator.of(context, rootNavigator: true).pop(true),
       ),
@@ -121,6 +125,7 @@ class AppDialogFrame extends StatelessWidget {
     this.body,
     this.destructive = false,
     this.loading = false,
+    this.dismissLabel = AppDialog.cancelLabel,
   });
 
   final String title;
@@ -133,6 +138,9 @@ class AppDialogFrame extends StatelessWidget {
   final VoidCallback onConfirm;
   final bool destructive;
   final bool loading;
+
+  /// The leading (safe) action's label: "Cancel" unless told otherwise.
+  final String dismissLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -188,7 +196,7 @@ class AppDialogFrame extends StatelessWidget {
       actionsOverflowDirection: VerticalDirection.up,
       actions: [
         AppButton.tertiary(
-          label: AppDialog.cancelLabel,
+          label: dismissLabel,
           onPressed: loading ? null : onCancel,
         ),
         if (destructive)

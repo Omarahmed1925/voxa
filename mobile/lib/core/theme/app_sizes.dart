@@ -41,6 +41,20 @@ abstract final class AppSizes {
   /// Thinking indicator dot.
   static const double thinkingDot = 8;
 
+  /// The composer's action slot (Send or the mic): as tall as the text
+  /// field, so the mic is the screen's big voice affordance.
+  static const double composerAction = 56;
+
+  /// The listening ring around the mic at its widest (outer diameter).
+  static const double micRing = 68;
+
+  /// The live transcript shows this many lines, then scrolls.
+  static const int transcriptMaxLines = 4;
+
+  /// The voice panel above the composer never takes more than this share
+  /// of the chat's height (large text, keyboard open); it scrolls inside.
+  static const double voicePanelMaxHeightFactor = 0.3;
+
   /// Scroll distance from the newest message before "Jump to latest" shows.
   static const double jumpToLatestThreshold = 400;
 

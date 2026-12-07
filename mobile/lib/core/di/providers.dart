@@ -19,6 +19,10 @@ import 'package:voxa/data/repositories/auth_repo_impl.dart';
 import 'package:voxa/data/repositories/chat_repo_impl.dart';
 import 'package:voxa/data/repositories/conversation_repo_impl.dart';
 import 'package:voxa/data/repositories/health_repo_impl.dart';
+import 'package:voxa/data/voice/flutter_tts_output.dart';
+import 'package:voxa/data/voice/permission_handler_settings_opener.dart';
+import 'package:voxa/data/voice/shared_prefs_tts_preference_store.dart';
+import 'package:voxa/data/voice/speech_to_text_input.dart';
 import 'package:voxa/domain/repositories/auth_repo.dart';
 import 'package:voxa/domain/repositories/chat_repo.dart';
 import 'package:voxa/domain/repositories/conversation_repo.dart';
@@ -35,6 +39,10 @@ import 'package:voxa/domain/use_cases/logout_use_case.dart';
 import 'package:voxa/domain/use_cases/register_use_case.dart';
 import 'package:voxa/domain/use_cases/rename_conversation_use_case.dart';
 import 'package:voxa/domain/use_cases/send_message_use_case.dart';
+import 'package:voxa/domain/voice/app_settings_opener.dart';
+import 'package:voxa/domain/voice/speech_input.dart';
+import 'package:voxa/domain/voice/speech_output.dart';
+import 'package:voxa/domain/voice/tts_preference_store.dart';
 
 // The dependency graph lives here and only here. Implementations are wired once;
 // everything else depends on the abstractions. Tests swap any layer with overrides.
@@ -188,4 +196,22 @@ final getMessagesUseCaseProvider = Provider<GetMessagesUseCase>(
 
 final sendMessageUseCaseProvider = Provider<SendMessageUseCase>(
   (ref) => SendMessageUseCase(chatRepo: ref.watch(chatRepoProvider)),
+);
+
+// ---- voice ----
+// Platform speech services; widgets and view models see only the interfaces.
+
+/// One recognizer for the app run (the plugin is initialized once).
+final speechInputProvider = Provider<SpeechInput>((ref) => SpeechToTextInput());
+
+final speechOutputProvider = Provider<SpeechOutput>(
+  (ref) => FlutterTtsOutput(),
+);
+
+final appSettingsOpenerProvider = Provider<AppSettingsOpener>(
+  (ref) => const PermissionHandlerSettingsOpener(),
+);
+
+final ttsPreferenceStoreProvider = Provider<TtsPreferenceStore>(
+  (ref) => const SharedPrefsTtsPreferenceStore(),
 );

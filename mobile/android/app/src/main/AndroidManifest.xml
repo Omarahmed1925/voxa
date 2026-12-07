@@ -2,6 +2,10 @@
     <!-- Needed in every build type to call the Voxa backend. The Flutter template only
          declares it in the debug/profile manifests. Normal permission (no runtime prompt). -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- Voice input (stage 5): runtime permission, requested in context only after
+         the in-app rationale when the user taps the mic. No BLUETOOTH* permissions:
+         speech_to_text is initialized with SpeechToText.androidNoBluetooth. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO"/>
 
     <application
         android:label="Voxa"
@@ -44,6 +48,14 @@
         <intent>
             <action android:name="android.intent.action.PROCESS_TEXT"/>
             <data android:mimeType="text/plain"/>
+        </intent>
+        <!-- Android 11+ package visibility: speech_to_text must see the system
+             speech recognition service, flutter_tts the TTS engine. -->
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
         </intent>
     </queries>
 </manifest>

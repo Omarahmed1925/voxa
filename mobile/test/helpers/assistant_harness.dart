@@ -1,0 +1,76 @@
+import 'dart:async';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:voxa/core/di/providers.dart';
+import 'package:voxa/core/theme/app_motion.dart';
+import 'package:voxa/presentation/screens/assistant_screen.dart';
+
+import 'chat_fakes.dart';
+import 'fakes.dart';
+import 'voice_fakes.dart';
+import 'widget_harness.dart';
+
+/// The Assistant screen behind a router (so it can pop), with a fake chat
+/// API ([remote]) and fake voice edges ([voice]).
+late FakeChatRemoteDataSource remote;
+late VoiceFakes voice;
+
+Future<void> pumpAssistant(
+  WidgetTester tester, {
+  int messages = 0,
+  double textScale = 1.0,
+  bool dark = false,
+  bool reduceMotion = false,
+  bool settle = true,
+  void Function(FakeChatRemoteDataSource remote)? setUp,
+  void Function(VoiceFakes voice)? setUpVoice,
+}) async {
+  remote = FakeChatRemoteDataSource(sampleMessages(messages));
+  setUp?.call(remote);
+  voice = VoiceFakes();
+  setUpVoice?.call(voice);
+  final container = ProviderContainer(
+    overrides: [
+      chatRemoteDataSourceProvider.overrideWithValue(remote),
+      tokenStorageProvider.overrideWithValue(InMemoryTokenStorage()),
+      ...voice.overrides,
+    ],
+  );
+  addTearDown(container.dispose);
+  final router = GoRouter(
+    initialLocation: '/home',
+    routes: [
+      GoRoute(
+        path: '/home',
+        builder: (_, _) => const Scaffold(body: Text('home')),
+      ),
+      GoRoute(
+        path: '/chat/:id',
+        builder: (_, state) =>
+            AssistantScreen(conversationId: state.pathParameters['id']!),
+      ),
+    ],
+  );
+  addTearDown(router.dispose);
+  await pumpThemed(
+    tester,
+    const SizedBox(),
+    router: router,
+    textScale: textScale,
+    dark: dark,
+    reduceMotion: reduceMotion,
+    wrap: (app) => UncontrolledProviderScope(container: container, child: app),
+  );
+  unawaited(router.push('/chat/c1'));
+  if (settle) await settleAssistant(tester);
+}
+
+/// Bounded settle (the thinking dots and the mic ring animate forever).
+Future<void> settleAssistant(WidgetTester tester) async {
+  for (var i = 0; i < 6; i++) {
+    await tester.pump(AppMotion.tokens.short);
+  }
+}

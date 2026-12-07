@@ -124,6 +124,36 @@ void main() {
     );
   });
 
+  testWidgets('large text: the action moves under the message', (tester) async {
+    const message =
+        'Microphone access is off for Voxa. Turn it on in Settings to use '
+        'voice input.';
+    for (final scale in [1.0, 2.0]) {
+      await _fire(
+        tester,
+        (c) => AppToast.info(
+          c,
+          message,
+          action: ToastAction('Open settings', () {}),
+        ),
+        textScale: scale,
+      );
+      final text = tester.getRect(find.text(message));
+      final action = tester.getRect(find.text('Open settings'));
+      if (scale == 1.0) {
+        expect(action.left, greaterThan(text.right), reason: 'beside');
+      } else {
+        expect(action.top, greaterThanOrEqualTo(text.bottom), reason: 'under');
+        // The message keeps most of the card's width (no word-per-line).
+        final card = tester.getRect(find.byType(ToastCard));
+        expect(text.width, greaterThan(card.width * 0.6));
+      }
+      expect(tester.takeException(), isNull);
+      AppToast.dismissAll();
+      await tester.pump();
+    }
+  });
+
   testWidgets('auto-dismisses after 4s without an action', (tester) async {
     await _fire(tester, (c) => AppToast.info(c, 'Conversation renamed'));
 
