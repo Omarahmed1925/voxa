@@ -600,6 +600,19 @@ void main() {
     });
 
     for (final size in overflowSizes) {
+      testWidgets('the FAB keeps to the column edge at $size', (tester) async {
+        useWindow(tester, size);
+        await pumpHome(tester);
+
+        final column = tester.getRect(_row('Chat 0'));
+        final fab = tester.getRect(find.byType(FloatingActionButton));
+        // Same 16dp margin from the column as from the window on a phone.
+        expect(column.right - fab.right, closeTo(16, 1));
+        expect(fab.left, greaterThan(column.left));
+      });
+    }
+
+    for (final size in overflowSizes) {
       testWidgets('the bar title lines up with the rows at $size', (
         tester,
       ) async {

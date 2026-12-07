@@ -266,11 +266,16 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       ),
       // Hidden while the list is empty: the empty state's "New chat" is
       // then the one action (owner's decision, 2026-12-06).
+      // On wide windows the FAB keeps to the centered column's right edge,
+      // the same inset as the bar, instead of the window corner.
       floatingActionButton: hasRows
-          ? _NewChatFab(
-              extended: _fabExtended,
-              busy: list.creating,
-              onPressed: _create,
+          ? Padding(
+              padding: EdgeInsetsDirectional.only(end: inset),
+              child: _NewChatFab(
+                extended: _fabExtended,
+                busy: list.creating,
+                onPressed: _create,
+              ),
             )
           : null,
       body: _ReadableWidth(
@@ -568,7 +573,9 @@ class _NewChatFab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final icon = busy ? const InlineSpinner() : const Icon(Icons.add);
+    final icon = busy
+        ? const InlineSpinner()
+        : Icon(Icons.add, size: scaledIconSize(context, AppSizes.iconMd));
     return MergeSemantics(
       child: Semantics(
         value: busy ? AppButton.loadingValue : null,
