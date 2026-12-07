@@ -81,20 +81,21 @@
       "branch": "factory/004-voxa-chat",
       "worktree": "../voxa-004",
       "stacked_on": "003-voxa-conversations",
-      "stage": "build",
+      "stage": "decide",
       "round": 2,
       "release": false,
       "reviews": {
         "code": "PASS",
+        "security": "PASS",
         "database": "PASS",
         "performance": "PASS",
         "ux": "PASS",
         "ui": "PASS",
-        "store-compliance": "PASS",
-        "security": "CHANGES"
+        "store-compliance": "PASS"
       },
       "visual_loop": "PASS 89 (2 iterations)",
-      "note": "round 1: 6 PASS, security CHANGES (log-capture tests vacuous); rework in progress"
+      "note": "APPROVE round 2; merge after push + green CI",
+      "decision": "APPROVE"
     },
     {
       "id": "005-voxa-voice",
@@ -102,20 +103,21 @@
       "branch": "factory/005-voxa-voice",
       "worktree": "../voxa-005",
       "stacked_on": "004-voxa-chat",
-      "stage": "build",
+      "stage": "decide",
       "round": 2,
       "release": false,
       "reviews": {
         "code": "PASS",
         "security": "PASS",
         "database": "skipped",
-        "performance": "CHANGES",
+        "performance": "PASS",
         "ux": "PASS",
         "ui": "PASS",
         "store-compliance": "PASS"
       },
-      "note": "round 1: 5 PASS, performance CHANGES (rebuild scope); rework in progress",
-      "visual_loop": "PASS 90 (1 iteration)"
+      "note": "APPROVE round 2; merge after 004 merged, push + green CI; DESIGN_SYSTEM.md additions await owner",
+      "visual_loop": "PASS 90 (1 iteration)",
+      "decision": "APPROVE"
     }
   ],
   "improvements": [
