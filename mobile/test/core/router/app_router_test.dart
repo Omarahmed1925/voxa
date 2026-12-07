@@ -39,6 +39,14 @@ void main() {
       expect(authRedirect(authenticated, AppRoutes.register), AppRoutes.home);
       expect(authRedirect(authenticated, AppRoutes.home), isNull);
     });
+
+    test('/chat/:id: signed in stays, signed out goes to /login', () {
+      final chat = AppRoutes.chatPath('c 1/x');
+      expect(chat, '/chat/c%201%2Fx');
+      expect(authRedirect(authenticated, chat), isNull);
+      expect(authRedirect(const Unauthenticated(), chat), AppRoutes.login);
+      expect(authRedirect(const AuthUnknown(), chat), AppRoutes.splash);
+    });
   });
 
   testWidgets('unauthenticated navigation to /home lands on Login', (

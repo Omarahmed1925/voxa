@@ -3,11 +3,14 @@ import 'package:voxa/core/error/app_exception.dart';
 import 'package:voxa/data/api/api_endpoints.dart';
 import 'package:voxa/data/api/auth_interceptor.dart';
 import 'package:voxa/data/dto/auth_response_dto.dart';
+import 'package:voxa/data/dto/chat_request_dto.dart';
+import 'package:voxa/data/dto/chat_response_dto.dart';
 import 'package:voxa/data/dto/conversation_dto.dart';
 import 'package:voxa/data/dto/conversation_page_dto.dart';
 import 'package:voxa/data/dto/create_conversation_request_dto.dart';
 import 'package:voxa/data/dto/health_response_dto.dart';
 import 'package:voxa/data/dto/login_request_dto.dart';
+import 'package:voxa/data/dto/message_page_dto.dart';
 import 'package:voxa/data/dto/refresh_token_request_dto.dart';
 import 'package:voxa/data/dto/register_request_dto.dart';
 import 'package:voxa/data/dto/rename_conversation_request_dto.dart';
@@ -109,6 +112,42 @@ class WebServices {
       options: _authenticated(),
     );
   }
+
+  Future<MessagePageDto> getMessages(
+    String conversationId, {
+    String? before,
+    required int size,
+  }) async {
+    final response = await dio.get<Object?>(
+      ApiEndpoints.messages(conversationId),
+      queryParameters: {'size': size, 'before': ?before},
+      options: _authenticated(),
+    );
+    return MessagePageDto.fromJson(_jsonObject(response.data));
+  }
+
+  /// The server may take up to about 61 s (one AI retry), so this call waits
+  /// longer than the default receive timeout.
+  Future<ChatResponseDto> chat(
+    String conversationId,
+    ChatRequestDto request,
+  ) async {
+    final response = await dio.post<Object?>(
+      ApiEndpoints.chat(conversationId),
+      data: request.toJson(),
+      // Not idempotent: never replayed into another session (AuthInterceptor).
+      options: Options(
+        extra: {
+          AuthInterceptor.requiresAuth: true,
+          AuthInterceptor.sameSessionReplayOnly: true,
+        },
+        receiveTimeout: chatReceiveTimeout,
+      ),
+    );
+    return ChatResponseDto.fromJson(_jsonObject(response.data));
+  }
+
+  static const Duration chatReceiveTimeout = Duration(seconds: 70);
 
   static Map<String, dynamic> _jsonObject(Object? data) {
     if (data is! Map<String, dynamic>) {

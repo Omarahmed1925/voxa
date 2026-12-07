@@ -53,6 +53,17 @@ class _Harness {
     options: Options(extra: {AuthInterceptor.requiresAuth: true}),
   );
 
+  Future<Response<Object?>> postChat() => dio.post<Object?>(
+    ApiEndpoints.chat('c1'),
+    data: {'content': 'x'},
+    options: Options(
+      extra: {
+        AuthInterceptor.requiresAuth: true,
+        AuthInterceptor.sameSessionReplayOnly: true,
+      },
+    ),
+  );
+
   int get refreshCalls => refreshAdapter.requests.length;
 }
 
@@ -421,4 +432,62 @@ void main() {
     expect(h.sessionEndedCount, 0);
     expect(_appExceptionOf(error), isA<NetworkException>());
   });
+
+  test(
+    'a stale chat POST after logout/login is not replayed on the other account',
+    () async {
+      late _Harness h;
+      h = _Harness(
+        main: (options) {
+          if (authorizationOf(options) == 'Bearer A1') {
+            h.storage.accessToken = 'B1';
+            h.storage.refreshToken = 'RB1';
+            return jsonResponse(401, errorJson('TOKEN_INVALID'));
+          }
+          return jsonResponse(201, userJson());
+        },
+        refresh: (_) => throw StateError('no refresh expected'),
+      );
+
+      Object? error;
+      try {
+        await h.postChat();
+      } on Object catch (e) {
+        error = e;
+      }
+      await Future<void>.delayed(Duration.zero);
+
+      expect(error, isA<DioException>());
+      expect(h.mainAdapter.requests, hasLength(1), reason: 'no replay as B');
+      expect(h.storage.accessToken, 'B1');
+      expect(h.sessionEndedCount, 0);
+    },
+  );
+
+  test(
+    'a stale chat POST is replayed after a refresh of the same session',
+    () async {
+      late _Harness h;
+      var first = true;
+      h = _Harness(
+        main: (options) {
+          if (options.method == 'GET') return _meFor(options, 'A2');
+          if (first) {
+            first = false;
+            return jsonResponse(401, errorJson('TOKEN_EXPIRED'));
+          }
+          return authorizationOf(options) == 'Bearer A2'
+              ? jsonResponse(201, userJson())
+              : jsonResponse(401, errorJson('TOKEN_EXPIRED'));
+        },
+        refresh: (_) => _refreshed('A2', 'R2'),
+      );
+
+      final response = await h.postChat();
+
+      expect(response.statusCode, 201);
+      expect(authorizationOf(h.mainAdapter.requests.last), 'Bearer A2');
+      expect(h.sessionEndedCount, 0);
+    },
+  );
 }

@@ -15,7 +15,10 @@ public enum ErrorCode {
     UNAUTHORIZED(HttpStatus.UNAUTHORIZED, "Authentication is required."),
     // Unused: ownership checks answer 404 CONVERSATION_NOT_FOUND so other users' ids are never confirmed.
     FORBIDDEN(HttpStatus.FORBIDDEN, "You do not have permission to access this resource."),
-    CONVERSATION_NOT_FOUND(HttpStatus.NOT_FOUND, "Conversation not found.");
+    CONVERSATION_NOT_FOUND(HttpStatus.NOT_FOUND, "Conversation not found."),
+    // Sent with a Retry-After header (seconds).
+    AI_PROVIDER_BUSY(HttpStatus.SERVICE_UNAVAILABLE, "The AI is busy, try again in a moment."),
+    AI_PROVIDER_ERROR(HttpStatus.BAD_GATEWAY, "The assistant could not answer. Please try again.");
 
     private final HttpStatus status;
     private final String defaultMessage;

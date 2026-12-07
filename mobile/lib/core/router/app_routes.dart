@@ -6,4 +6,11 @@ class AppRoutes {
   static const String login = '/login';
   static const String register = '/register';
   static const String home = '/home';
+
+  /// One conversation (the Assistant). Pattern for go_router; build paths
+  /// with [chatPath].
+  static const String chat = '/chat/:id';
+
+  static String chatPath(String conversationId) =>
+      '/chat/${Uri.encodeComponent(conversationId)}';
 }

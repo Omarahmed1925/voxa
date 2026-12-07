@@ -9,14 +9,18 @@ import 'package:voxa/data/api/dio_factory.dart';
 import 'package:voxa/data/api/web_services.dart';
 import 'package:voxa/data/data_sources/auth_remote_data_source.dart';
 import 'package:voxa/data/data_sources/auth_remote_data_source_impl.dart';
+import 'package:voxa/data/data_sources/chat_remote_data_source.dart';
+import 'package:voxa/data/data_sources/chat_remote_data_source_impl.dart';
 import 'package:voxa/data/data_sources/conversation_remote_data_source.dart';
 import 'package:voxa/data/data_sources/conversation_remote_data_source_impl.dart';
 import 'package:voxa/data/data_sources/health_remote_data_source.dart';
 import 'package:voxa/data/data_sources/health_remote_data_source_impl.dart';
 import 'package:voxa/data/repositories/auth_repo_impl.dart';
+import 'package:voxa/data/repositories/chat_repo_impl.dart';
 import 'package:voxa/data/repositories/conversation_repo_impl.dart';
 import 'package:voxa/data/repositories/health_repo_impl.dart';
 import 'package:voxa/domain/repositories/auth_repo.dart';
+import 'package:voxa/domain/repositories/chat_repo.dart';
 import 'package:voxa/domain/repositories/conversation_repo.dart';
 import 'package:voxa/domain/repositories/health_repo.dart';
 import 'package:voxa/domain/use_cases/check_backend_health_use_case.dart';
@@ -24,11 +28,13 @@ import 'package:voxa/domain/use_cases/create_conversation_use_case.dart';
 import 'package:voxa/domain/use_cases/delete_conversation_use_case.dart';
 import 'package:voxa/domain/use_cases/get_current_user_use_case.dart';
 import 'package:voxa/domain/use_cases/has_stored_session_use_case.dart';
+import 'package:voxa/domain/use_cases/get_messages_use_case.dart';
 import 'package:voxa/domain/use_cases/list_conversations_use_case.dart';
 import 'package:voxa/domain/use_cases/login_use_case.dart';
 import 'package:voxa/domain/use_cases/logout_use_case.dart';
 import 'package:voxa/domain/use_cases/register_use_case.dart';
 import 'package:voxa/domain/use_cases/rename_conversation_use_case.dart';
+import 'package:voxa/domain/use_cases/send_message_use_case.dart';
 
 // The dependency graph lives here and only here. Implementations are wired once;
 // everything else depends on the abstractions. Tests swap any layer with overrides.
@@ -162,4 +168,24 @@ final deleteConversationUseCaseProvider = Provider<DeleteConversationUseCase>(
   (ref) => DeleteConversationUseCase(
     conversationRepo: ref.watch(conversationRepoProvider),
   ),
+);
+
+// ---- chat ----
+
+final chatRemoteDataSourceProvider = Provider<ChatRemoteDataSource>(
+  (ref) =>
+      ChatRemoteDataSourceImpl(webServices: ref.watch(webServicesProvider)),
+);
+
+final chatRepoProvider = Provider<ChatRepo>(
+  (ref) =>
+      ChatRepoImpl(remoteDataSource: ref.watch(chatRemoteDataSourceProvider)),
+);
+
+final getMessagesUseCaseProvider = Provider<GetMessagesUseCase>(
+  (ref) => GetMessagesUseCase(chatRepo: ref.watch(chatRepoProvider)),
+);
+
+final sendMessageUseCaseProvider = Provider<SendMessageUseCase>(
+  (ref) => SendMessageUseCase(chatRepo: ref.watch(chatRepoProvider)),
 );

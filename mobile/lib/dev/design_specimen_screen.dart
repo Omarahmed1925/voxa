@@ -717,7 +717,7 @@ class _FeedbackPage extends StatelessWidget {
           message: 'Conversation renamed',
         ),
         gap,
-        const ToastCard(kind: ToastKind.info, message: 'Chat arrives soon'),
+        const ToastCard(kind: ToastKind.info, message: 'Conversation renamed'),
         gap,
         const ToastCard(
           kind: ToastKind.warning,

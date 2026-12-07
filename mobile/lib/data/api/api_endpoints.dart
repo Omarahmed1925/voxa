@@ -18,4 +18,10 @@ class ApiEndpoints {
   /// One conversation. [id] is a server-issued UUID; it is still encoded.
   static String conversation(String id) =>
       '$conversations/${Uri.encodeComponent(id)}';
+
+  /// Messages of one conversation (keyset paged with `before`).
+  static String messages(String id) => '${conversation(id)}/messages';
+
+  /// Send a message and get the assistant's reply (not streamed).
+  static String chat(String id) => '${conversation(id)}/chat';
 }

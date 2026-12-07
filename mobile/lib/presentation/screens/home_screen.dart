@@ -4,7 +4,9 @@ import 'dart:math' as math;
 import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:go_router/go_router.dart';
 import 'package:voxa/core/di/providers.dart';
+import 'package:voxa/core/router/app_routes.dart';
 import 'package:voxa/core/theme/app_motion.dart';
 import 'package:voxa/core/theme/app_sizes.dart';
 import 'package:voxa/core/theme/app_spacing.dart';
@@ -23,8 +25,8 @@ import 'package:voxa/widgets/state_view.dart';
 /// Home: the signed-in user's conversations (DESIGN_SYSTEM.md §8). One list,
 /// one "New chat" action, rows with rename and delete, page-by-page loading.
 ///
-/// Temporary (stage 3): tapping a row shows "Chat arrives soon"; stage 4
-/// opens the conversation instead (README "Known limitations").
+/// Tapping a row, or creating a chat, opens the Assistant (`/chat/:id`);
+/// the list refreshes on return (title and order may have changed).
 class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({super.key});
 
@@ -36,7 +38,6 @@ class HomeScreen extends ConsumerStatefulWidget {
   static const String errorMessage = 'Check your connection and try again.';
   static const String endLabel = 'No more conversations';
   static const String loadingLabel = 'Loading conversations';
-  static const String chatSoon = 'Chat arrives soon';
   static const String renameLabel = 'Rename';
   static const String deleteLabel = 'Delete';
   static const String moreOptions = 'More options';
@@ -114,9 +115,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final result = await _vm.create();
     if (!mounted) return;
     switch (result) {
-      case MutationDone():
-        AppToast.success(context, 'New chat created');
+      case MutationDone(:final conversation):
         _scrollToTop();
+        if (conversation != null) await _open(conversation);
       case MutationFailed(:final message):
         AppToast.error(
           context,
@@ -155,7 +156,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     }
   }
 
-  void _openSoon() => AppToast.info(context, HomeScreen.chatSoon);
+  /// Opens the Assistant; on return the list reloads (the chat may have set
+  /// the title and moved the conversation to the top).
+  Future<void> _open(Conversation conversation) async {
+    await context.push(AppRoutes.chatPath(conversation.id));
+    if (mounted) unawaited(_vm.refresh());
+  }
 
   Future<void> _rename(Conversation conversation) async {
     MutationResult? outcome;
@@ -195,6 +201,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         AppToast.error(
           context,
           "Couldn't rename the conversation. $message",
+          // Polite: the dialog has closed; do not interrupt (003 carry-forward).
+          polite: true,
           action: ToastAction(StateView.retryLabel, () async {
             final retried = await _vm.rename(conversation.id, title!);
             if (mounted) _announceRename(conversation, retried, title);
@@ -313,7 +321,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 state: data,
                 controller: _scroll,
                 now: ref.watch(clockProvider)(),
-                onOpen: (_) => _openSoon(),
+                onOpen: (c) => unawaited(_open(c)),
                 onRename: _rename,
                 onDelete: _deleteWithConfirmation,
                 confirmSwipeDelete: _confirmDelete,
@@ -418,7 +426,13 @@ class _ConversationList extends StatelessWidget {
       controller: controller,
       // Pull-to-refresh works even when the rows do not fill the screen.
       physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.only(bottom: AppSizes.fabClearance),
+      // Room for the FAB, which grows with the text scale, plus the system
+      // inset, so the last row is never covered (003 carry-forward).
+      padding: EdgeInsets.only(
+        bottom:
+            MediaQuery.textScalerOf(context).scale(AppSizes.fabClearance) +
+            MediaQuery.paddingOf(context).bottom,
+      ),
       itemCount: entries.length + 1,
       itemBuilder: (context, index) {
         if (index == entries.length) {
@@ -553,7 +567,9 @@ class _MenuLabel extends StatelessWidget {
       Flexible(
         child: Text(
           label,
-          style: color == null ? null : TextStyle(color: color),
+          style: color == null
+              ? null
+              : DefaultTextStyle.of(context).style.copyWith(color: color),
         ),
       ),
     ],

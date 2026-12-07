@@ -43,9 +43,31 @@ voxa:
     api-key: ${GEMINI_API_KEY:}
     chat-model: ${GEMINI_CHAT_MODEL:}
     image-model: ${GEMINI_IMAGE_MODEL:}
+    base-url: ${GEMINI_BASE_URL:https://generativelanguage.googleapis.com}
+    connect-timeout: PT5S
+    # Read timeout of one generateContent call; with one retry the worst case is about 61 s.
+    chat-timeout: ${GEMINI_CHAT_TIMEOUT:PT30S}
   image-generation-enabled: ${IMAGE_GENERATION_ENABLED:false}
   storage:
     uploads-dir: ${UPLOADS_DIR:./uploads}
+
+# Message content, prompts and replies are never logged: keep SQL parameter binding and HTTP client wire logging
+# off in every profile, whatever a later profile or env var sets for the parent loggers.
+logging:
+  level:
+    org.hibernate.orm.jdbc.bind: OFF
+    # At TRACE Hibernate logs every column value it reads (message content on history reads).
+    org.hibernate.orm.jdbc.extract: OFF
+    # At TRACE Hibernate logs each prepared statement; pgjdbc's toString inlines the bound values.
+    org.hibernate.resource.jdbc: INFO
+    # At DEBUG Hibernate prints every flushed entity with its field values.
+    org.hibernate.internal.util.EntityPrinter: OFF
+    org.hibernate.type.descriptor.sql: OFF
+    org.springframework.web.client: INFO
+    # pgjdbc logs bind parameters at FINEST/TRACE.
+    org.postgresql: INFO
+    org.apache.hc.client5.http.wire: OFF
+    jdk.internal.httpclient.debug: OFF
 
 springdoc:
   # Explicitly on in every profile for now (also prod); revisit before a public deployment.

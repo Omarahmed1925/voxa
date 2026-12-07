@@ -125,14 +125,14 @@ void main() {
   });
 
   testWidgets('auto-dismisses after 4s without an action', (tester) async {
-    await _fire(tester, (c) => AppToast.info(c, 'Chat arrives soon'));
+    await _fire(tester, (c) => AppToast.info(c, 'Conversation renamed'));
 
     await tester.pump(const Duration(milliseconds: 3500));
-    expect(find.text('Chat arrives soon'), findsOneWidget);
+    expect(find.text('Conversation renamed'), findsOneWidget);
 
     await tester.pump(const Duration(milliseconds: 600));
     await tester.pump(AppMotion.tokens.medium);
-    expect(find.text('Chat arrives soon'), findsNothing);
+    expect(find.text('Conversation renamed'), findsNothing);
   });
 
   testWidgets('stays 7s with an action; the action runs and closes it', (

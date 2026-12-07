@@ -10,6 +10,8 @@ class ApiErrorCodes {
   static const String tokenInvalid = 'TOKEN_INVALID';
   static const String unauthorized = 'UNAUTHORIZED';
   static const String conversationNotFound = 'CONVERSATION_NOT_FOUND';
+  static const String aiProviderBusy = 'AI_PROVIDER_BUSY';
+  static const String aiProviderError = 'AI_PROVIDER_ERROR';
 
   static const String sessionEndedMessage =
       'Your session has ended. Please log in again.';
@@ -24,6 +26,8 @@ class ApiErrorCodes {
     tokenInvalid: sessionEndedMessage,
     unauthorized: sessionEndedMessage,
     conversationNotFound: 'This conversation no longer exists.',
+    aiProviderBusy: 'AI is busy, try again in a moment',
+    aiProviderError: 'The assistant could not answer. Please try again.',
   };
 
   /// The app's own text for [code], or `null` when the code has none.

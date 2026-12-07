@@ -18,12 +18,34 @@ import 'package:voxa/data/dto/refresh_token_request_dto.dart';
 ///   replayed once with the current token and never ends the new session. A refresh that fails in transit keeps the
 ///   tokens: being offline must not log the user out.
 /// - `/api/v1/auth/*` requests never trigger a refresh.
+/// - Non-idempotent requests marked [sameSessionReplayOnly] (chat POST) are
+///   replayed after a stale 401 only when this interceptor refreshed the
+///   token they were sent with (the same session). After a logout / login
+///   (possibly another account) the error passes through: no replay, and the
+///   new session is not ended (003 carry-forward, security LOW 1).
 ///
 /// The refresh goes through [_refreshServices], whose Dio has no
 /// [AuthInterceptor], so refreshing can never recurse. Nothing here logs.
 class AuthInterceptor extends Interceptor {
   static const String requiresAuth = 'requiresAuth';
   static const String retried = 'retried';
+  static const String sameSessionReplayOnly = 'sameSessionReplayOnly';
+
+  /// Old access token -> the token a refresh by this interceptor replaced it
+  /// with. Following the chain from a sent token reaching the stored token
+  /// proves the same session. Bounded; cleared when the session ends.
+  final Map<String, String> _refreshedTo = {};
+  static const int _refreshedToMax = 8;
+
+  bool _sameSession(String? sent, String stored) {
+    var token = sent;
+    for (var i = 0; token != null && i <= _refreshedToMax; i++) {
+      if (token == stored) return true;
+      token = _refreshedTo[token];
+    }
+    return false;
+  }
+
   static const String _bearerPrefix = 'Bearer ';
 
   final Dio _dio;
@@ -69,8 +91,13 @@ class AuthInterceptor extends Interceptor {
     // sent: the 401 (expired *or* invalid) is about an old token, so it must
     // not end the new session. Replay once with the current token instead.
     final storedAccessToken = await _tokenStorage.readAccessToken();
-    if (storedAccessToken != null &&
-        storedAccessToken != _sentAccessToken(err.requestOptions)) {
+    final sentAccessToken = _sentAccessToken(err.requestOptions);
+    if (storedAccessToken != null && storedAccessToken != sentAccessToken) {
+      if (err.requestOptions.extra[sameSessionReplayOnly] == true &&
+          !_sameSession(sentAccessToken, storedAccessToken)) {
+        handler.next(err);
+        return;
+      }
       await _replay(err, storedAccessToken, handler);
       return;
     }
@@ -116,6 +143,7 @@ class AuthInterceptor extends Interceptor {
       await _endSession();
       return const _Rejected();
     }
+    final replacedAccessToken = await _tokenStorage.readAccessToken();
     try {
       final dto = await _refreshServices.refresh(
         RefreshTokenRequestDto(refreshToken: refreshToken),
@@ -132,6 +160,12 @@ class AuthInterceptor extends Interceptor {
         accessToken: accessToken,
         refreshToken: newRefreshToken,
       );
+      if (replacedAccessToken != null) {
+        _refreshedTo[replacedAccessToken] = accessToken;
+        if (_refreshedTo.length > _refreshedToMax) {
+          _refreshedTo.remove(_refreshedTo.keys.first);
+        }
+      }
       return _Refreshed(accessToken);
     } on DioException catch (e) {
       final status = e.response?.statusCode;
@@ -169,6 +203,7 @@ class AuthInterceptor extends Interceptor {
   /// Clears the tokens; signals "session ended" only if there was a session,
   /// so late 401s after a logout do not produce extra events.
   Future<void> _endSession() async {
+    _refreshedTo.clear();
     final hadSession = await _tokenStorage.readRefreshToken() != null;
     await _tokenStorage.clear();
     if (hadSession) _sessionEvents.emitSessionEnded();

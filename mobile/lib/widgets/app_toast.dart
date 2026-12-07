@@ -48,12 +48,15 @@ abstract final class AppToast {
     Duration? duration,
   }) => show(context, ToastKind.warning, message, action, duration);
 
+  /// [polite]: announce without interrupting (a background failure the user
+  /// did not just wait for, e.g. a rename that failed after the dialog closed).
   static void error(
     BuildContext context,
     String message, {
     ToastAction? action,
     Duration? duration,
-  }) => show(context, ToastKind.error, message, action, duration);
+    bool polite = false,
+  }) => show(context, ToastKind.error, message, action, duration, polite);
 
   static void show(
     BuildContext context,
@@ -61,6 +64,7 @@ abstract final class AppToast {
     String message, [
     ToastAction? action,
     Duration? duration,
+    bool polite = false,
   ]) {
     final motion = AppMotion.of(context);
     _ToastHost.of(context).add(
@@ -80,7 +84,7 @@ abstract final class AppToast {
         View.of(context),
         message,
         Directionality.of(context),
-        assertiveness: kind == ToastKind.error
+        assertiveness: kind == ToastKind.error && !polite
             ? Assertiveness.assertive
             : Assertiveness.polite,
       ),

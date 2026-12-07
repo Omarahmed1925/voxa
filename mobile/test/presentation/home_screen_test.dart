@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/semantics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:voxa/core/di/providers.dart';
 import 'package:voxa/core/error/app_exception.dart';
@@ -24,6 +25,7 @@ const _offline = NetworkException(
 );
 
 late FakeConversationRemoteDataSource remote;
+late GoRouter homeRouter;
 
 /// Home on its own, with the fake API, a fixed clock and real view models.
 Future<void> pumpHome(
@@ -45,9 +47,23 @@ Future<void> pumpHome(
     ],
   );
   addTearDown(container.dispose);
+  final router = GoRouter(
+    initialLocation: '/home',
+    routes: [
+      GoRoute(path: '/home', builder: (_, _) => const HomeScreen()),
+      GoRoute(
+        path: '/chat/:id',
+        builder: (_, state) =>
+            Scaffold(body: Text('chat ${state.pathParameters['id']}')),
+      ),
+    ],
+  );
+  addTearDown(router.dispose);
+  homeRouter = router;
   await pumpThemed(
     tester,
     const HomeScreen(),
+    router: router,
     wrapInScaffold: false,
     textScale: textScale,
     dark: dark,
@@ -135,8 +151,11 @@ void main() {
         await _settle(tester);
 
         expect(remote.createCalls, 1);
+        // The new chat opens at once; back on Home it is the top row.
+        expect(find.text('chat new-0'), findsOneWidget);
+        homeRouter.pop();
+        await _settle(tester);
         expect(_row('New chat'), findsOneWidget);
-        expect(_toast('New chat created'), findsOneWidget);
         expect(find.byType(FloatingActionButton), findsOneWidget);
       },
     );
@@ -202,16 +221,31 @@ void main() {
       );
     });
 
-    testWidgets('tapping a row shows "Chat arrives soon" (stage 3 only)', (
+    testWidgets('tapping a row opens /chat/:id; back refreshes the list', (
       tester,
     ) async {
       await pumpHome(tester);
+      final listCallsBefore = remote.listCalls.length;
 
       await tester.tap(find.text('Chat 1'));
-      await tester.pump();
-      await tester.pump(AppMotion.tokens.medium);
+      await _settle(tester);
+      expect(find.text('chat ${remote.items[1].id}'), findsOneWidget);
+      expect(find.byType(ToastCard), findsNothing);
 
-      expect(_toast(HomeScreen.chatSoon), findsOneWidget);
+      homeRouter.pop();
+      await _settle(tester);
+      expect(remote.listCalls.length, greaterThan(listCallsBefore));
+    });
+
+    testWidgets('the last row clears the FAB at 200% text', (tester) async {
+      useWindow(tester, const Size(360, 640));
+      await pumpHome(tester, textScale: 2.0, items: sampleConversations(12));
+
+      await tester.drag(find.byType(ListView).first, const Offset(0, -5000));
+      await _settle(tester);
+      final fab = tester.getRect(find.byType(FloatingActionButton));
+      final last = tester.getRect(_row('Chat 11'));
+      expect(last.bottom, lessThanOrEqualTo(fab.top));
     });
 
     testWidgets('a failed refresh keeps the rows and shows an error toast', (
@@ -310,7 +344,14 @@ void main() {
       tester,
     ) async {
       final gate = Completer<Conversation>();
-      await pumpHome(tester, setUp: (r) => r.onCreate = () => gate.future);
+      await pumpHome(
+        tester,
+        setUp: (r) => r.onCreate = () async {
+          final created = await gate.future;
+          r.items.insert(0, created);
+          return created;
+        },
+      );
 
       await tester.tap(find.byType(FloatingActionButton));
       await tester.pump();
@@ -333,11 +374,13 @@ void main() {
         ),
       );
       await _settle(tester);
+      expect(find.text('chat fresh'), findsOneWidget);
+      homeRouter.pop();
+      await _settle(tester);
       expect(
         tester.getTopLeft(_row('New chat')).dy,
         lessThan(tester.getTopLeft(_row('Chat 0')).dy),
       );
-      expect(_toast('New chat created'), findsOneWidget);
     });
 
     testWidgets('a failed create shows an error toast with Retry', (
@@ -360,7 +403,7 @@ void main() {
         ),
       );
       await _settle(tester);
-      expect(_row('New chat'), findsOneWidget);
+      expect(find.text('chat new-0'), findsOneWidget);
     });
   });
 
@@ -845,7 +888,6 @@ void main() {
       HomeScreen.errorTitle,
       HomeScreen.errorMessage,
       HomeScreen.endLabel,
-      HomeScreen.chatSoon,
     ]) {
       expect(text, isNot(contains('!')));
     }

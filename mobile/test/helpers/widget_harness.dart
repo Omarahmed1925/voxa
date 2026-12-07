@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:voxa/core/theme/app_theme.dart';
 import 'package:voxa/widgets/app_skeleton.dart';
@@ -15,8 +16,27 @@ Future<void> pumpThemed(
   bool dark = false,
   bool wrapInScaffold = true,
   Widget Function(Widget app)? wrap,
+  GoRouter? router,
 }) async {
   addTearDown(AppToast.dismissAll);
+  Widget builder(BuildContext context, Widget? inner) => MediaQuery(
+    data: MediaQuery.of(context).copyWith(
+      textScaler: TextScaler.linear(textScale),
+      disableAnimations: reduceMotion,
+    ),
+    child: Builder(builder: (context) => appSkeletonConfig(context, inner)),
+  );
+  if (router != null) {
+    final routed = MaterialApp.router(
+      theme: AppTheme.light,
+      darkTheme: AppTheme.dark,
+      themeMode: dark ? ThemeMode.dark : ThemeMode.light,
+      builder: builder,
+      routerConfig: router,
+    );
+    await tester.pumpWidget(wrap == null ? routed : wrap(routed));
+    return;
+  }
   final app = MaterialApp(
     theme: AppTheme.light,
     darkTheme: AppTheme.dark,

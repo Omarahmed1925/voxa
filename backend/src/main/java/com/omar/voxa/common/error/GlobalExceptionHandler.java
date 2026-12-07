@@ -1,5 +1,7 @@
 package com.omar.voxa.common.error;
 
+import com.omar.voxa.ai.AiProviderBusyException;
+import com.omar.voxa.ai.AiProviderErrorException;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.ConstraintViolationException;
 import jakarta.validation.Path;
@@ -47,6 +49,13 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     public ResponseEntity<ErrorResponse> handleApiException(ApiException ex) {
         ErrorCode code = ex.errorCode();
         ResponseEntity.BodyBuilder response = ResponseEntity.status(code.status());
+        if (ex instanceof AiProviderBusyException busy) {
+            log.warn("AI provider busy; Retry-After {}s", busy.retryAfterSeconds());
+            response.header(HttpHeaders.RETRY_AFTER, Long.toString(busy.retryAfterSeconds()));
+        } else if (ex instanceof AiProviderErrorException error) {
+            // A fixed label only, never upstream text, prompt or reply.
+            log.warn("AI provider error: {}", error.reason());
+        }
         if (code.status() == HttpStatus.UNAUTHORIZED) {
             response.header(HttpHeaders.WWW_AUTHENTICATE, AuthChallenge.header(code, ex.challengeDescription()));
         }

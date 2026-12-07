@@ -21,11 +21,11 @@ class SchemaMigrationIntegrationTest extends PostgresIntegrationTestBase {
     private JdbcTemplate jdbc;
 
     @Test
-    void flywayAppliedV1ToV3Successfully() {
+    void flywayAppliedV1ToV4Successfully() {
         List<Map<String, Object>> rows = jdbc.queryForList(
                 "select version, success from flyway_schema_history where version is not null order by installed_rank");
 
-        assertThat(rows).extracting(row -> row.get("version")).containsExactly("1", "2", "3");
+        assertThat(rows).extracting(row -> row.get("version")).containsExactly("1", "2", "3", "4");
         assertThat(rows).extracting(row -> row.get("success")).containsOnly(true);
     }
 
@@ -124,6 +124,35 @@ class SchemaMigrationIntegrationTest extends PostgresIntegrationTestBase {
         jdbc.update("delete from users where id = ?", userId);
 
         assertThat(conversationCount(userId)).isZero();
+    }
+
+    @Test
+    void messageIndexAndChecksExistAndCascadeFromConversation() {
+        assertThat(jdbc.queryForObject(
+                "select indexdef from pg_indexes where indexname = 'ix_messages_conversation_created'", String.class))
+                .contains("(conversation_id, created_at DESC, id DESC)");
+        UUID userId = insertUser("msg-" + UUID.randomUUID() + "@x.io");
+        UUID conversationId = UUID.randomUUID();
+        jdbc.update("insert into conversations (id, user_id, title) values (?, ?, 'c')", conversationId, userId);
+
+        assertThatThrownBy(() -> insertMessage(conversationId, "SYSTEM", "x"))
+                .isInstanceOf(DataIntegrityViolationException.class).hasMessageContaining("ck_messages_role");
+        assertThatThrownBy(() -> insertMessage(conversationId, "USER", ""))
+                .isInstanceOf(DataIntegrityViolationException.class).hasMessageContaining("ck_messages_content_length");
+        assertThatThrownBy(() -> insertMessage(conversationId, "USER", "a".repeat(8001)))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        insertMessage(conversationId, "USER", "😀".repeat(8000));
+        assertThat(jdbc.queryForObject("select type from messages where conversation_id = ?", String.class,
+                conversationId)).isEqualTo("TEXT");
+
+        jdbc.update("delete from conversations where id = ?", conversationId);
+        assertThat(jdbc.queryForObject("select count(*) from messages where conversation_id = ?", Integer.class,
+                conversationId)).isZero();
+    }
+
+    private void insertMessage(UUID conversationId, String role, String content) {
+        jdbc.update("insert into messages (id, conversation_id, role, content, created_at) values (?, ?, ?, ?, now())",
+                UUID.randomUUID(), conversationId, role, content);
     }
 
     private void insertConversation(UUID userId, String title) {

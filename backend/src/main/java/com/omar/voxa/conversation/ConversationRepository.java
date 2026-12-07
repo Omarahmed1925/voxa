@@ -1,5 +1,6 @@
 package com.omar.voxa.conversation;
 
+import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.domain.Pageable;
@@ -25,4 +26,17 @@ public interface ConversationRepository extends JpaRepository<Conversation, UUID
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("delete from Conversation c where c.id = :id and c.userId = :userId")
     int deleteByIdAndUserId(@Param("id") UUID id, @Param("userId") UUID userId);
+
+    /**
+     * Chat activity: bumps {@code updated_at} and, only while the title is still the default, sets the auto-title.
+     * One conditional statement, so a rename that raced in is never overwritten.
+     *
+     * @return 0 when the conversation is missing or not the owner's
+     */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("update Conversation c set c.updatedAt = :now, "
+            + "c.title = case when c.title = :defaultTitle then :autoTitle else c.title end "
+            + "where c.id = :id and c.userId = :userId")
+    int touchAndAutoTitle(@Param("id") UUID id, @Param("userId") UUID userId, @Param("now") Instant now,
+            @Param("defaultTitle") String defaultTitle, @Param("autoTitle") String autoTitle);
 }

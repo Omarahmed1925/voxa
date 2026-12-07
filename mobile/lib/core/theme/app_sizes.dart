@@ -32,6 +32,18 @@ abstract final class AppSizes {
   /// Readable width of forms.
   static const double formMaxWidth = 480;
 
+  /// Chat column on wide screens (Assistant), centered.
+  static const double chatMaxWidth = 720;
+
+  /// A bubble takes at most this share of the chat column's width.
+  static const double bubbleMaxWidthFactor = 0.8;
+
+  /// Thinking indicator dot.
+  static const double thinkingDot = 8;
+
+  /// Scroll distance from the newest message before "Jump to latest" shows.
+  static const double jumpToLatestThreshold = 400;
+
   static const double dialogMinWidth = 280;
   static const double dialogMaxWidth = 420;
 
