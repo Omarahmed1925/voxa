@@ -81,8 +81,8 @@
       "branch": "factory/004-voxa-chat",
       "worktree": "../voxa-004",
       "stacked_on": "003-voxa-conversations",
-      "stage": "review",
-      "round": 1,
+      "stage": "build",
+      "round": 2,
       "release": false,
       "reviews": {
         "code": "PASS",
@@ -91,10 +91,10 @@
         "ux": "PASS",
         "ui": "PASS",
         "store-compliance": "PASS",
-        "security": "pending"
+        "security": "CHANGES"
       },
       "visual_loop": "PASS 89 (2 iterations)",
-      "note": "6/7 PASS; security review (opus) waits for weekly reset Dec 10 09:00"
+      "note": "round 1: 6 PASS, security CHANGES (log-capture tests vacuous); rework in progress"
     },
     {
       "id": "005-voxa-voice",
