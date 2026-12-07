@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 import 'package:voxa/core/theme/app_sizes.dart';
 import 'package:voxa/core/theme/app_spacing.dart';
@@ -144,7 +146,7 @@ class _ButtonContent extends StatelessWidget {
         : Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(icon, size: AppSizes.iconSm),
+              Icon(icon, size: scaledIconSize(context, AppSizes.iconSm)),
               const SizedBox(width: AppSpacing.sm),
               Flexible(child: Text(label, textAlign: TextAlign.center)),
             ],
@@ -217,3 +219,10 @@ class InlineSpinner extends StatelessWidget {
     );
   }
 }
+
+/// An icon size that grows with the text scale, so an icon next to a label
+/// keeps its proportion at large text sizes, up to [AppSizes.iconMaxScaled].
+double scaledIconSize(BuildContext context, double base) =>
+    MediaQuery.textScalerOf(context)
+        .scale(base)
+        .clamp(base, math.max(base, AppSizes.iconMaxScaled));

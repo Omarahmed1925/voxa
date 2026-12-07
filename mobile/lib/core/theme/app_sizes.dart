@@ -9,6 +9,9 @@ abstract final class AppSizes {
   static const double iconSm = 20;
   static const double iconMd = 24;
 
+  /// Largest size an icon grows to when it follows the text scale.
+  static const double iconMaxScaled = 32;
+
   /// The icon of an empty or error state.
   static const double stateIcon = 40;
 

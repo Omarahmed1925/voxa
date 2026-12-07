@@ -7,6 +7,30 @@ import 'package:voxa/widgets/app_button.dart';
 import '../helpers/widget_harness.dart';
 
 void main() {
+  for (final (scale, expected) in [
+    (1.0, AppSizes.iconSm),
+    (1.3, AppSizes.iconSm * 1.3),
+    (2.0, AppSizes.iconMaxScaled),
+  ]) {
+    testWidgets('the icon follows the text scale at x$scale', (tester) async {
+      await pumpThemed(
+        tester,
+        Center(
+          child: AppButton.secondary(
+            label: 'Retry',
+            icon: Icons.refresh_outlined,
+            onPressed: () {},
+          ),
+        ),
+        textScale: scale,
+      );
+      expect(
+        tester.getSize(find.byIcon(Icons.refresh_outlined)).width,
+        closeTo(expected, 0.01),
+      );
+    });
+  }
+
   testWidgets('each variant maps to its Material button and color role', (
     tester,
   ) async {
