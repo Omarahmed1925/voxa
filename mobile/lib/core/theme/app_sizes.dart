@@ -45,6 +45,10 @@ abstract final class AppSizes {
   /// Space under the last row so the FAB (56 + 16 margin) never covers it.
   static const double fabClearance = 88;
 
+  /// Upward scroll needed before a shrunk FAB shows its label again, so the
+  /// small jitter at the end of a fling does not bring it back.
+  static const double fabRevealScroll = 32;
+
   /// Skeleton rows shown while a list's first page loads.
   static const int listSkeletonRows = 8;
 

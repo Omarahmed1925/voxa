@@ -51,6 +51,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   final GlobalKey<RefreshIndicatorState> _refreshKey = GlobalKey();
   bool _fabExtended = true;
 
+  /// Upward drag within the current drag; see [AppSizes.fabRevealScroll].
+  double _revealScroll = 0;
+
   ConversationsViewModel get _vm =>
       ref.read(conversationsViewModelProvider.notifier);
 
@@ -66,16 +69,34 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     super.dispose();
   }
 
-  void _onScroll() {
-    if (!_scroll.hasClients) return;
-    final position = _scroll.position;
-    // The FAB shrinks to its icon while reading down the list.
-    final extended =
-        position.pixels <= 0 ||
-        position.userScrollDirection == ScrollDirection.forward ||
-        (_fabExtended && position.userScrollDirection == ScrollDirection.idle);
+  void _onScroll() => _prefetch();
+
+  /// The FAB shrinks to its icon while the user drags down the list, and
+  /// shows its label again after a deliberate drag back up (one drag of at
+  /// least [AppSizes.fabRevealScroll]), or at the top. Only the user's own
+  /// drags count: flings, the jitter as a finger lifts, and the list changing
+  /// size under the user do not.
+  bool _onScrollNotification(ScrollNotification notification) {
+    if (notification.depth != 0) return false;
+    if (notification is ScrollStartNotification) {
+      _revealScroll = 0;
+      return false;
+    }
+    if (notification is! ScrollUpdateNotification) return false;
+    final update = notification;
+    final delta = update.scrollDelta ?? 0;
+    var extended = _fabExtended;
+    if (update.metrics.pixels <= 0) {
+      extended = true;
+    } else if (update.dragDetails != null && delta > 0) {
+      _revealScroll = 0;
+      extended = false;
+    } else if (update.dragDetails != null && delta < 0) {
+      _revealScroll -= delta;
+      if (_revealScroll >= AppSizes.fabRevealScroll) extended = true;
+    }
     if (extended != _fabExtended) setState(() => _fabExtended = extended);
-    _prefetch();
+    return false;
   }
 
   /// Asks for the next page while about one screen of rows is left; also
@@ -277,16 +298,19 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           data: (_, data) => RefreshIndicator(
             key: _refreshKey,
             onRefresh: _refresh,
-            child: _ConversationList(
-              state: data,
-              controller: _scroll,
-              now: ref.watch(clockProvider)(),
-              onOpen: (_) => _openSoon(),
-              onRename: _rename,
-              onDelete: _deleteWithConfirmation,
-              confirmSwipeDelete: _confirmDelete,
-              onSwipeDeleted: _delete,
-              onRetryLoadMore: () => unawaited(_vm.retryLoadMore()),
+            child: NotificationListener<ScrollNotification>(
+              onNotification: _onScrollNotification,
+              child: _ConversationList(
+                state: data,
+                controller: _scroll,
+                now: ref.watch(clockProvider)(),
+                onOpen: (_) => _openSoon(),
+                onRename: _rename,
+                onDelete: _deleteWithConfirmation,
+                confirmSwipeDelete: _confirmDelete,
+                onSwipeDeleted: _delete,
+                onRetryLoadMore: () => unawaited(_vm.retryLoadMore()),
+              ),
             ),
           ),
         ),

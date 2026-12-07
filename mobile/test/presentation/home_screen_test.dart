@@ -645,6 +645,59 @@ void main() {
       );
     });
 
+    testWidgets('the FAB stays shrunk after a small jitter back up', (
+      tester,
+    ) async {
+      // On a device, the end of a fling can report a few pixels of upward
+      // drag; that alone must not bring the label back.
+      await pumpHome(tester, items: sampleConversations(40));
+
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.byType(ListView)),
+      );
+      for (var i = 0; i < 6; i++) {
+        await gesture.moveBy(const Offset(0, -50));
+        await tester.pump();
+      }
+      await gesture.moveBy(const Offset(0, 3));
+      await tester.pump();
+      await gesture.up();
+      await tester.pumpAndSettle();
+      // Many separate small drags back up do not add up to a reveal: each
+      // drag starts the count again.
+      for (var i = 0; i < 8; i++) {
+        final jitter = await tester.startGesture(
+          tester.getCenter(find.byType(ListView)),
+        );
+        await jitter.moveBy(const Offset(0, 20));
+        await tester.pump();
+        await jitter.moveBy(const Offset(0, 6));
+        await tester.pump();
+        await jitter.up();
+        await tester.pumpAndSettle();
+      }
+      expect(
+        tester
+            .widget<FloatingActionButton>(find.byType(FloatingActionButton))
+            .isExtended,
+        isFalse,
+      );
+
+      // The list moving without a drag (rows replaced, a footer shrinking)
+      // does not count as the user scrolling back up either.
+      final position = tester
+          .state<ScrollableState>(find.byType(Scrollable).first)
+          .position;
+      position.jumpTo(position.pixels - 120);
+      await tester.pump();
+      expect(
+        tester
+            .widget<FloatingActionButton>(find.byType(FloatingActionButton))
+            .isExtended,
+        isFalse,
+      );
+    });
+
     for (final size in overflowSizes) {
       for (final scale in overflowScales) {
         for (final dark in [false, true]) {
