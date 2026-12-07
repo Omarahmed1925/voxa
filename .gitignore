@@ -44,3 +44,6 @@ Thumbs.db
 # Factory evidence screenshots stay local (reviews cite them by filename).
 # The only committed screenshots are docs/screenshots/ for the README.
 factory/*/evidence/
+
+# Parallel factory job worktrees (short path for Windows)
+.wt/
