@@ -11,9 +11,8 @@ Queue of features waiting for `/factory next` / `/flutter-factory next`. Each pr
     - the unexplained device-log line
     - Postgres `log_error_verbosity=terse`
 - [ ] **Voxa stage 7 — Image generation (feature-flagged) + /assist intent routing + Gallery** (spec step 7)
-- [ ] **Voxa stage 8 — Rate limiting + usage screen** (spec step 8). Includes login/register rate limiting and lockout, carried from job 002, and a per-user cap on concurrent chat streams (job 006 security LOW 1).
+- [ ] **Voxa stage 8 — Rate limiting + usage screen + account deletion** (spec step 8; job 008). Account deletion (store requirement: in-app deletion + web deletion link, all user data, tokens revoked) folded in on 2026-12-09 to save a pipeline run, since stage 8 builds the Profile screen. Includes login/register rate limiting and lockout, carried from job 002, and a per-user cap on concurrent chat streams (job 006 security LOW 1).
 - [ ] **Voxa stage 9 — Tests, CI, README, polish** (spec step 9)
-- [ ] **Account deletion** (store requirement, before release): in-app account deletion plus a web deletion link (Google Play and App Store). Deletes the account and all user data, and revokes tokens. Re-check the store rules first (see the improve queue).
 - [ ] **Release job** (`Release: yes`): all reviewers on opus over the full diff since the last `release-*` tag; reviewer-ui threshold ≥ 90.
   - Release blockers to clear: privacy policy, Data safety / App Privacy, iOS privacy manifest, App Review demo account, release signing with an upload key, HTTPS, iOS deployment target 15.0, a fresh release-manifest check, Android auto-backup exclusion for secure storage.
   - From jobs 004–005:

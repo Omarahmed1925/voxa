@@ -144,8 +144,8 @@
       "type": "flutter",
       "branch": "factory/007-voxa-images",
       "worktree": ".wt/007",
-      "stage": "spec",
-      "round": 0,
+      "stage": "build",
+      "round": 1,
       "release": false,
       "reviews": {
         "code": "pending",
@@ -156,7 +156,17 @@
         "ui": "pending",
         "store-compliance": "pending"
       },
-      "note": "spec + research; build waits for 006 merge"
+      "note": "rebased on 1c4311c; migration V6 (006 took V5)"
+    },
+    {
+      "id": "008-voxa-usage",
+      "type": "flutter",
+      "branch": "factory/008-voxa-usage",
+      "worktree": ".wt/008",
+      "stage": "spec",
+      "round": 0,
+      "reviews": {},
+      "note": "spec in parallel with 007 build; builder starts after 007 merges"
     }
   ],
   "improvements": [
