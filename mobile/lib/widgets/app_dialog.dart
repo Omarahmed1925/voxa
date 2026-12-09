@@ -97,6 +97,10 @@ abstract final class AppDialog {
     );
   }
 
+  /// A custom dialog body (built on [AppDialogFrame]) with the shared motion.
+  static Future<T?> show<T>(BuildContext context, WidgetBuilder builder) =>
+      _show(context, builder);
+
   static Future<T?> _show<T>(BuildContext context, WidgetBuilder builder) {
     final motion = AppMotion.of(context);
     return showDialog<T>(
@@ -125,6 +129,7 @@ class AppDialogFrame extends StatelessWidget {
     this.body,
     this.destructive = false,
     this.loading = false,
+    this.confirmEnabled = true,
     this.dismissLabel = AppDialog.cancelLabel,
   });
 
@@ -138,6 +143,9 @@ class AppDialogFrame extends StatelessWidget {
   final VoidCallback onConfirm;
   final bool destructive;
   final bool loading;
+
+  /// `false` disables the verb (e.g. while a wait is running).
+  final bool confirmEnabled;
 
   /// The leading (safe) action's label: "Cancel" unless told otherwise.
   final String dismissLabel;
@@ -202,13 +210,13 @@ class AppDialogFrame extends StatelessWidget {
         if (destructive)
           AppButton.destructive(
             label: confirmLabel,
-            onPressed: onConfirm,
+            onPressed: confirmEnabled ? onConfirm : null,
             loading: loading,
           )
         else
           AppButton.primary(
             label: confirmLabel,
-            onPressed: onConfirm,
+            onPressed: confirmEnabled ? onConfirm : null,
             loading: loading,
           ),
       ],

@@ -6,6 +6,8 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:voxa/core/di/providers.dart';
 import 'package:voxa/core/theme/app_motion.dart';
+import 'package:voxa/domain/models/usage.dart';
+import 'package:voxa/presentation/providers/usage_view_model.dart';
 import 'package:voxa/presentation/screens/assistant_screen.dart';
 
 import 'chat_fakes.dart';
@@ -18,6 +20,19 @@ import 'widget_harness.dart';
 /// API ([remote]) and fake voice edges ([voice]).
 late FakeChatRemoteDataSource remote;
 late VoiceFakes voice;
+
+/// Today's counts as given; a refresh changes nothing.
+class FixedUsage extends UsageViewModel {
+  FixedUsage(this.usage);
+
+  final Usage usage;
+
+  @override
+  Future<Usage> build() async => usage;
+
+  @override
+  Future<void> refresh() async {}
+}
 
 /// The test images of the last [pumpAssistant].
 late FakeImages images;
@@ -33,6 +48,7 @@ Future<void> pumpAssistant(
   void Function(VoiceFakes voice)? setUpVoice,
   bool? imagesEnabled = false,
   FakeImages? testImages,
+  Usage? usage,
 }) async {
   images = testImages ?? FakeImages();
   remote = FakeChatRemoteDataSource(sampleMessages(messages));
@@ -45,6 +61,7 @@ Future<void> pumpAssistant(
       tokenStorageProvider.overrideWithValue(InMemoryTokenStorage()),
       ...voice.overrides,
       ...images.overrides,
+      if (usage != null) usageProvider.overrideWith(() => FixedUsage(usage)),
       fixedFlags(imagesEnabled),
     ],
   );

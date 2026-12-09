@@ -1,3 +1,5 @@
+import 'package:voxa/core/error/api_error_codes.dart';
+
 /// Typed failures the UI can show. [message] is always human-readable and safe
 /// to display; raw exception text and stack traces never reach the user.
 sealed class AppException implements Exception {
@@ -20,22 +22,37 @@ class ServerException extends AppException {
   /// Logic branches on this, never on [message].
   final String? code;
 
-  /// `AI_PROVIDER_BUSY` only: seconds to wait before retrying, when the
-  /// backend had a hint (1..60). `null` otherwise.
+  /// Seconds to wait before retrying: `AI_PROVIDER_BUSY` when the backend had
+  /// a hint (1..60), and every 429 limit (`Retry-After`, up to a day).
+  /// `null` otherwise.
   final int? retryAfterSeconds;
+
+  /// `DAILY_LIMIT_REACHED` only: when the daily counts start again (UTC).
+  final DateTime? resetsAt;
+
+  /// `DAILY_LIMIT_REACHED` only: which limit, [ApiErrorCodes.limitChat] or
+  /// [ApiErrorCodes.limitImage].
+  final String? limitKind;
 
   const ServerException({
     required super.message,
     super.statusCode,
     this.code,
     this.retryAfterSeconds,
+    this.resetsAt,
+    this.limitKind,
   });
 
   /// The body is missing required fields or is not the expected JSON.
   const ServerException.invalidResponse()
     : code = null,
       retryAfterSeconds = null,
+      resetsAt = null,
+      limitKind = null,
       super(message: 'The server sent an unexpected response.');
+
+  /// The daily limit of one kind is used up.
+  bool get isDailyLimit => code == ApiErrorCodes.dailyLimitReached;
 
   /// Status and code only, never [message] (see [AppException.toString]).
   @override

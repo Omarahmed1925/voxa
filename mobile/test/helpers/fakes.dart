@@ -140,6 +140,8 @@ class FakeAuthRemoteDataSource implements AuthRemoteDataSource {
   Future<AuthSession> Function(RegisterRequest request)? onRegister;
   Future<User> Function()? onGetCurrentUser;
   Future<void> Function(String refreshToken)? onLogout;
+  Future<void> Function(String password)? onDeleteAccount;
+  final List<String> deleteAccountCalls = [];
 
   final List<LoginRequest> loginCalls = [];
   final List<RegisterRequest> registerCalls = [];
@@ -177,6 +179,12 @@ class FakeAuthRemoteDataSource implements AuthRemoteDataSource {
   Future<void> logout(String refreshToken) {
     logoutCalls.add(refreshToken);
     return (onLogout ?? (_) async {})(refreshToken);
+  }
+
+  @override
+  Future<void> deleteAccount(String password) {
+    deleteAccountCalls.add(password);
+    return (onDeleteAccount ?? (_) async {})(password);
   }
 }
 

@@ -17,6 +17,12 @@ enum AppButtonVariant {
 
   /// Filled error color: an action that destroys data ("Delete").
   destructive,
+
+  /// Outlined, error-colored text and border: the entry point to a
+  /// destructive flow whose confirmation carries the filled [destructive]
+  /// verb (e.g. Profile's "Delete account" opening its dialog). Proposed for
+  /// DESIGN_SYSTEM.md (job 008 round 2).
+  destructiveOutlined,
 }
 
 /// The app's text button. While [loading] it ignores taps, keeps its colors
@@ -64,6 +70,14 @@ class AppButton extends StatelessWidget {
     this.loading = false,
   }) : variant = AppButtonVariant.destructive;
 
+  const AppButton.destructiveOutlined({
+    super.key,
+    required this.label,
+    required this.onPressed,
+    this.icon,
+    this.loading = false,
+  }) : variant = AppButtonVariant.destructiveOutlined;
+
   static const String loadingValue = 'In progress';
 
   final String label;
@@ -85,6 +99,10 @@ class AppButton extends StatelessWidget {
       ),
       AppButtonVariant.tertiary => (Colors.transparent, scheme.primary),
       AppButtonVariant.destructive => (scheme.error, scheme.onError),
+      AppButtonVariant.destructiveOutlined => (
+        Colors.transparent,
+        scheme.error,
+      ),
     };
     // While loading the button is inert but keeps its enabled look.
     final ButtonStyle? loadingStyle = loading
@@ -99,8 +117,17 @@ class AppButton extends StatelessWidget {
             foregroundColor: foreground,
           )
         : null;
+    final outlinedStyle = variant == AppButtonVariant.destructiveOutlined
+        ? OutlinedButton.styleFrom(
+            foregroundColor: foreground,
+            side: BorderSide(
+              color: onPressed == null ? scheme.outline : foreground,
+            ),
+          )
+        : null;
+    final variantStyle = destructiveStyle ?? outlinedStyle;
     // The loading colors win over the variant's disabled colors.
-    final style = loadingStyle?.merge(destructiveStyle) ?? destructiveStyle;
+    final style = loadingStyle?.merge(variantStyle) ?? variantStyle;
     final VoidCallback? effectiveOnPressed = loading ? null : onPressed;
     final child = _ButtonContent(label: label, icon: icon, loading: loading);
 
@@ -111,6 +138,11 @@ class AppButton extends StatelessWidget {
         child: child,
       ),
       AppButtonVariant.secondary => FilledButton.tonal(
+        onPressed: effectiveOnPressed,
+        style: style,
+        child: child,
+      ),
+      AppButtonVariant.destructiveOutlined => OutlinedButton(
         onPressed: effectiveOnPressed,
         style: style,
         child: child,

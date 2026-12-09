@@ -11,9 +11,11 @@ import 'package:voxa/domain/models/chat_exchange.dart';
 import 'package:voxa/domain/models/chat_stream_event.dart';
 import 'package:voxa/domain/models/message.dart';
 import 'package:voxa/domain/models/message_page.dart';
+import 'package:voxa/domain/models/usage.dart';
 import 'package:voxa/presentation/providers/conversations_view_model.dart'
     show LoadMoreStatus;
 import 'package:voxa/presentation/providers/feature_flags_view_model.dart';
+import 'package:voxa/presentation/providers/usage_view_model.dart';
 
 export 'package:voxa/presentation/providers/conversations_view_model.dart'
     show LoadMoreStatus;
@@ -46,6 +48,8 @@ class PendingMessage {
     this.failure,
     this.partialReply,
     this.retryAfterSeconds,
+    this.limitResetsAt,
+    this.limitKind,
   });
 
   final String localId;
@@ -64,8 +68,22 @@ class PendingMessage {
   /// stored); `null` when it failed before any text.
   final String? partialReply;
 
-  /// AI busy with a server hint: Retry stays disabled this long.
+  /// AI busy with a server hint, or one of our short limits (one reply at a
+  /// time, an image in progress): Retry stays disabled this long.
   final int? retryAfterSeconds;
+
+  /// The daily limit was reached: when it resets (UTC). Retry stays disabled
+  /// until then; the text is kept.
+  final DateTime? limitResetsAt;
+
+  /// Which daily limit: [ApiErrorCodes.limitChat] or
+  /// [ApiErrorCodes.limitImage] (`null` if the server did not say).
+  final String? limitKind;
+
+  /// Failed on the daily limit (a calm note, not an error).
+  bool get limitReached => limitResetsAt != null;
+
+  bool get imageLimit => limitKind == ApiErrorCodes.limitImage;
 
   bool get failed => failure != null;
 
@@ -439,6 +457,8 @@ class ChatViewModel extends AsyncNotifier<ChatState> {
     });
     _reply.clear();
     _replyText.value = '';
+    // A counted action (also a replay): the Profile's counts stay true.
+    ref.read(usageProvider.notifier).countedActionFinished();
   }
 
   void _onFailed(PendingMessage pending, AppException error) {
@@ -450,7 +470,13 @@ class ChatViewModel extends AsyncNotifier<ChatState> {
       return;
     }
     final code = error is ServerException ? error.code : null;
-    final busy = code == ApiErrorCodes.aiProviderBusy;
+    final busy =
+        code == ApiErrorCodes.aiProviderBusy ||
+        code == ApiErrorCodes.tooManyStreams ||
+        code == ApiErrorCodes.imageInProgress;
+    final limit = error is ServerException && error.isDailyLimit ? error : null;
+    // Whether or not anything was counted, the counts are read again.
+    ref.read(usageProvider.notifier).countedActionFinished();
     if (code == ApiErrorCodes.imageGenerationDisabled) {
       // The server turned images off: hide image UI until it says otherwise.
       unawaited(ref.read(featureFlagsProvider.notifier).refresh());
@@ -470,8 +496,18 @@ class ChatViewModel extends AsyncNotifier<ChatState> {
         retryAfterSeconds: busy && error is ServerException
             ? error.retryAfterSeconds
             : null,
+        limitResetsAt: limit == null ? null : _resetsAt(limit),
+        limitKind: limit?.limitKind,
       ),
     );
+  }
+
+  DateTime _resetsAt(ServerException limit) {
+    final now = ref.read(clockProvider)();
+    final wait = limit.retryAfterSeconds;
+    return limit.resetsAt ??
+        (wait == null ? nextUtcMidnight(now) : now.add(Duration(seconds: wait)))
+            .toUtc();
   }
 
   PendingMessage? _pending(String localId) {

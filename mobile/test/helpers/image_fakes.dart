@@ -7,12 +7,14 @@ import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:voxa/core/di/providers.dart';
 import 'package:voxa/core/error/app_exception.dart';
 import 'package:voxa/data/data_sources/image_remote_data_source.dart';
+import 'package:voxa/data/data_sources/usage_remote_data_source.dart';
 import 'package:voxa/domain/models/chat_exchange.dart';
 import 'package:voxa/domain/models/chat_stream_event.dart';
 import 'package:voxa/domain/models/conversation.dart';
 import 'package:voxa/domain/models/feature_flags.dart';
 import 'package:voxa/domain/models/gallery_image.dart';
 import 'package:voxa/domain/models/message.dart';
+import 'package:voxa/domain/models/usage.dart';
 import 'package:voxa/presentation/providers/feature_flags_view_model.dart';
 
 import 'chat_fakes.dart';
@@ -41,13 +43,18 @@ Message imageMessage(int n, {String? prompt}) => Message(
 );
 
 /// In-memory `/me/usage` and `/images` with keyset pages and hooks.
-class FakeImageRemoteDataSource implements ImageRemoteDataSource {
+class FakeImageRemoteDataSource
+    implements ImageRemoteDataSource, UsageRemoteDataSource {
   FakeImageRemoteDataSource({
     this.flags = const FeatureFlags(imageGenerationEnabled: true),
     List<GalleryImage>? images,
   }) : stored = [...?images];
 
   FeatureFlags flags;
+
+  /// The counts `/me/usage` answers with (the flag comes from [flags]).
+  UsageCount chat = const UsageCount(used: 0, limit: 30);
+  UsageCount image = const UsageCount(used: 0, limit: 5);
 
   /// Newest first, like the server.
   final List<GalleryImage> stored;
@@ -57,10 +64,22 @@ class FakeImageRemoteDataSource implements ImageRemoteDataSource {
   Future<GalleryPage> Function(String? before)? onPage;
 
   @override
-  Future<FeatureFlags> featureFlags() {
+  Future<Usage> usage() async {
     flagCalls++;
-    return onFlags?.call() ?? Future.value(flags);
+    final current = await (onFlags?.call() ?? Future.value(flags));
+    return Usage(
+      imageGenerationEnabled: current.imageGenerationEnabled,
+      resetsAt: DateTime.utc(2026, 12, 8),
+      chat: chat,
+      image: image,
+    );
   }
+
+  /// Both data source overrides (`/me/usage` and `/images`).
+  List<Override> get overrides => [
+    imageRemoteDataSourceProvider.overrideWithValue(this),
+    usageRemoteDataSourceProvider.overrideWithValue(this),
+  ];
 
   @override
   Future<GalleryPage> images({String? before, required int size}) {

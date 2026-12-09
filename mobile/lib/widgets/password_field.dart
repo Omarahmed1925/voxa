@@ -13,6 +13,9 @@ class PasswordField extends StatefulWidget {
     this.textInputAction = TextInputAction.done,
     this.onFieldSubmitted,
     this.enabled = true,
+    this.onChanged,
+    this.autofocus = false,
+    this.errorText,
   });
 
   final TextEditingController controller;
@@ -25,6 +28,12 @@ class PasswordField extends StatefulWidget {
   final TextInputAction textInputAction;
   final ValueChanged<String>? onFieldSubmitted;
   final bool enabled;
+  final ValueChanged<String>? onChanged;
+  final bool autofocus;
+
+  /// A server-side error shown on the field (e.g. a wrong password) until the
+  /// caller clears it; it wins over the validator's message.
+  final String? errorText;
 
   @override
   State<PasswordField> createState() => _PasswordFieldState();
@@ -45,6 +54,9 @@ class _PasswordFieldState extends State<PasswordField> {
       autofillHints: widget.autofillHints,
       textInputAction: widget.textInputAction,
       onFieldSubmitted: widget.onFieldSubmitted,
+      onChanged: widget.onChanged,
+      autofocus: widget.autofocus,
+      forceErrorText: widget.errorText,
       validator: widget.validator,
       decoration: InputDecoration(
         labelText: widget.label,

@@ -11,6 +11,7 @@ import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -20,16 +21,23 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-/** Public endpoints: none of them needs, or looks at, an access token. */
+/**
+ * Public endpoints: none of them needs, or looks at, an access token. Login and register count against the client
+ * IP's attempts ({@link LoginThrottle}); refresh and logout are not throttled.
+ */
 @RestController
 @RequestMapping(path = "/api/v1/auth", produces = MediaType.APPLICATION_JSON_VALUE)
 @Tag(name = "Auth", description = "Register, log in, refresh tokens, log out")
 public class AuthController {
 
     private final AuthService authService;
+    private final LoginThrottle throttle;
+    private final ClientIpResolver clientIpResolver;
 
-    public AuthController(AuthService authService) {
+    public AuthController(AuthService authService, LoginThrottle throttle, ClientIpResolver clientIpResolver) {
         this.authService = authService;
+        this.throttle = throttle;
+        this.clientIpResolver = clientIpResolver;
     }
 
     @PostMapping(path = "/register", consumes = MediaType.APPLICATION_JSON_VALUE)
@@ -41,7 +49,11 @@ public class AuthController {
             content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     @ApiResponse(responseCode = "409", description = "EMAIL_TAKEN: the email exists (in any letter case)",
             content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
-    public AuthResponse register(@Valid @RequestBody RegisterRequest request) {
+    @ApiResponse(responseCode = "429", description = "RATE_LIMITED: too many attempts from this address; wait "
+            + "Retry-After seconds",
+            content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+    public AuthResponse register(@Valid @RequestBody RegisterRequest request, HttpServletRequest http) {
+        throttle.attemptFromIp(clientIpResolver.resolve(http));
         return authService.register(request);
     }
 
@@ -55,7 +67,12 @@ public class AuthController {
     @ApiResponse(responseCode = "401", description = "INVALID_CREDENTIALS: unknown email or wrong password "
             + "(the response does not say which)",
             content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
-    public AuthResponse login(@Valid @RequestBody LoginRequest request) {
+    @ApiResponse(responseCode = "429", description = "RATE_LIMITED: too many failed attempts for this email (locked, "
+            + "even with the right password) or too many attempts from this address; wait Retry-After seconds. The "
+            + "same for known and unknown emails",
+            content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+    public AuthResponse login(@Valid @RequestBody LoginRequest request, HttpServletRequest http) {
+        throttle.attemptFromIp(clientIpResolver.resolve(http));
         return authService.login(request);
     }
 

@@ -47,6 +47,10 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
         content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
 public class MessageController {
 
+    /** Stage 8 limits of /chat and /chat/stream (checked after 404 and the replay, before any AI call or write). */
+    private static final String LIMITS_429 = "DAILY_LIMIT_REACHED (kind CHAT, resetsAt = next 00:00 UTC) or, "
+            + "streams only, TOO_MANY_STREAMS (2 per user): wait Retry-After seconds. A replay is never limited";
+
     private final ChatService chatService;
     private final ChatStreamService chatStreamService;
 
@@ -83,6 +87,9 @@ public class MessageController {
     @ApiResponse(responseCode = "400", description = "VALIDATION_ERROR: blank, over 4000 characters, control "
             + "characters other than newline and tab, malformed JSON, or malformed id",
             content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+    @ApiResponse(responseCode = "429", description = LIMITS_429,
+            headers = @Header(name = "Retry-After", description = "Seconds", schema = @Schema(type = "integer")),
+            content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     @ApiResponse(responseCode = "502", description = "AI_PROVIDER_ERROR: the assistant could not answer",
             content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     @ApiResponse(responseCode = "503", description = "AI_PROVIDER_BUSY: try again after Retry-After seconds",
@@ -102,6 +109,10 @@ public class MessageController {
     @ApiResponse(responseCode = "200", description = "The event stream",
             content = @Content(mediaType = MediaType.TEXT_EVENT_STREAM_VALUE))
     @ApiResponse(responseCode = "400", description = "VALIDATION_ERROR: as /chat",
+            content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+                    schema = @Schema(implementation = ErrorResponse.class)))
+    @ApiResponse(responseCode = "429", description = LIMITS_429,
+            headers = @Header(name = "Retry-After", description = "Seconds", schema = @Schema(type = "integer")),
             content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
                     schema = @Schema(implementation = ErrorResponse.class)))
     @ApiResponse(responseCode = "503", description = "AI_PROVIDER_BUSY: too many streams right now; try again after "

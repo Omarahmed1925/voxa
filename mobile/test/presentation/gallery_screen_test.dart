@@ -51,7 +51,7 @@ Future<void> pumpGallery(
   images = FakeImages(image: image);
   final container = ProviderContainer(
     overrides: [
-      imageRemoteDataSourceProvider.overrideWithValue(remote),
+      ...remote.overrides,
       conversationRemoteDataSourceProvider.overrideWithValue(conversations),
       tokenStorageProvider.overrideWithValue(InMemoryTokenStorage()),
       ...images.overrides,

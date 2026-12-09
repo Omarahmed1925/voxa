@@ -14,8 +14,8 @@ The app never talks to the AI provider directly. The Gemini API key lives only o
 | 4 | Non-streaming Gemini chat + Assistant screen with text input | Done |
 | 5 | Voice input (STT) + TTS replies | Done |
 | 6 | Streaming chat via SSE | Done |
-| 7 | Image generation (feature-flagged) + `/assist` intent routing + Gallery | Pending |
-| 8 | Rate limiting + usage screen | Pending |
+| 7 | Image generation (feature-flagged) + `/assist` intent routing + Gallery | Done |
+| 8 | Daily limits, login throttling, stream cap, Profile usage screen, account deletion | Done |
 | 9 | Tests, CI, README, polish | Pending |
 
 ## Screenshots
@@ -101,6 +101,9 @@ To see every voice state without a microphone: `flutter run -t lib/dev/main_voic
 | `POST /api/v1/auth/refresh` `{refreshToken}` | public | 200 new pair | 400, 401 `TOKEN_EXPIRED` / `TOKEN_INVALID` |
 | `POST /api/v1/auth/logout` `{refreshToken}` | public | 204 (idempotent) | 400 |
 | `GET /api/v1/me` | `Authorization: Bearer <accessToken>` | 200 `{id, email, displayName, createdAt}` | 401 `UNAUTHORIZED` / `TOKEN_EXPIRED` / `TOKEN_INVALID` |
+| `DELETE /api/v1/me` `{password}` | Bearer | 204: the account and all its data (conversations, messages, images and their files, usage, sessions) are gone | 400, 401, 403 `PASSWORD_INCORRECT`, 429 `RATE_LIMITED` |
+| `GET /api/v1/me/usage` | Bearer | 200 `{imageGenerationEnabled, date, resetsAt, chat:{used,limit}, image:{used,limit}}` (UTC day) | 401 |
+| `GET /account-deletion` | public | HTML page for the Play Console "delete account" URL: how to delete in the app, what is deleted, the support email | |
 
 ```bash
 curl -s -X POST localhost:8080/api/v1/auth/register -H 'Content-Type: application/json'   -d '{"email":"omar@example.com","password":"s3cretpass","displayName":"Omar"}'
@@ -117,7 +120,12 @@ Security decisions (stage 2):
 - Login never reveals whether an email exists: both failures return the same 401, and the unknown-email path still runs a BCrypt check.
 - There is no refresh grace window. A client that loses a refresh response and retries with the old token ends all its sessions; the app's single-flight refresh keeps this rare.
 - Rotating `JWT_SECRET` invalidates all access tokens (clients refresh); refresh tokens are not affected because they are not JWTs.
-- Account lockout is deferred to stage 8 rate limiting: per-account lockout would let anyone lock out any user.
+- Login throttling (stage 8): 5 wrong passwords for one email within 15 minutes lock that email for 15 minutes (429 `RATE_LIMITED` with `Retry-After`, even with the right password). The state is in Postgres (`login_failures`, keyed on an HMAC-SHA-256 of the email under a key derived from `JWT_SECRET`, for every email whether or not it has an account, so responses never reveal one); each attempt is reserved atomically before the password is checked, so parallel guesses cannot get past the limit. A lock can be triggered by anyone who knows the email: it ends on its own and only blocks login for 15 minutes. A second, in-memory limit counts login and register attempts per client address (20 per 15 minutes; IPv6 per /64 and per /48). It never refuses an address it has no record for; when its table is full it drops the least used window.
+- Account deletion asks for the password and shares the same lock. Tokens issued before the deletion are refused at once.
+
+## Daily limits (stage 8)
+
+Every user gets `LIMIT_CHAT_PER_DAY` (30) chat replies and `LIMIT_IMAGE_PER_DAY` (5) images per UTC day; counts restart at 00:00 UTC. Over a limit the API answers 429 `DAILY_LIMIT_REACHED` with `Retry-After` (seconds to the reset), `resetsAt` and `kind` (`CHAT` or `IMAGE`) before any AI call. A call counts once the AI answered: a stored reply or image (also when a duplicate send with the same `clientMessageId` had stored the turn first), and a stream the client left after at least one `delta` reached it. AI errors, blocked or empty answers, our deadline, a deleted conversation, a client that leaves before any `delta`, and replays of a completed `clientMessageId` cost nothing. A user may run `CHAT_MAX_STREAMS_PER_USER` (2) AI text calls at once, streamed or not (`/chat`, `/chat/stream`, `/assist`, `/assist/stream`; 429 `TOO_MANY_STREAMS`, `Retry-After: 3`), and one paid image at a time (429 `IMAGE_IN_PROGRESS`). `/assist` refuses with 429 before its intent classification when both limits are used up. The stream and image caps and the per-address login limit are in memory, per backend instance (Voxa runs on one node). The Profile screen shows today's counts and when they reset.
 
 ## Conversations
 
@@ -191,7 +199,15 @@ CI (`.github/workflows/ci.yml`) runs the same commands on every push and pull re
 | `GEMINI_IMAGE_TIMEOUT` | *(unset, default `PT60S`)* | backend | Optional read timeout of one image call |
 | `GEMINI_INTENT_TIMEOUT` | *(unset, default `PT10S`)* | backend | Optional read timeout of the `/assist` classification; on timeout the message is answered as text |
 | `CHAT_STREAM_IMAGE_DEADLINE` | *(unset, default `PT180S`)* | backend | Optional cap on a streamed image turn (classify + image call + one retry); the image is still stored if it passes |
-| `IMAGE_GENERATION_ENABLED` | `false` | backend | Needs billing (no free tier for image models). There are no daily image limits until stage 8, so keep it `false` on any shared deployment |
+| `IMAGE_GENERATION_ENABLED` | `false` | backend | Needs billing (no free tier for image models). Each user can create at most `LIMIT_IMAGE_PER_DAY` images a day, so the cost per user is capped |
+| `LIMIT_CHAT_PER_DAY` | *(unset, default `30`)* | backend | Chat replies per user per UTC day |
+| `LIMIT_IMAGE_PER_DAY` | *(unset, default `5`)* | backend | Images per user per UTC day |
+| `LIMIT_IMAGES_IN_FLIGHT_PER_USER` | *(unset, default `1`)* | backend | Paid image calls one user may run at once (429 `IMAGE_IN_PROGRESS`) |
+| `CHAT_MAX_STREAMS_PER_USER` | *(unset, default `2`)* | backend | AI text calls (streamed or not) one user may run at once (429 `TOO_MANY_STREAMS`) |
+| `AUTH_MAX_FAILURES` / `AUTH_FAILURE_WINDOW` / `AUTH_LOCK_DURATION` | *(unset: `5`, `PT15M`, `PT15M`)* | backend | Per-email login lock |
+| `AUTH_IP_MAX_ATTEMPTS` / `AUTH_IP48_MAX_ATTEMPTS` / `AUTH_IP_WINDOW` | *(unset: `20`, `100`, `PT15M`)* | backend | Login and register attempts per client address (IPv6: per /64 and per /48) |
+| `AUTH_TRUSTED_PROXY_HEADER` | *(empty)* | backend | Only behind a reverse proxy that sets it (e.g. `X-Real-IP`); empty = the socket peer. Never set it when clients can reach the backend directly |
+| `VOXA_SUPPORT_EMAIL` | *(empty)* | backend | Shown on `GET /account-deletion`. Required in the `prod` profile (startup fails when blank) |
 | `MAX_IMAGE_BYTES` | *(unset, default `8MB`)* | backend | Optional cap on one decoded image from the provider |
 
 `docker-compose.yml` passes these to the backend as `DB_HOST=postgres`, `DB_PORT=5432`, `DB_NAME`, `DB_USERNAME`, `DB_PASSWORD` and `UPLOADS_DIR=/app/uploads`.
@@ -203,13 +219,13 @@ The backend refuses to start when `JWT_SECRET` or a database variable is missing
 1. Sign in at https://aistudio.google.com and create an API key (Get API key).
 2. Put it in `.env` as `GEMINI_API_KEY=...` (never commit `.env`), keep `GEMINI_CHAT_MODEL` at a current stable id, and restart the backend.
 3. The key is sent only in the `x-goog-api-key` header, never in a URL, log line or error body. The mobile app never sees it.
-4. Images (stage 7) need billing on the Google Cloud project of the key: image models have no free tier. Turn on billing, then set `IMAGE_GENERATION_ENABLED=true`. Until stage 8 adds the daily limit (5 images per user per day) nothing caps the cost, so keep the flag `false` unless you watch the bill. Without billing the app hides image actions and the Gallery says image generation is coming soon. For screenshots without a key, run the backend with the `dev,dev-fake-ai` profiles: it returns bundled sample images.
+4. Images (stage 7) need billing on the Google Cloud project of the key: image models have no free tier. Turn on billing, then set `IMAGE_GENERATION_ENABLED=true`. The daily limit (`LIMIT_IMAGE_PER_DAY`, 5 images per user) caps the cost per user; still watch the bill, since every new account gets its own allowance. Without billing the app hides image actions and the Gallery says image generation is coming soon. For screenshots without a key, run the backend with the `dev,dev-fake-ai` profiles: it returns bundled sample images.
 
 ## Pending before release
 
 - Privacy: conversation titles and message content are stored on our server, and messages are sent to Google Gemini for processing (data shared with a third party). Cover this in the privacy policy, the Play Data Safety form and the App Store App Privacy labels.
 - AI-generated content (Google Play AI-content policy, Apple 1.2): add an in-app way to report or flag an assistant reply **and a generated image**, and a consent / notice that messages and image prompts are processed by an AI provider (Google Gemini), before release. Not built yet. Image moderation relies on Gemini's safety filters; blocked results are shown as "couldn't create" errors. Declare generative AI text and image output in the content rating.
-- Generated images are stored on our server (`uploads` volume) for as long as their conversation. Deleting a conversation deletes its images; account deletion must delete image files too. Declare user-generated images in the Play Data Safety form. A sweep for orphaned files is not built.
+- Generated images are stored on our server (`uploads` volume) for as long as their conversation. Deleting a conversation deletes its images; account deletion deletes the image files too (after the database commit, best effort; a file that cannot be removed is logged without its path). Declare user-generated images in the Play Data Safety form. A sweep for orphaned files is not built.
 
 - Voice (stage 5), owner decisions before release:
   - Speech recognition is done by the platform, not by Voxa. On Android the app asks for the on-device recognizer (Android 12+, when the device has one for the language) and otherwise uses the default recognizer, which Android documents as "likely to stream audio to remote servers" (Google on most devices). On iOS the app uses Apple's standard recognizer (`SFSpeechRecognizer`), which may send audio to Apple; on-device-only is not requested because the plugin cannot check support before listening. The iOS permission text says so.
@@ -217,11 +233,10 @@ The backend refuses to start when `JWT_SECRET` or a database variable is missing
   - Replies are spoken by the system text-to-speech engine. No source found says where engines synthesize, so make no on-device claim.
   - Play Data safety: Google's form does not say whether audio streamed by an OS speech service counts as "collected" by the app ("Voice or sound recordings"). Decide and declare it, and cover it in the privacy policy and App Store privacy labels.
   - iOS voice is configured (usage strings, permissions) but not built or tested: there is no macOS host. flutter_tts is CocoaPods-only (no Swift package), so the iOS build falls back to CocoaPods for it.
-- In-app account deletion (required by the App Store and Google Play once accounts exist), planned for a later stage (proposed: stage 8 Profile screen, `DELETE /api/v1/me`).
+- Account deletion is in the app (Profile, Delete account). For the Play Console "delete account" URL use `https://<backend host>/account-deletion` and set `VOXA_SUPPORT_EMAIL`.
 - Privacy policy and the Play Data Safety / App Store App Privacy declarations (email and display name are collected).
 - Cleanup job for expired and revoked refresh tokens.
-- Rate limiting / brute-force protection (stage 8).
-- Per-user chat limit (stage 8, `DAILY_LIMIT_REACHED`): `POST /chat` and `/chat/stream` have no per-user cap yet. Each call costs a paid Gemini request; a non-streamed one can hold a server thread for about 61 s, a stream one of 32 stream workers for up to 120 s. It must land before any public deployment.
+- Limits are per account: someone who creates many accounts gets many allowances. Sign-up has only the per-address limit (no email confirmation or CAPTCHA); revisit before a public launch.
 - App Review demo account (a working login for Apple and Google reviewers, provided in the store submission notes).
 - Release signing with an upload key (Play App Signing); release builds are currently signed with the debug key from the Flutter template.
 - HTTPS for release builds; require `SPRING_PROFILES_ACTIVE=prod` explicitly (the default `dev` profile accepts the placeholder secret).

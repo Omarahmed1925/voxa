@@ -2,8 +2,9 @@ package com.omar.voxa.message;
 
 import com.omar.voxa.common.error.ConversationNotFoundException;
 import com.omar.voxa.config.FeatureFlags;
-import com.omar.voxa.image.ValidatedImage;
 import com.omar.voxa.message.dto.ChatResponse;
+import com.omar.voxa.usage.InFlightLimits;
+import com.omar.voxa.usage.UsageService;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -19,6 +20,14 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
  *       IMAGE decision fails the request like {@code /image}; it never falls back to text.</li>
  * </ul>
  * Logs carry the decision and ids only.
+ *
+ * <p>Daily limits (spec 008): the classification is free; the resolved intent consumes its own kind (IMAGE an image
+ * unit, TEXT a chat unit). An IMAGE turn over its limit answers 429 DAILY_LIMIT_REACHED (kind IMAGE), never text.
+ * Before the classification call, in both variants (round 2, security review): one of the user's reply slots (429
+ * TOO_MANY_STREAMS, shared with /chat and the streams), then a request whose chat and image limits are both used up is
+ * refused with a JSON 429 DAILY_LIMIT_REACHED (kind CHAT), so a user with nothing left cannot trigger paid
+ * classifications. Otherwise the streamed variant decides after the response started, so an over-limit kind arrives
+ * as an {@code error} event.
  */
 @Service
 public class AssistService {
@@ -35,14 +44,16 @@ public class AssistService {
     private final ChatStreamService chatStreamService;
     private final ImageTurnService imageTurnService;
     private final IntentClassifier intentClassifier;
+    private final UsageService usageService;
 
     public AssistService(FeatureFlags featureFlags, ChatService chatService, ChatStreamService chatStreamService,
-            ImageTurnService imageTurnService, IntentClassifier intentClassifier) {
+            ImageTurnService imageTurnService, IntentClassifier intentClassifier, UsageService usageService) {
         this.featureFlags = featureFlags;
         this.chatService = chatService;
         this.chatStreamService = chatStreamService;
         this.imageTurnService = imageTurnService;
         this.intentClassifier = intentClassifier;
+        this.usageService = usageService;
     }
 
     /** @param content already stripped and validated */
@@ -54,13 +65,19 @@ public class AssistService {
         if (turn.replay() != null) {
             return turn.replay();
         }
-        Intent intent = intentClassifier.classify(content);
-        log.info("Assist for conversation {}: {}", conversationId, intent);
-        if (intent == Intent.IMAGE) {
-            ValidatedImage image = imageTurnService.generate(conversationId, content);
-            return imageTurnService.store(userId, conversationId, content, clientMessageId, image);
+        InFlightLimits.Slot slot = chatService.acquireReply(userId);
+        try {
+            usageService.requireAnyLeft(userId);
+            Intent intent = intentClassifier.classify(content);
+            log.info("Assist for conversation {}: {}", conversationId, intent);
+            if (intent == Intent.IMAGE) {
+                ImageTurnService.Ticket ticket = imageTurnService.begin(userId);
+                return imageTurnService.complete(ticket, userId, conversationId, content, clientMessageId);
+            }
+            return chatService.answer(userId, conversationId, content, clientMessageId, turn);
+        } finally {
+            slot.release();
         }
-        return chatService.answer(userId, conversationId, content, clientMessageId, turn);
     }
 
     /**
@@ -78,22 +95,36 @@ public class AssistService {
             Intent intent = intentClassifier.classify(content);
             log.info("Assist stream for conversation {}: {}", conversationId, intent);
             if (intent == Intent.IMAGE) {
-                sink.event("pending", Pending.IMAGE);
+                // Slot and unit before the pending event: a refused turn is one error event.
+                ImageTurnService.Ticket ticket = imageTurnService.begin(userId);
+                try {
+                    sink.event("pending", Pending.IMAGE);
+                } catch (RuntimeException ex) {
+                    ticket.close();
+                    throw ex;
+                }
                 // Generated and stored on a detached thread: a client that leaves (or the deadline) stops only the
                 // wait, so returning to the chat shows the paid image and a retry with the same clientMessageId
-                // replays it instead of generating again.
+                // replays it instead of generating again. The ticket (slot and unit) ends with that work, so a retry
+                // sent meanwhile gets IMAGE_IN_PROGRESS instead of paying for a second image.
                 ChatResponse stored;
                 try {
-                    stored = sink.paid(() -> imageTurnService.store(userId, conversationId, content, clientMessageId,
-                            imageTurnService.generate(conversationId, content)));
+                    stored = sink.paid(() -> imageTurnService.complete(ticket, userId, conversationId, content,
+                            clientMessageId), ticket::close);
                 } catch (ConversationNotFoundException ex) {
                     return () -> {
                         throw ex;
                     };
                 }
-                return () -> stored;
+                return () -> new ChatService.Stored(stored, true);
             }
+            sink.hold(chatStreamService.reserveChat(userId));
             return chatStreamService.textReply(userId, conversationId, content, clientMessageId, history, sink);
+        }, () -> {
+            // Before streaming (the reply slot is held): only a request that cannot succeed whatever the intent is
+            // refused here.
+            usageService.requireAnyLeft(userId);
+            return null;
         });
     }
 }

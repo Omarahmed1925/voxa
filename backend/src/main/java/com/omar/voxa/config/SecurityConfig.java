@@ -1,6 +1,7 @@
 package com.omar.voxa.config;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.omar.voxa.security.ActiveUserCheck;
 import com.omar.voxa.security.JwtAuthenticationFilter;
 import com.omar.voxa.security.JwtProperties;
 import com.omar.voxa.security.JwtService;
@@ -40,7 +41,7 @@ public class SecurityConfig {
 
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http, JwtService jwtService, ObjectMapper objectMapper,
-                                                   Clock clock) throws Exception {
+                                                   Clock clock, ActiveUserCheck activeUserCheck) throws Exception {
         SecurityErrorWriter errorWriter = new SecurityErrorWriter(objectMapper, clock);
         http
                 // Bearer tokens in a header, no cookies: there is no ambient credential for CSRF to abuse.
@@ -61,6 +62,8 @@ public class SecurityConfig {
                         .dispatcherTypeMatchers(DispatcherType.ASYNC, DispatcherType.ERROR).permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/auth/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/health").permitAll()
+                        // The public account-deletion page for the Google Play listing (spec 008 AC24).
+                        .requestMatchers(HttpMethod.GET, "/account-deletion").permitAll()
                         .requestMatchers(SWAGGER_PATHS).permitAll()
                         // Container error forwards must not be turned into 401s.
                         .requestMatchers("/error").permitAll()
@@ -69,7 +72,8 @@ public class SecurityConfig {
                         .authenticationEntryPoint(new RestAuthenticationEntryPoint(errorWriter))
                         .accessDeniedHandler(new RestAccessDeniedHandler(errorWriter)))
                 // Not a bean on purpose: a Filter bean would also be registered as a servlet filter and run twice.
-                .addFilterBefore(new JwtAuthenticationFilter(jwtService), UsernamePasswordAuthenticationFilter.class);
+                .addFilterBefore(new JwtAuthenticationFilter(jwtService, activeUserCheck),
+                        UsernamePasswordAuthenticationFilter.class);
         return http.build();
     }
 }

@@ -43,15 +43,17 @@ public class AuthService {
     private final JwtService jwtService;
     private final PasswordEncoder passwordEncoder;
     private final Clock clock;
+    private final LoginThrottle throttle;
     private final String dummyHash;
 
     public AuthService(UserRepository userRepository, RefreshTokenService refreshTokenService, JwtService jwtService,
-                       PasswordEncoder passwordEncoder, Clock clock) {
+                       PasswordEncoder passwordEncoder, Clock clock, LoginThrottle throttle) {
         this.userRepository = userRepository;
         this.refreshTokenService = refreshTokenService;
         this.jwtService = jwtService;
         this.passwordEncoder = passwordEncoder;
         this.clock = clock;
+        this.throttle = throttle;
         // Encoded once with the real encoder, so the dummy check has the same work factor as real hashes.
         this.dummyHash = passwordEncoder.encode(DUMMY_PASSWORD);
     }
@@ -75,19 +77,30 @@ public class AuthService {
         return issueTokens(user);
     }
 
-    /** @throws InvalidCredentialsException unknown email or wrong password; identical in both cases */
+    /**
+     * @throws InvalidCredentialsException unknown email or wrong password; identical in both cases
+     * @throws com.omar.voxa.common.error.RateLimitedException the email is locked (checked before the password, keyed on
+     *                                                         the submitted email whether or not it exists)
+     */
     public AuthResponse login(LoginRequest request) {
-        String password = request.password();
-        // BCrypt only reads 72 bytes (and Spring Security rejects more), so longer input can never match.
-        boolean tooLong = password.getBytes(StandardCharsets.UTF_8).length > AuthRules.PASSWORD_MAX_UTF8_BYTES;
-        Optional<User> found = userRepository.findByLowerEmail(request.email());
-        if (found.isEmpty() || tooLong) {
-            passwordEncoder.matches(tooLong ? DUMMY_PASSWORD : password, dummyHash);
-            throw failedLogin();
-        }
-        User user = found.get();
-        if (!passwordEncoder.matches(password, user.getPasswordHash())) {
-            throw failedLogin();
+        User user;
+        // Reserved before the password is checked, so parallel guesses cannot outrun the lock.
+        try (LoginThrottle.Attempt attempt = throttle.begin(request.email())) {
+            String password = request.password();
+            // BCrypt only reads 72 bytes (and Spring Security rejects more), so longer input can never match.
+            boolean tooLong = password.getBytes(StandardCharsets.UTF_8).length > AuthRules.PASSWORD_MAX_UTF8_BYTES;
+            Optional<User> found = userRepository.findByLowerEmail(request.email());
+            if (found.isEmpty() || tooLong) {
+                passwordEncoder.matches(tooLong ? DUMMY_PASSWORD : password, dummyHash);
+                attempt.failed();
+                throw failedLogin();
+            }
+            user = found.get();
+            if (!passwordEncoder.matches(password, user.getPasswordHash())) {
+                attempt.failed();
+                throw failedLogin();
+            }
+            attempt.succeeded();
         }
         return issueTokens(user);
     }

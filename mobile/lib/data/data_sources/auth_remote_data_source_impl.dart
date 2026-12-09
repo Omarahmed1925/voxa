@@ -1,6 +1,7 @@
 import 'package:voxa/data/api/api_call.dart';
 import 'package:voxa/data/api/web_services.dart';
 import 'package:voxa/data/data_sources/auth_remote_data_source.dart';
+import 'package:voxa/data/dto/delete_account_request_dto.dart';
 import 'package:voxa/data/dto/refresh_token_request_dto.dart';
 import 'package:voxa/data/mappers/auth_request_mapper.dart';
 import 'package:voxa/data/mappers/auth_session_mapper.dart';
@@ -37,4 +38,9 @@ class AuthRemoteDataSourceImpl implements AuthRemoteDataSource {
   @override
   Future<User> getCurrentUser() =>
       apiCall(() async => (await webServices.getMe()).toUser());
+
+  @override
+  Future<void> deleteAccount(String password) => apiCall(
+    () => webServices.deleteMe(DeleteAccountRequestDto(password: password)),
+  );
 }

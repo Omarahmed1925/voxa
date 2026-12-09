@@ -14,6 +14,31 @@ class ApiErrorCodes {
   static const String aiProviderError = 'AI_PROVIDER_ERROR';
   static const String imageGenerationDisabled = 'IMAGE_GENERATION_DISABLED';
 
+  // Stage 8 limits: every one is a 429 with Retry-After.
+  static const String dailyLimitReached = 'DAILY_LIMIT_REACHED';
+  static const String tooManyStreams = 'TOO_MANY_STREAMS';
+  static const String imageInProgress = 'IMAGE_IN_PROGRESS';
+  static const String rateLimited = 'RATE_LIMITED';
+  static const String passwordIncorrect = 'PASSWORD_INCORRECT';
+
+  /// The `kind` of a [dailyLimitReached] error.
+  static const String limitChat = 'CHAT';
+  static const String limitImage = 'IMAGE';
+
+  /// Codes whose `retryAfterSeconds` / `Retry-After` can be long (up to a day).
+  static const Set<String> limitCodes = {
+    dailyLimitReached,
+    tooManyStreams,
+    imageInProgress,
+    rateLimited,
+  };
+
+  static const String dailyLimitMessage = 'Daily limit reached.';
+  static const String tooManyStreamsMessage =
+      'One reply at a time. Try again in a moment.';
+  static const String rateLimitedMessage =
+      'Too many attempts. Try again later.';
+
   /// An image could not be made (blocked, empty or invalid result).
   static const String imageFailedMessage =
       "Couldn't create the image. Try again or describe it differently.";
@@ -34,6 +59,11 @@ class ApiErrorCodes {
     aiProviderBusy: 'AI is busy, try again in a moment',
     aiProviderError: 'The assistant could not answer. Please try again.',
     imageGenerationDisabled: "Image generation isn't available right now",
+    dailyLimitReached: dailyLimitMessage,
+    tooManyStreams: tooManyStreamsMessage,
+    imageInProgress: 'An image is still being created. Try again in a moment.',
+    rateLimited: rateLimitedMessage,
+    passwordIncorrect: 'The password is incorrect.',
   };
 
   /// The app's own text for [code], or `null` when the code has none.

@@ -11,11 +11,16 @@ import 'package:voxa/core/theme/app_motion.dart';
 import 'package:voxa/core/theme/app_radius.dart';
 import 'package:voxa/core/theme/app_sizes.dart';
 import 'package:voxa/core/theme/app_spacing.dart';
+import 'package:voxa/core/theme/status_colors.dart';
+import 'package:voxa/core/di/providers.dart';
 import 'package:voxa/core/validation/message_rules.dart';
 import 'package:voxa/presentation/images/image_bubble.dart';
 import 'package:voxa/presentation/providers/chat_view_model.dart';
 import 'package:voxa/presentation/providers/feature_flags_view_model.dart';
 import 'package:voxa/presentation/providers/tts_preference_view_model.dart';
+import 'package:voxa/domain/models/usage.dart';
+import 'package:voxa/presentation/providers/usage_view_model.dart';
+import 'package:voxa/presentation/usage/reset_time.dart';
 import 'package:voxa/presentation/providers/voice_view_model.dart';
 import 'package:voxa/presentation/screens/voice/voice_controls.dart';
 import 'package:voxa/widgets/app_dialog.dart';
@@ -60,6 +65,24 @@ class AssistantScreen extends ConsumerStatefulWidget {
   static const String notSentLabel = 'Not sent.';
   static const String sendPendingHint = 'Wait for the reply to finish';
   static String retryIn(int seconds) => 'Try again in $seconds s';
+
+  // Daily limits (spec 008 AC17): calm notes, not errors.
+  static const String limitReached = 'Daily limit reached.';
+  static String chatLimitNote(String at, String hint) =>
+      '$limitReached Replies start again at $at, $hint.';
+  static String imageLimitNote(String at, String hint) =>
+      'Daily image limit reached. Images start again at $at, $hint. '
+      'You can still chat.';
+  // When the banner above the composer already gives the reset time, the
+  // note under the turn says only what happened (one message, not two).
+  static const String chatLimitShort = '$limitReached Your message is kept.';
+  static const String imageLimitShort =
+      'Daily image limit reached. You can still chat.';
+  static String chatUsedUp(String at) =>
+      'Replies are used up for today. Images still work. Resets at $at.';
+  static String imagesUsedUp(String at) =>
+      'Images are used up for today. Chat still works. Resets at $at.';
+  static String allUsedUp(String at) => '$limitReached Resets at $at.';
   static String retryInSemantics(int seconds) =>
       'Retry available in $seconds seconds';
 
@@ -322,6 +345,7 @@ class _AssistantScreenState extends ConsumerState<AssistantScreen> {
                       onStopSpeaking: () => unawaited(_voice.stopSpeaking()),
                     ),
                   ),
+                  const _LimitBanner(),
                   _Composer(
                     imagesEnabled: ref.watch(imageGenerationEnabledProvider),
                     controller: _input,
@@ -664,8 +688,144 @@ class _FailureNote extends StatelessWidget {
   }
 }
 
+/// A daily limit stopped this turn: a calm info note (icon and text, never
+/// color alone) with the local reset time. Announced once when it appears.
+class _LimitNote extends ConsumerWidget {
+  const _LimitNote({
+    required this.resetsAt,
+    required this.image,
+    required this.alignEnd,
+  });
+
+  final DateTime resetsAt;
+  final bool image;
+  final bool alignEnd;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final now = ref.read(clockProvider)();
+    final at = resetClock(context, resetsAt);
+    final hint = resetHint(resetsAt, now);
+    final bannerKind = _limitBannerKind(ref.watch(usageProvider).value);
+    final bannerHasTime =
+        bannerKind != null && (image ? bannerKind.image : bannerKind.chat);
+    final text = switch ((image, bannerHasTime)) {
+      (true, true) => AssistantScreen.imageLimitShort,
+      (false, true) => AssistantScreen.chatLimitShort,
+      (true, false) => AssistantScreen.imageLimitNote(at, hint),
+      (false, false) => AssistantScreen.chatLimitNote(at, hint),
+    };
+    return Semantics(
+      liveRegion: true,
+      container: true,
+      label: text,
+      child: ExcludeSemantics(
+        child: Padding(
+          padding: const EdgeInsets.only(top: AppSpacing.xs),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: alignEnd
+                ? MainAxisAlignment.end
+                : MainAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(
+                Icons.schedule_outlined,
+                size: scaledIconSize(context, AppSizes.iconSm),
+                color: StatusColors.of(context).info.color,
+              ),
+              const SizedBox(width: AppSpacing.xs),
+              Flexible(
+                child: Text(
+                  text,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Which used-up kinds the banner covers (with the reset time), or `null`
+/// when it is hidden.
+({bool chat, bool image})? _limitBannerKind(Usage? usage) {
+  if (usage == null || usage.resetsAt == null) return null;
+  final chatFull = usage.chatFull;
+  final imageFull = usage.imageGenerationEnabled && usage.imageFull;
+  if (!chatFull && !imageFull) return null;
+  return (chat: chatFull, image: imageFull);
+}
+
+/// Above the composer while a daily limit is used up (from the usage
+/// counts): what still works and when the rest resets. Nothing otherwise.
+class _LimitBanner extends ConsumerWidget {
+  const _LimitBanner();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final usage = ref.watch(usageProvider).value;
+    final kind = _limitBannerKind(usage);
+    if (usage == null || kind == null) return const SizedBox.shrink();
+    final resetsAt = usage.resetsAt!;
+    final imagesOn = usage.imageGenerationEnabled;
+    final chatFull = kind.chat;
+    final imageFull = kind.image;
+    final at = resetClock(context, resetsAt);
+    final text = chatFull && imagesOn && !imageFull
+        ? AssistantScreen.chatUsedUp(at)
+        : chatFull
+        ? AssistantScreen.allUsedUp(at)
+        : AssistantScreen.imagesUsedUp(at);
+    final theme = Theme.of(context);
+    final tone = StatusColors.of(context).info;
+    return Semantics(
+      container: true,
+      liveRegion: true,
+      label: text,
+      child: ExcludeSemantics(
+        child: ColoredBox(
+          color: tone.container,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.lg,
+              vertical: AppSpacing.sm,
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(
+                  Icons.schedule_outlined,
+                  size: scaledIconSize(context, AppSizes.iconSm),
+                  color: tone.onContainer,
+                ),
+                const SizedBox(width: AppSpacing.sm),
+                Expanded(
+                  child: Text(
+                    text,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: tone.onContainer,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// Discard and Retry of a failed turn (48dp targets from the theme). On AI
-/// busy with a server hint, Retry stays disabled and counts down first.
+/// busy with a server hint (or a short limit), Retry stays disabled and
+/// counts down first; on a daily limit only Discard shows until the reset,
+/// then Retry.
 class _TurnActions extends StatefulWidget {
   const _TurnActions({
     super.key,
@@ -674,10 +834,14 @@ class _TurnActions extends StatefulWidget {
     required this.onRetry,
     required this.onDiscard,
     required this.alignEnd,
+    this.availableAt,
   });
 
   final bool retryEnabled;
   final int? retryAfterSeconds;
+
+  /// A daily limit: Retry is disabled until this moment (UTC).
+  final DateTime? availableAt;
   final VoidCallback onRetry;
   final VoidCallback onDiscard;
   final bool alignEnd;
@@ -689,11 +853,24 @@ class _TurnActions extends StatefulWidget {
 class _TurnActionsState extends State<_TurnActions> {
   static const Duration _tick = Duration(seconds: 1);
   Timer? _timer;
+  Timer? _resetTimer;
   int _wait = 0;
+  bool _beforeReset = false;
 
   @override
   void initState() {
     super.initState();
+    final availableAt = widget.availableAt;
+    if (availableAt != null) {
+      final left = availableAt.difference(DateTime.now());
+      if (left > Duration.zero) {
+        _beforeReset = true;
+        _resetTimer = Timer(left, () {
+          if (mounted) setState(() => _beforeReset = false);
+        });
+      }
+      return;
+    }
     _wait = widget.retryAfterSeconds ?? 0;
     if (_wait > 0) {
       _timer = Timer.periodic(_tick, (timer) {
@@ -706,11 +883,24 @@ class _TurnActionsState extends State<_TurnActions> {
   @override
   void dispose() {
     _timer?.cancel();
+    _resetTimer?.cancel();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
+    if (_beforeReset && widget.availableAt != null) {
+      // The note (or the banner) gives the reset time; Retry appears then.
+      return Wrap(
+        alignment: widget.alignEnd ? WrapAlignment.end : WrapAlignment.start,
+        children: [
+          TextButton(
+            onPressed: widget.onDiscard,
+            child: const Text(AssistantScreen.discardLabel),
+          ),
+        ],
+      );
+    }
     final waiting = _wait > 0;
     return Wrap(
       alignment: widget.alignEnd ? WrapAlignment.end : WrapAlignment.start,
@@ -766,14 +956,22 @@ class _PendingBubble extends StatelessWidget {
       children: [
         // Full contrast: the error row below marks the failure, not a fade.
         bubble,
-        _FailureNote(
-          text: '${AssistantScreen.notSentLabel} $failure',
-          alignEnd: true,
-        ),
+        if (pending.limitResetsAt case final resetsAt?)
+          _LimitNote(
+            resetsAt: resetsAt,
+            image: pending.imageLimit,
+            alignEnd: true,
+          )
+        else
+          _FailureNote(
+            text: '${AssistantScreen.notSentLabel} $failure',
+            alignEnd: true,
+          ),
         _TurnActions(
           key: ObjectKey(pending),
           retryEnabled: retryEnabled,
           retryAfterSeconds: pending.retryAfterSeconds,
+          availableAt: pending.limitResetsAt,
           onRetry: onRetry,
           onDiscard: onDiscard,
           alignEnd: true,

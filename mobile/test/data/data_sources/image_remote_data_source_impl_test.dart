@@ -7,7 +7,6 @@ import 'package:voxa/data/api/error_interceptor.dart';
 import 'package:voxa/data/api/web_services.dart';
 import 'package:voxa/data/data_sources/image_remote_data_source_impl.dart';
 import 'package:voxa/data/repositories/image_repo_impl.dart';
-import 'package:voxa/domain/models/feature_flags.dart';
 
 import '../../helpers/fakes.dart';
 import '../../helpers/image_fakes.dart';
@@ -36,41 +35,6 @@ Map<String, dynamic> _item(int n, {String? url}) => {
 };
 
 void main() {
-  group('feature flags (GET /me/usage)', () {
-    test('reads the flag with auth; on and off', () async {
-      for (final enabled in [true, false]) {
-        final (repo, adapter) = _repo(
-          (_) => jsonResponse(200, {'imageGenerationEnabled': enabled}),
-        );
-        final flags = await repo.featureFlags();
-        expect(flags.imageGenerationEnabled, enabled);
-        final request = adapter.requests.single;
-        expect(request.path, ApiEndpoints.usage);
-        expect(request.method, 'GET');
-        expect(request.extra[AuthInterceptor.requiresAuth], isTrue);
-      }
-    });
-
-    test('a missing or odd flag is off (fail closed); stage 8 fields are '
-        'ignored', () async {
-      for (final body in [
-        <String, Object>{},
-        {'imageGenerationEnabled': 'yes'},
-        {'imagesToday': 3},
-      ]) {
-        final (repo, _) = _repo((_) => jsonResponse(200, body));
-        expect(await repo.featureFlags(), FeatureFlags.off);
-      }
-    });
-
-    test('errors are AppExceptions', () async {
-      final (repo, _) = _repo(
-        (_) => jsonResponse(500, errorJson('INTERNAL_ERROR')),
-      );
-      await expectLater(repo.featureFlags(), throwsA(isA<ServerException>()));
-    });
-  });
-
   group('gallery (GET /images)', () {
     test('first page: size only, mapped newest first', () async {
       final (repo, adapter) = _repo(

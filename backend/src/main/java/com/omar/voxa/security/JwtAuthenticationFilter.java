@@ -29,10 +29,12 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     private static final String BEARER_PREFIX = "Bearer ";
 
     private final JwtService jwtService;
+    private final ActiveUserCheck activeUserCheck;
     private final SecurityContextHolderStrategy contextHolder = SecurityContextHolder.getContextHolderStrategy();
 
-    public JwtAuthenticationFilter(JwtService jwtService) {
+    public JwtAuthenticationFilter(JwtService jwtService, ActiveUserCheck activeUserCheck) {
         this.jwtService = jwtService;
+        this.activeUserCheck = activeUserCheck;
     }
 
     @Override
@@ -52,6 +54,9 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         }
         String token = header.substring(BEARER_PREFIX.length()).strip();
         switch (jwtService.parse(token)) {
+            case AccessTokenResult.Valid valid when !activeUserCheck.isActive(valid.userId()) ->
+                    // Signed before the account was deleted: the same 401 as any invalid token (spec 008 AC22).
+                    reject(request, ErrorCode.TOKEN_INVALID);
             case AccessTokenResult.Valid valid -> {
                 var authentication = UsernamePasswordAuthenticationToken.authenticated(
                         new AuthenticatedUser(valid.userId()), null, List.of());

@@ -38,4 +38,14 @@ public final class AiProviderBusyException extends AiProviderException {
         }
         return OptionalLong.of(Math.min(HINT_MAX_SECONDS, Math.max(HINT_MIN_SECONDS, retryAfterSeconds())));
     }
+
+    @Override
+    public OptionalLong retryAfterHeaderSeconds() {
+        return OptionalLong.of(retryAfterSeconds());
+    }
+
+    @Override
+    public OptionalLong retryAfterBodySeconds() {
+        return hintSeconds();
+    }
 }

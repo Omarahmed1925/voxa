@@ -73,7 +73,9 @@ class ChatServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new ChatService(conversations, messages, ai, Clock.fixed(T, ZoneOffset.UTC), tx);
+        service = new ChatService(conversations, messages, ai, com.omar.voxa.support.UsageFakes.allowing(),
+                com.omar.voxa.support.UsageFakes.inFlight(),
+                Clock.fixed(T, ZoneOffset.UTC), tx);
         Conversation conversation = new Conversation(USER, ConversationRules.DEFAULT_TITLE, T);
         when(conversations.findByIdAndUserId(CONVERSATION, USER)).thenReturn(Optional.of(conversation));
         when(conversations.touchAndAutoTitle(eq(CONVERSATION), eq(USER), any(), anyString(), anyString()))

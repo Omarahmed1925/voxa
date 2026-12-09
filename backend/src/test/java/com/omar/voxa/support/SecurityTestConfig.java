@@ -1,6 +1,7 @@
 package com.omar.voxa.support;
 
 import com.omar.voxa.config.SecurityConfig;
+import com.omar.voxa.security.ActiveUserCheck;
 import java.time.Clock;
 import java.time.ZoneOffset;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -15,6 +16,12 @@ import org.springframework.context.annotation.Import;
 @TestConfiguration(proxyBeanMethods = false)
 @Import(SecurityConfig.class)
 public class SecurityTestConfig {
+
+    /** Every signed user exists (account deletion is tested end to end against Postgres). */
+    @Bean
+    ActiveUserCheck activeUserCheck() {
+        return userId -> true;
+    }
 
     @Bean
     Clock clock() {

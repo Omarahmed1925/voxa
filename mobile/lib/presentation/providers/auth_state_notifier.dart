@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:voxa/core/di/providers.dart';
 import 'package:voxa/domain/models/user.dart';
+import 'package:voxa/presentation/providers/tts_preference_view_model.dart';
 
 /// App-wide session state. The router's redirect guard follows it.
 sealed class AuthState {
@@ -25,7 +26,14 @@ class Unauthenticated extends AuthState {
   /// so Login explains why the user is there.
   final bool sessionEnded;
 
-  const Unauthenticated({this.sessionEnded = false});
+  /// True right after the user deleted their account, so Login confirms it
+  /// once ("Your account was deleted").
+  final bool accountDeleted;
+
+  const Unauthenticated({
+    this.sessionEnded = false,
+    this.accountDeleted = false,
+  });
 }
 
 class AuthStateNotifier extends Notifier<AuthState> {
@@ -50,6 +58,32 @@ class AuthStateNotifier extends Notifier<AuthState> {
     if (state case Unauthenticated(sessionEnded: true)) {
       state = const Unauthenticated();
     }
+  }
+
+  /// Login has confirmed the deletion; it is shown only once.
+  void accountDeletedNoticeShown() {
+    if (state case Unauthenticated(accountDeleted: true)) {
+      state = const Unauthenticated();
+    }
+  }
+
+  /// The server deleted the account (its tokens are already cleared by the
+  /// repository). Forgets everything else this device kept for it: the image
+  /// cache, the read-aloud preference, and in-memory state (every provider
+  /// that follows the session rebuilds as signed out). Best effort per store:
+  /// one failing never keeps the user signed in.
+  Future<void> accountDeleted() async {
+    state = const Unauthenticated(accountDeleted: true);
+    await _forgetImages();
+    if (!ref.mounted) return;
+    try {
+      await ref.read(ttsPreferenceStoreProvider).clear();
+    } on Object {
+      // Not secret; left for the next write to replace.
+    }
+    if (!ref.mounted) return;
+    // Usage and flags follow the session and are already signed out.
+    ref.invalidate(ttsPreferenceProvider);
   }
 
   /// Ends the session. The repository clears the stored tokens even when the

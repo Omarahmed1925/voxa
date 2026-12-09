@@ -17,4 +17,8 @@ abstract class AuthRepo {
 
   /// Whether a session is stored on this device.
   Future<bool> hasStoredSession();
+
+  /// Deletes the account on the server (`DELETE /me`), then forgets the
+  /// stored session. On any failure the session is kept.
+  Future<void> deleteAccount(String password);
 }

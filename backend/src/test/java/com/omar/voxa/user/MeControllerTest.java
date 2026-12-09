@@ -52,6 +52,9 @@ class MeControllerTest {
     @MockitoBean
     private UserService userService;
 
+    @MockitoBean
+    private AccountDeletionService accountDeletionService;
+
     private static JwtService jwtServiceAt(Instant now, String secret) {
         return new JwtService(new JwtProperties(secret, Duration.ofMinutes(15), Duration.ofDays(30)),
                 Clock.fixed(now, ZoneOffset.UTC), new MockEnvironment());
@@ -121,6 +124,44 @@ class MeControllerTest {
     void aRefreshTokenStringIsNotAnAccessToken() throws Exception {
         expect401(getMe("Bearer 9fQ1m2Zx0aBcDeFgHiJkLmNoPqRsTuVwXyZ012345-_"), "TOKEN_INVALID",
                 "The token is invalid.", INVALID_CHALLENGE);
+    }
+
+    private ResultActions deleteMe(String json) throws Exception {
+        return mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete("/api/v1/me")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + jwtService.issueAccessToken(USER_ID))
+                .contentType(org.springframework.http.MediaType.APPLICATION_JSON).content(json));
+    }
+
+    @Test
+    void deleteAccountAnswers204WithNoBody() throws Exception {
+        deleteMe("{\"password\":\"s3cretpass\"}")
+                .andExpect(status().isNoContent())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.content().string(""));
+        org.mockito.Mockito.verify(accountDeletionService).delete(USER_ID, "s3cretpass");
+    }
+
+    @Test
+    void deleteAccountNeedsAPasswordAndMapsAWrongOneTo403() throws Exception {
+        for (String bad : new String[] {"{}", "{\"password\":\"  \"}", "not json"}) {
+            deleteMe(bad).andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
+        }
+        verifyNoInteractions(accountDeletionService);
+
+        org.mockito.Mockito.doThrow(new com.omar.voxa.common.error.PasswordIncorrectException())
+                .when(accountDeletionService).delete(USER_ID, "wrong-pass");
+        deleteMe("{\"password\":\"wrong-pass\"}")
+                .andExpect(status().isForbidden())
+                .andExpect(header().doesNotExist(HttpHeaders.WWW_AUTHENTICATE))
+                .andExpect(jsonPath("$.code").value("PASSWORD_INCORRECT"))
+                .andExpect(jsonPath("$.message").value("The password is incorrect."));
+
+        org.mockito.Mockito.doThrow(new com.omar.voxa.common.error.RateLimitedException(Duration.ofSeconds(899)))
+                .when(accountDeletionService).delete(USER_ID, "locked-pass");
+        deleteMe("{\"password\":\"locked-pass\"}")
+                .andExpect(status().isTooManyRequests())
+                .andExpect(header().string(HttpHeaders.RETRY_AFTER, "899"))
+                .andExpect(jsonPath("$.code").value("RATE_LIMITED"))
+                .andExpect(jsonPath("$.retryAfterSeconds").value(899));
     }
 
     @Test

@@ -21,6 +21,8 @@ import 'package:voxa/data/data_sources/health_remote_data_source.dart';
 import 'package:voxa/data/data_sources/health_remote_data_source_impl.dart';
 import 'package:voxa/data/data_sources/image_remote_data_source.dart';
 import 'package:voxa/data/data_sources/image_remote_data_source_impl.dart';
+import 'package:voxa/data/data_sources/usage_remote_data_source.dart';
+import 'package:voxa/data/data_sources/usage_remote_data_source_impl.dart';
 import 'package:voxa/data/images/app_image_cache_manager.dart';
 import 'package:voxa/data/images/dio_image_file_service.dart';
 import 'package:voxa/data/repositories/auth_repo_impl.dart';
@@ -28,6 +30,7 @@ import 'package:voxa/data/repositories/chat_repo_impl.dart';
 import 'package:voxa/data/repositories/conversation_repo_impl.dart';
 import 'package:voxa/data/repositories/health_repo_impl.dart';
 import 'package:voxa/data/repositories/image_repo_impl.dart';
+import 'package:voxa/data/repositories/usage_repo_impl.dart';
 import 'package:voxa/data/voice/flutter_tts_output.dart';
 import 'package:voxa/data/voice/permission_handler_settings_opener.dart';
 import 'package:voxa/data/voice/shared_prefs_tts_preference_store.dart';
@@ -37,11 +40,13 @@ import 'package:voxa/domain/repositories/chat_repo.dart';
 import 'package:voxa/domain/repositories/conversation_repo.dart';
 import 'package:voxa/domain/repositories/health_repo.dart';
 import 'package:voxa/domain/repositories/image_repo.dart';
+import 'package:voxa/domain/repositories/usage_repo.dart';
 import 'package:voxa/domain/use_cases/check_backend_health_use_case.dart';
 import 'package:voxa/domain/use_cases/create_conversation_use_case.dart';
 import 'package:voxa/domain/use_cases/delete_conversation_use_case.dart';
 import 'package:voxa/domain/use_cases/get_current_user_use_case.dart';
-import 'package:voxa/domain/use_cases/get_feature_flags_use_case.dart';
+import 'package:voxa/domain/use_cases/get_usage_use_case.dart';
+import 'package:voxa/domain/use_cases/delete_account_use_case.dart';
 import 'package:voxa/domain/use_cases/has_stored_session_use_case.dart';
 import 'package:voxa/domain/use_cases/get_messages_use_case.dart';
 import 'package:voxa/domain/use_cases/list_conversations_use_case.dart';
@@ -144,6 +149,10 @@ final logoutUseCaseProvider = Provider<LogoutUseCase>(
   (ref) => LogoutUseCase(authRepo: ref.watch(authRepoProvider)),
 );
 
+final deleteAccountUseCaseProvider = Provider<DeleteAccountUseCase>(
+  (ref) => DeleteAccountUseCase(authRepo: ref.watch(authRepoProvider)),
+);
+
 final getCurrentUserUseCaseProvider = Provider<GetCurrentUserUseCase>(
   (ref) => GetCurrentUserUseCase(authRepo: ref.watch(authRepoProvider)),
 );
@@ -232,8 +241,20 @@ final imageRepoProvider = Provider<ImageRepo>(
       ImageRepoImpl(remoteDataSource: ref.watch(imageRemoteDataSourceProvider)),
 );
 
-final getFeatureFlagsUseCaseProvider = Provider<GetFeatureFlagsUseCase>(
-  (ref) => GetFeatureFlagsUseCase(imageRepo: ref.watch(imageRepoProvider)),
+// ---- usage and flags (stage 8) ----
+
+final usageRemoteDataSourceProvider = Provider<UsageRemoteDataSource>(
+  (ref) =>
+      UsageRemoteDataSourceImpl(webServices: ref.watch(webServicesProvider)),
+);
+
+final usageRepoProvider = Provider<UsageRepo>(
+  (ref) =>
+      UsageRepoImpl(remoteDataSource: ref.watch(usageRemoteDataSourceProvider)),
+);
+
+final getUsageUseCaseProvider = Provider<GetUsageUseCase>(
+  (ref) => GetUsageUseCase(usageRepo: ref.watch(usageRepoProvider)),
 );
 
 final listImagesUseCaseProvider = Provider<ListImagesUseCase>(

@@ -59,8 +59,9 @@ class AuthServiceTest {
         when(passwordEncoder.encode(anyString())).thenReturn(DUMMY_HASH, USER_HASH);
         when(refreshTokenService.issue(any())).thenReturn("new-refresh-token");
         when(jwtService.issueAccessToken(any())).thenReturn("new-access-token");
-        authService = new AuthService(userRepository, refreshTokenService, jwtService, passwordEncoder,
-                Clock.fixed(NOW, ZoneOffset.UTC));
+        Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
+        authService = new AuthService(userRepository, refreshTokenService, jwtService, passwordEncoder, clock,
+                allowingThrottle());
     }
 
     private static User existingUser() {
@@ -204,5 +205,12 @@ class AuthServiceTest {
         } catch (RuntimeException e) {
             return e;
         }
+    }
+
+    /** The throttle itself is tested on the real path (AuthThrottleIntegrationTest); here it always allows. */
+    private static LoginThrottle allowingThrottle() {
+        LoginThrottle throttle = mock(LoginThrottle.class);
+        when(throttle.begin(anyString())).thenAnswer(invocation -> mock(LoginThrottle.Attempt.class));
+        return throttle;
     }
 }

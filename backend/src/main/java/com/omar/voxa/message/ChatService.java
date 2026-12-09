@@ -12,6 +12,9 @@ import com.omar.voxa.conversation.dto.ConversationResponse;
 import com.omar.voxa.message.dto.ChatResponse;
 import com.omar.voxa.message.dto.MessagePageResponse;
 import com.omar.voxa.message.dto.MessageResponse;
+import com.omar.voxa.usage.InFlightLimits;
+import com.omar.voxa.usage.UsageKind;
+import com.omar.voxa.usage.UsageService;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -39,6 +42,11 @@ import org.springframework.transaction.support.TransactionTemplate;
  * conversation and sets the auto-title. If (2) fails nothing is written, so a client retry never duplicates the
  * user message. With a client message id (V5) a retry after a lost response returns the stored turn instead of
  * writing it twice. {@link ChatStreamService} reuses steps 1 and 3 around a streamed step 2.
+ *
+ * <p>Stage 8, after step 1 (so a replay is free, even at the limit): one of the user's reply slots
+ * ({@link InFlightLimits#acquireReply}, 429 TOO_MANY_STREAMS), then one chat unit. The unit is kept once the provider
+ * answered and step 3 returned, also when a concurrent duplicate send had written the turn first (that answer was paid
+ * for too); it is given back when the provider failed or the conversation was deleted ({@link UsageService}).
  */
 @Service
 public class ChatService {
@@ -48,15 +56,20 @@ public class ChatService {
     private final ConversationRepository conversationRepository;
     private final MessageRepository messageRepository;
     private final AiProvider aiProvider;
+    private final UsageService usageService;
+    private final InFlightLimits inFlightLimits;
     private final Clock clock;
     private final TransactionTemplate readTx;
     private final TransactionTemplate writeTx;
 
     public ChatService(ConversationRepository conversationRepository, MessageRepository messageRepository,
-            AiProvider aiProvider, Clock clock, PlatformTransactionManager transactionManager) {
+            AiProvider aiProvider, UsageService usageService, InFlightLimits inFlightLimits, Clock clock,
+            PlatformTransactionManager transactionManager) {
         this.conversationRepository = conversationRepository;
         this.messageRepository = messageRepository;
         this.aiProvider = aiProvider;
+        this.usageService = usageService;
+        this.inFlightLimits = inFlightLimits;
         this.clock = clock;
         this.readTx = new TransactionTemplate(transactionManager);
         this.readTx.setReadOnly(true);
@@ -100,21 +113,58 @@ public class ChatService {
         if (turn.replay() != null) {
             return turn.replay();
         }
-
-        return answer(userId, conversationId, content, clientMessageId, turn);
+        InFlightLimits.Slot slot = acquireReply(userId);
+        try {
+            return answer(userId, conversationId, content, clientMessageId, turn);
+        } finally {
+            slot.release();
+        }
     }
 
-    /** Steps 2 and 3 of a prepared turn that is not a replay (also the TEXT branch of /assist). */
-    ChatResponse answer(UUID userId, UUID conversationId, String content, UUID clientMessageId, Turn turn) {
-        // Step 2: no transaction, no connection held.
-        long started = System.nanoTime();
-        String reply = aiProvider.chat(GeminiPersona.CHAT, turn.history());
-        long tookMs = (System.nanoTime() - started) / 1_000_000;
-        log.info("AI reply for conversation {}: {} context messages, {} ms", conversationId, turn.history().size(),
-                tookMs);
+    /**
+     * One of the user's reply slots (shared by every AI text call, streamed or not).
+     *
+     * @throws com.omar.voxa.common.error.TooManyStreamsException the user already runs the maximum
+     */
+    InFlightLimits.Slot acquireReply(UUID userId) {
+        return inFlightLimits.acquireReply(userId);
+    }
 
-        // Step 3: one write transaction.
-        return store(userId, conversationId, content, clientMessageId, reply);
+    /**
+     * Steps 2 and 3 of a prepared turn that is not a replay (also the TEXT branch of /assist), metered: one chat unit
+     * is reserved first and kept once step 3 returned (written, or the duplicate twin's turn returned). The caller
+     * holds a reply slot.
+     *
+     * @throws com.omar.voxa.common.error.DailyLimitReachedException before any AI call or write
+     */
+    ChatResponse answer(UUID userId, UUID conversationId, String content, UUID clientMessageId, Turn turn) {
+        UsageService.Reservation reservation = usageService.reserve(userId, UsageKind.CHAT);
+        try {
+            // Step 2: no transaction, no connection held.
+            long started = System.nanoTime();
+            String reply = aiProvider.chat(GeminiPersona.CHAT, turn.history());
+            long tookMs = (System.nanoTime() - started) / 1_000_000;
+            log.info("AI reply for conversation {}: {} context messages, {} ms", conversationId,
+                    turn.history().size(), tookMs);
+
+            // Step 3: one write transaction.
+            Stored stored = store(userId, conversationId, content, clientMessageId, reply);
+            if (reservation != null) {
+                // The provider answered: paid, even when a duplicate twin wrote first and its turn is returned.
+                reservation.keep();
+            }
+            return stored.response();
+        } finally {
+            usageService.settle(reservation);
+        }
+    }
+
+    /**
+     * The result of step 3. {@code written} is false when a concurrent send with the same client id had already
+     * written the turn and its exchange is returned instead (this reply is discarded; its unit still counts, because
+     * the provider call was paid for).
+     */
+    record Stored(ChatResponse response, boolean written) {
     }
 
     /**
@@ -152,14 +202,14 @@ public class ChatService {
      * @param reply the provider's whole reply, not blank; truncated to the stored limit
      * @throws ConversationNotFoundException the conversation was deleted meanwhile (nothing is written)
      */
-    ChatResponse store(UUID userId, UUID conversationId, String content, UUID clientMessageId, String reply) {
+    Stored store(UUID userId, UUID conversationId, String content, UUID clientMessageId, String reply) {
         try {
-            return writeTx.execute(status -> write(userId, conversationId, content, clientMessageId,
+            return new Stored(writeTx.execute(status -> write(userId, conversationId, content, clientMessageId,
                     at -> new Message(conversationId, MessageRole.ASSISTANT,
                             truncate(reply, MessageRules.STORED_MAX_CODE_POINTS), at), assistant -> {
-                    }));
+                    })), true);
         } catch (DataIntegrityViolationException ex) {
-            return replayAfterDuplicate(userId, conversationId, clientMessageId, ex);
+            return new Stored(replayAfterDuplicate(userId, conversationId, clientMessageId, ex), false);
         }
     }
 
@@ -171,13 +221,13 @@ public class ChatService {
      *
      * @throws ConversationNotFoundException the conversation was deleted meanwhile (nothing is written)
      */
-    ChatResponse storeImage(UUID userId, UUID conversationId, String prompt, UUID clientMessageId, String imageUrl,
+    Stored storeImage(UUID userId, UUID conversationId, String prompt, UUID clientMessageId, String imageUrl,
             Consumer<Message> inTransaction) {
         try {
-            return writeTx.execute(status -> write(userId, conversationId, prompt, clientMessageId,
-                    at -> Message.image(conversationId, prompt, imageUrl, at), inTransaction));
+            return new Stored(writeTx.execute(status -> write(userId, conversationId, prompt, clientMessageId,
+                    at -> Message.image(conversationId, prompt, imageUrl, at), inTransaction)), true);
         } catch (DataIntegrityViolationException ex) {
-            return replayAfterDuplicate(userId, conversationId, clientMessageId, ex);
+            return new Stored(replayAfterDuplicate(userId, conversationId, clientMessageId, ex), false);
         }
     }
 

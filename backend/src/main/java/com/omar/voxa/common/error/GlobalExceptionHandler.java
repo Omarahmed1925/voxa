@@ -54,17 +54,20 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         ResponseEntity.BodyBuilder response = ResponseEntity.status(code.status()).contentType(MediaType.APPLICATION_JSON);
         if (ex instanceof AiProviderBusyException busy) {
             log.warn("AI provider busy; Retry-After {}s", busy.retryAfterSeconds());
-            response.header(HttpHeaders.RETRY_AFTER, Long.toString(busy.retryAfterSeconds()));
         } else if (ex instanceof AiProviderErrorException error) {
             // A fixed label only, never upstream text, prompt or reply.
             log.warn("AI provider error: {}", error.reason());
+        } else if (code.status() == HttpStatus.TOO_MANY_REQUESTS) {
+            // The services log who (user id) and why; this is the code only.
+            log.debug("Request limited: {}", code);
         }
+        ex.retryAfterHeaderSeconds().ifPresent(seconds -> response.header(HttpHeaders.RETRY_AFTER, Long.toString(seconds)));
         if (code.status() == HttpStatus.UNAUTHORIZED) {
             response.header(HttpHeaders.WWW_AUTHENTICATE, AuthChallenge.header(code, ex.challengeDescription()));
         }
-        Long hint = ex instanceof AiProviderBusyException busy && busy.hintSeconds().isPresent()
-                ? busy.hintSeconds().getAsLong() : null;
-        return response.body(new ErrorResponse(code.name(), code.defaultMessage(), Instant.now(clock), hint));
+        Long hint = ex.retryAfterBodySeconds().isPresent() ? ex.retryAfterBodySeconds().getAsLong() : null;
+        return response.body(new ErrorResponse(code.name(), code.defaultMessage(), Instant.now(clock), hint,
+                ex.resetsAt(), ex.kind()));
     }
 
     @ExceptionHandler(ConstraintViolationException.class)

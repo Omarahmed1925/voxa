@@ -40,6 +40,13 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
         content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
 @ApiResponse(responseCode = "404", description = "CONVERSATION_NOT_FOUND (checked before anything else)",
         content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+@ApiResponse(responseCode = "429", description = "Stage 8, with Retry-After: DAILY_LIMIT_REACHED (kind CHAT or IMAGE "
+        + "by the answer's kind; the classification is free; resetsAt = next 00:00 UTC), IMAGE_IN_PROGRESS (another "
+        + "image of this user is still being created), TOO_MANY_STREAMS (streams). The streamed /assist decides after "
+        + "the stream started: these then arrive as its `error` event; it answers JSON 429 before streaming only when "
+        + "both daily limits are used up",
+        headers = @Header(name = "Retry-After", description = "Seconds", schema = @Schema(type = "integer")),
+        content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
 public class AssistController {
 
     private final ImageTurnService imageTurnService;

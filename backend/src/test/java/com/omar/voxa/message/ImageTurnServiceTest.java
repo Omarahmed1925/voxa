@@ -44,7 +44,8 @@ class ImageTurnServiceTest {
             DataSize.ofMegabytes(8)));
 
     private ImageTurnService service(boolean enabled) {
-        return new ImageTurnService(chat, ai, validator, storage, repository, new FeatureFlags(enabled));
+        return new ImageTurnService(chat, ai, validator, storage, repository, new FeatureFlags(enabled),
+                com.omar.voxa.support.UsageFakes.allowing(), com.omar.voxa.support.UsageFakes.inFlight());
     }
 
     private void conversationExists() {
@@ -93,9 +94,9 @@ class ImageTurnServiceTest {
         when(ai.generateImage("p")).thenReturn(new GeneratedImage(PNG, "image/jpeg"));
         ArgumentCaptor<String> url = ArgumentCaptor.forClass(String.class);
         when(chat.storeImage(eq(USER), eq(CONVERSATION), eq("p"), any(), url.capture(), any())).thenAnswer(
-                invocation -> new com.omar.voxa.message.dto.ChatResponse(null,
+                invocation -> new ChatService.Stored(new com.omar.voxa.message.dto.ChatResponse(null,
                         new com.omar.voxa.message.dto.MessageResponse(UUID.randomUUID(), MessageRole.ASSISTANT,
-                                MessageType.IMAGE, "p", invocation.getArgument(4), null), null));
+                                MessageType.IMAGE, "p", invocation.getArgument(4), null), null), true));
 
         service(true).create(USER, CONVERSATION, "p", null);
 

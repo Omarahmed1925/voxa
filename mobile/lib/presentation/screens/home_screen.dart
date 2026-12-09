@@ -13,7 +13,6 @@ import 'package:voxa/core/theme/app_spacing.dart';
 import 'package:voxa/core/validation/conversation_rules.dart';
 import 'package:voxa/domain/models/conversation.dart';
 import 'package:voxa/presentation/home/conversation_dates.dart';
-import 'package:voxa/presentation/providers/auth_state_notifier.dart';
 import 'package:voxa/presentation/providers/conversations_view_model.dart';
 import 'package:voxa/widgets/app_button.dart';
 import 'package:voxa/widgets/app_dialog.dart';
@@ -41,8 +40,7 @@ class HomeScreen extends ConsumerStatefulWidget {
   static const String renameLabel = 'Rename';
   static const String deleteLabel = 'Delete';
   static const String moreOptions = 'More options';
-  static const String accountTooltip = 'Account';
-  static const String logOut = 'Log out';
+  static const String profileTooltip = 'Profile';
   static const String galleryTooltip = 'Gallery';
 
   @override
@@ -282,7 +280,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             icon: const Icon(Icons.photo_library_outlined),
             onPressed: () => unawaited(_openGallery()),
           ),
-          const _AccountMenu(),
+          // Account, today's usage, Log out and Delete account (stage 8).
+          IconButton(
+            tooltip: HomeScreen.profileTooltip,
+            icon: const Icon(Icons.account_circle_outlined),
+            onPressed: () => unawaited(context.push(AppRoutes.profile)),
+          ),
           SizedBox(width: AppSpacing.xs + inset),
         ],
       ),
@@ -618,55 +621,6 @@ class _NewChatFab extends StatelessWidget {
           label: const Text(HomeScreen.newChat),
         ),
       ),
-    );
-  }
-}
-
-enum _AccountAction { logOut }
-
-/// The account menu: who is signed in, and Log out.
-class _AccountMenu extends ConsumerWidget {
-  const _AccountMenu();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final auth = ref.watch(authStateProvider);
-    final theme = Theme.of(context);
-    final user = auth is Authenticated ? auth.user : null;
-    return PopupMenuButton<_AccountAction>(
-      tooltip: HomeScreen.accountTooltip,
-      icon: const Icon(Icons.account_circle_outlined),
-      onSelected: (_) {
-        AppToast.dismissAll();
-        // The router moves to Login once the auth state changes.
-        unawaited(ref.read(authStateProvider.notifier).logout());
-      },
-      itemBuilder: (context) => [
-        if (user != null)
-          PopupMenuItem<_AccountAction>(
-            enabled: false,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(user.displayName, style: theme.textTheme.titleSmall),
-                Text(
-                  user.email,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        const PopupMenuItem(
-          value: _AccountAction.logOut,
-          child: _MenuLabel(
-            icon: Icons.logout_outlined,
-            label: HomeScreen.logOut,
-          ),
-        ),
-      ],
     );
   }
 }

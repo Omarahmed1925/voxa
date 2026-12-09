@@ -41,7 +41,13 @@ class ErrorInterceptor extends Interceptor {
               genericServerMessage,
           statusCode: err.response?.statusCode,
           code: code,
-          retryAfterSeconds: retryAfterSeconds(data),
+          retryAfterSeconds:
+              retryAfterSeconds(data, code: code) ??
+              (ApiErrorCodes.limitCodes.contains(code)
+                  ? _retryAfterHeader(err.response?.headers)
+                  : null),
+          resetsAt: resetsAt(data),
+          limitKind: limitKind(data),
         );
       case DioExceptionType.cancel:
       case DioExceptionType.unknown:
@@ -60,12 +66,46 @@ class ErrorInterceptor extends Interceptor {
     return null;
   }
 
-  /// The optional `retryAfterSeconds` hint of an `AI_PROVIDER_BUSY` body or
-  /// stream `error` event, kept only when it is a sane 1..60.
-  static int? retryAfterSeconds(Object? data) {
+  /// The `retryAfterSeconds` of an error body or stream `error` event: an
+  /// `AI_PROVIDER_BUSY` hint is kept only when it is a sane 1..60; the stage 8
+  /// limits ([ApiErrorCodes.limitCodes]) allow up to a day.
+  static int? retryAfterSeconds(Object? data, {String? code}) {
     if (data is Map) {
       final value = data['retryAfterSeconds'];
-      if (value is int && value >= 1 && value <= 60) return value;
+      final max = ApiErrorCodes.limitCodes.contains(code ?? errorCode(data))
+          ? maxLimitWaitSeconds
+          : 60;
+      if (value is int && value >= 1 && value <= max) return value;
+    }
+    return null;
+  }
+
+  /// A day and a bit: the longest wait a limit can ask for.
+  static const int maxLimitWaitSeconds = 90000;
+
+  static int? _retryAfterHeader(Headers? headers) {
+    final value = int.tryParse(headers?.value('retry-after')?.trim() ?? '');
+    if (value == null || value < 1 || value > maxLimitWaitSeconds) return null;
+    return value;
+  }
+
+  /// `resetsAt` of a `DAILY_LIMIT_REACHED` body or event (UTC), or `null`.
+  static DateTime? resetsAt(Object? data) {
+    if (data is Map) {
+      final value = data['resetsAt'];
+      if (value is String) return DateTime.tryParse(value)?.toUtc();
+    }
+    return null;
+  }
+
+  /// `kind` of a `DAILY_LIMIT_REACHED` body or event (`CHAT` or `IMAGE`).
+  static String? limitKind(Object? data) {
+    if (data is Map) {
+      final value = data['kind'];
+      if (value == ApiErrorCodes.limitChat ||
+          value == ApiErrorCodes.limitImage) {
+        return value as String;
+      }
     }
     return null;
   }

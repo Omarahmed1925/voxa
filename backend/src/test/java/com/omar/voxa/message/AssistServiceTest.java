@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -17,9 +18,12 @@ import com.omar.voxa.ai.AiProviderBusyException;
 import com.omar.voxa.ai.AiProviderErrorException;
 import com.omar.voxa.common.error.ConversationNotFoundException;
 import com.omar.voxa.config.FeatureFlags;
-import com.omar.voxa.image.ImageFormat;
-import com.omar.voxa.image.ValidatedImage;
+import com.omar.voxa.common.error.DailyLimitReachedException;
 import com.omar.voxa.message.dto.ChatResponse;
+import com.omar.voxa.support.UsageFakes;
+import com.omar.voxa.usage.InFlightLimits;
+import com.omar.voxa.usage.UsageService;
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -39,9 +43,17 @@ class AssistServiceTest {
     private final IntentClassifier classifier = mock(IntentClassifier.class);
     private final ChatResponse textAnswer = new ChatResponse(null, null, null);
     private final ChatResponse imageAnswer = new ChatResponse(null, null, null);
+    private final UsageService usage = mock(UsageService.class);
+    /** A real ticket (slot + unit over a stub repository): the routing under test only passes it on. */
+    private final ImageTurnService.Ticket ticket = new ImageTurnService(chat, null, null, null, null,
+            new FeatureFlags(true), UsageFakes.allowing(), UsageFakes.inFlight()).begin(USER);
 
     private AssistService service(boolean enabled) {
-        return new AssistService(new FeatureFlags(enabled), chat, stream, images, classifier);
+        when(images.begin(USER)).thenReturn(ticket);
+        if (chat.acquireReply(USER) == null) {
+            when(chat.acquireReply(any())).thenAnswer(inv -> UsageFakes.inFlight().acquireReply(USER));
+        }
+        return new AssistService(new FeatureFlags(enabled), chat, stream, images, classifier, usage);
     }
 
     @Test
@@ -63,18 +75,19 @@ class AssistServiceTest {
 
     @Test
     void flagOnLooksUpTheConversationBeforeClassifyingAndRoutesImage() {
-        ValidatedImage image = new ValidatedImage(new byte[] {1}, ImageFormat.PNG);
         when(chat.prepare(USER, CONVERSATION, "draw a cat", null)).thenReturn(new ChatService.Turn(HISTORY, null));
         when(classifier.classify("draw a cat")).thenReturn(Intent.IMAGE);
-        when(images.generate(CONVERSATION, "draw a cat")).thenReturn(image);
-        when(images.store(USER, CONVERSATION, "draw a cat", null, image)).thenReturn(imageAnswer);
+        AssistService service = service(true);
+        when(images.complete(ticket, USER, CONVERSATION, "draw a cat", null)).thenReturn(imageAnswer);
 
-        assertThat(service(true).assist(USER, CONVERSATION, "draw a cat", null)).isSameAs(imageAnswer);
+        assertThat(service.assist(USER, CONVERSATION, "draw a cat", null)).isSameAs(imageAnswer);
 
+        // The classification is free; the image slot and unit are taken only for an IMAGE decision.
         InOrder order = inOrder(chat, classifier, images);
         order.verify(chat).prepare(USER, CONVERSATION, "draw a cat", null);
         order.verify(classifier).classify("draw a cat");
-        order.verify(images).generate(CONVERSATION, "draw a cat");
+        order.verify(images).begin(USER);
+        order.verify(images).complete(ticket, USER, CONVERSATION, "draw a cat", null);
         verify(chat, never()).answer(any(), any(), anyString(), any(), any());
     }
 
@@ -110,14 +123,21 @@ class AssistServiceTest {
     void anImageFailureAfterAnImageDecisionFailsTheRequestNeverFallsBackToText() {
         when(chat.prepare(USER, CONVERSATION, "draw", null)).thenReturn(new ChatService.Turn(HISTORY, null));
         when(classifier.classify("draw")).thenReturn(Intent.IMAGE);
-        when(images.generate(CONVERSATION, "draw")).thenThrow(new AiProviderErrorException("finish_image_safety"));
+        AssistService service = service(true);
+        when(images.complete(ticket, USER, CONVERSATION, "draw", null))
+                .thenThrow(new AiProviderErrorException("finish_image_safety"))
+                .thenThrow(new AiProviderBusyException(null));
 
-        assertThatThrownBy(() -> service(true).assist(USER, CONVERSATION, "draw", null))
+        assertThatThrownBy(() -> service.assist(USER, CONVERSATION, "draw", null))
                 .isInstanceOf(AiProviderErrorException.class);
-
-        org.mockito.Mockito.doThrow(new AiProviderBusyException(null)).when(images).generate(CONVERSATION, "draw");
-        assertThatThrownBy(() -> service(true).assist(USER, CONVERSATION, "draw", null))
+        assertThatThrownBy(() -> service.assist(USER, CONVERSATION, "draw", null))
                 .isInstanceOf(AiProviderBusyException.class);
+
+        // Over the image limit: 429 (kind IMAGE), never a text answer.
+        when(images.begin(USER)).thenThrow(new DailyLimitReachedException("IMAGE", Instant.EPOCH,
+                Instant.EPOCH.plusSeconds(60)));
+        assertThatThrownBy(() -> service.assist(USER, CONVERSATION, "draw", null))
+                .isInstanceOf(DailyLimitReachedException.class);
         verify(chat, never()).answer(any(), any(), anyString(), any(), any());
         verify(chat, never()).chat(any(), any(), anyString(), any());
     }
@@ -126,14 +146,23 @@ class AssistServiceTest {
     void flagOnStreamUsesTheProducerVariant() {
         service(true).assistStream(USER, CONVERSATION, "hi", null);
 
-        verify(stream).stream(eq(USER), eq(CONVERSATION), eq("hi"), eq(null), any(ChatStreamService.Producer.class));
+        verify(stream).stream(eq(USER), eq(CONVERSATION), eq("hi"), eq(null), any(ChatStreamService.Producer.class),
+                any(ChatStreamService.Preflight.class));
         verify(stream, never()).stream(USER, CONVERSATION, "hi", null);
     }
 
     private ChatStreamService.Producer producer() {
         service(true).assistStream(USER, CONVERSATION, "draw a cat", null);
         ArgumentCaptor<ChatStreamService.Producer> captor = ArgumentCaptor.forClass(ChatStreamService.Producer.class);
-        verify(stream).stream(eq(USER), eq(CONVERSATION), eq("draw a cat"), eq(null), captor.capture());
+        verify(stream).stream(eq(USER), eq(CONVERSATION), eq("draw a cat"), eq(null), captor.capture(), any());
+        return captor.getValue();
+    }
+
+    private ChatStreamService.Preflight preflight() {
+        service(true).assistStream(USER, CONVERSATION, "draw a cat", null);
+        ArgumentCaptor<ChatStreamService.Preflight> captor =
+                ArgumentCaptor.forClass(ChatStreamService.Preflight.class);
+        verify(stream).stream(eq(USER), eq(CONVERSATION), eq("draw a cat"), eq(null), any(), captor.capture());
         return captor.getValue();
     }
 
@@ -151,39 +180,84 @@ class AssistServiceTest {
         }
 
         @Override
-        public <T> T paid(java.util.function.Supplier<T> work) {
+        public <T> T paid(java.util.function.Supplier<T> work, Runnable notStarted) {
             events.add("paid");
             return work.get();
+        }
+
+        @Override
+        public void hold(UsageService.Reservation reservation) {
+            events.add("hold");
         }
     }
 
     @Test
-    void streamedImageIsPendingThenStoredBeforeTheOutcomeIsAskedFor() {
-        ValidatedImage image = new ValidatedImage(new byte[] {1}, ImageFormat.PNG);
-        when(classifier.classify("draw a cat")).thenReturn(Intent.IMAGE);
-        when(images.generate(CONVERSATION, "draw a cat")).thenReturn(image);
-        when(images.store(USER, CONVERSATION, "draw a cat", null, image)).thenReturn(imageAnswer);
+    void streamedTextHoldsAChatUnitBeforeStreaming() {
+        when(classifier.classify("draw a cat")).thenReturn(Intent.TEXT);
         RecordingSink sink = new RecordingSink();
 
-        ChatStreamService.Outcome outcome = producer().produce(HISTORY, sink);
+        producer().produce(HISTORY, sink);
+
+        verify(stream).reserveChat(USER);
+        verify(stream).textReply(USER, CONVERSATION, "draw a cat", null, HISTORY, sink);
+        assertThat(sink.events).containsExactly("hold");
+        verify(images, never()).begin(any());
+    }
+
+    @Test
+    void streamedPreflightRefusesOnlyWhenBothKindsAreUsedUp() {
+        DailyLimitReachedException bothFull = new DailyLimitReachedException("CHAT", Instant.EPOCH,
+                Instant.EPOCH.plusSeconds(60));
+        ChatStreamService.Preflight preflight = preflight();
+
+        assertThat(preflight.check()).isNull();
+        doThrow(bothFull).when(usage).requireAnyLeft(USER);
+        assertThatThrownBy(preflight::check).isSameAs(bothFull);
+    }
+
+    @Test
+    void bothKindsUsedUpRefusesBeforeTheClassificationAndFreesTheReplySlot() {
+        when(chat.prepare(USER, CONVERSATION, "draw a cat", null)).thenReturn(new ChatService.Turn(HISTORY, null));
+        InFlightLimits.Slot slot = UsageFakes.inFlight().acquireReply(USER);
+        when(chat.acquireReply(USER)).thenReturn(slot);
+        DailyLimitReachedException bothFull = new DailyLimitReachedException("CHAT", Instant.EPOCH,
+                Instant.EPOCH.plusSeconds(60));
+        doThrow(bothFull).when(usage).requireAnyLeft(USER);
+
+        assertThatThrownBy(() -> service(true).assist(USER, CONVERSATION, "draw a cat", null)).isSameAs(bothFull);
+
+        verifyNoInteractions(classifier, images);
+        verify(chat, never()).answer(any(), any(), anyString(), any(), any());
+        InOrder order = inOrder(chat, usage);
+        order.verify(chat).acquireReply(USER);
+        order.verify(usage).requireAnyLeft(USER);
+    }
+
+    @Test
+    void streamedImageIsPendingThenStoredBeforeTheOutcomeIsAskedFor() {
+        when(classifier.classify("draw a cat")).thenReturn(Intent.IMAGE);
+        ChatStreamService.Producer producer = producer();
+        when(images.complete(ticket, USER, CONVERSATION, "draw a cat", null)).thenReturn(imageAnswer);
+        RecordingSink sink = new RecordingSink();
+
+        ChatStreamService.Outcome outcome = producer.produce(HISTORY, sink);
 
         // AC28: generate and store are one paid step (detached from the stream, see ImageStreamDisconnectTest);
-        // the session may never call store().
-        verify(images).store(USER, CONVERSATION, "draw a cat", null, image);
+        // the session may never call store(). The ticket is taken before the pending event.
+        verify(images).complete(ticket, USER, CONVERSATION, "draw a cat", null);
         assertThat(sink.events).containsExactly("pending:" + AssistService.Pending.IMAGE, "paid");
-        assertThat(outcome.store()).isSameAs(imageAnswer);
+        assertThat(outcome.store().response()).isSameAs(imageAnswer);
         verify(chat, never()).answer(any(), any(), anyString(), any(), any());
     }
 
     @Test
     void streamedImageForADeletedConversationSurfacesAsNotFoundFromTheOutcome() {
-        ValidatedImage image = new ValidatedImage(new byte[] {1}, ImageFormat.PNG);
         when(classifier.classify("draw a cat")).thenReturn(Intent.IMAGE);
-        when(images.generate(CONVERSATION, "draw a cat")).thenReturn(image);
-        when(images.store(USER, CONVERSATION, "draw a cat", null, image))
+        ChatStreamService.Producer producer = producer();
+        when(images.complete(ticket, USER, CONVERSATION, "draw a cat", null))
                 .thenThrow(new ConversationNotFoundException());
 
-        ChatStreamService.Outcome outcome = producer().produce(HISTORY, new RecordingSink());
+        ChatStreamService.Outcome outcome = producer.produce(HISTORY, new RecordingSink());
 
         assertThatThrownBy(outcome::store).isInstanceOf(ConversationNotFoundException.class);
     }
@@ -191,10 +265,24 @@ class AssistServiceTest {
     @Test
     void streamedImageFailureStoresNothing() {
         when(classifier.classify("draw a cat")).thenReturn(Intent.IMAGE);
-        when(images.generate(CONVERSATION, "draw a cat")).thenThrow(new AiProviderErrorException("finish_IMAGE_SAFETY"));
+        ChatStreamService.Producer producer = producer();
+        when(images.complete(ticket, USER, CONVERSATION, "draw a cat", null))
+                .thenThrow(new AiProviderErrorException("finish_IMAGE_SAFETY"));
 
-        assertThatThrownBy(() -> producer().produce(HISTORY, new RecordingSink()))
+        assertThatThrownBy(() -> producer.produce(HISTORY, new RecordingSink()))
                 .isInstanceOf(AiProviderErrorException.class);
-        verify(images, never()).store(any(), any(), anyString(), any(), any());
+        verify(images, never()).store(any(), any(), anyString(), any(), any(), any());
+    }
+
+    @Test
+    void streamedImageOverTheLimitIsRefusedBeforeThePendingEvent() {
+        when(classifier.classify("draw a cat")).thenReturn(Intent.IMAGE);
+        ChatStreamService.Producer producer = producer();
+        when(images.begin(USER)).thenThrow(new DailyLimitReachedException("IMAGE", Instant.EPOCH,
+                Instant.EPOCH.plusSeconds(60)));
+        RecordingSink sink = new RecordingSink();
+
+        assertThatThrownBy(() -> producer.produce(HISTORY, sink)).isInstanceOf(DailyLimitReachedException.class);
+        assertThat(sink.events).isEmpty();
     }
 }

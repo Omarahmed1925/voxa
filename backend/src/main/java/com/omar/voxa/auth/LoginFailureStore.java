@@ -1,0 +1,95 @@
+package com.omar.voxa.auth;
+
+import java.sql.Timestamp;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Repository;
+
+/**
+ * {@code login_failures} (V8): per-email lockout state in Postgres, so it survives restarts, is exact under
+ * concurrency (row lock of the upsert) and has no in-memory capacity an attacker could exhaust. Each method is one
+ * auto-committed statement; callers never hold a transaction around the password check.
+ */
+@Repository
+public class LoginFailureStore {
+
+    private final JdbcTemplate jdbc;
+
+    public LoginFailureStore(JdbcTemplate jdbc) {
+        this.jdbc = jdbc;
+    }
+
+    /**
+     * Atomically counts one attempt as a failure in advance, unless the email is locked or its window already holds
+     * {@code maxFailures} attempts. An expired window (or an ended lock) starts over at 1.
+     *
+     * @return {@code true} when reserved; {@code false} when refused
+     */
+    public boolean reserve(byte[] emailHash, Instant now, Duration window, int maxFailures) {
+        Timestamp at = Timestamp.from(now);
+        Timestamp cutoff = Timestamp.from(now.minus(window));
+        List<Integer> reserved = jdbc.queryForList("""
+                INSERT INTO login_failures AS f (email_hash, failures, window_start, locked_until)
+                VALUES (?, 1, ?, NULL)
+                ON CONFLICT (email_hash) DO UPDATE SET
+                    failures     = CASE WHEN f.window_start <= ? OR f.locked_until IS NOT NULL
+                                        THEN 1 ELSE f.failures + 1 END,
+                    window_start = CASE WHEN f.window_start <= ? OR f.locked_until IS NOT NULL
+                                        THEN EXCLUDED.window_start ELSE f.window_start END,
+                    locked_until = NULL
+                WHERE (f.locked_until IS NULL OR f.locked_until <= ?)
+                  AND (f.window_start <= ? OR f.locked_until IS NOT NULL OR f.failures < ?)
+                RETURNING f.failures
+                """, Integer.class, emailHash, at, cutoff, cutoff, at, cutoff, maxFailures);
+        return !reserved.isEmpty();
+    }
+
+    /** When the lock of {@code emailHash} ends, or {@code null} when it is not locked at {@code now}. */
+    public Instant lockedUntil(byte[] emailHash, Instant now) {
+        List<Timestamp> until = jdbc.queryForList(
+                "SELECT locked_until FROM login_failures WHERE email_hash = ? AND locked_until > ?",
+                Timestamp.class, emailHash, Timestamp.from(now));
+        return until.isEmpty() ? null : until.get(0).toInstant();
+    }
+
+    /**
+     * A reserved attempt failed: the count stays; at {@code maxFailures} the email locks until {@code lockedUntil}.
+     *
+     * @return {@code true} when this failure locked the email
+     */
+    public boolean lockIfReached(byte[] emailHash, int maxFailures, Instant lockedUntil) {
+        return jdbc.update("""
+                UPDATE login_failures SET locked_until = ?
+                WHERE email_hash = ? AND failures >= ? AND locked_until IS NULL
+                """, Timestamp.from(lockedUntil), emailHash, maxFailures) == 1;
+    }
+
+    /** The right password: the email's failures are forgotten. */
+    public void clear(byte[] emailHash) {
+        jdbc.update("DELETE FROM login_failures WHERE email_hash = ?", (Object) emailHash);
+    }
+
+    /** A reserved attempt ended without an outcome (an unexpected error): it is not counted. */
+    public void release(byte[] emailHash) {
+        jdbc.update("""
+                UPDATE login_failures SET failures = GREATEST(failures - 1, 0)
+                WHERE email_hash = ? AND locked_until IS NULL
+                """, (Object) emailHash);
+    }
+
+    /** Deletes rows whose window and lock have both ended. @return how many */
+    public int deleteExpired(Instant now, Duration window) {
+        return jdbc.update("""
+                DELETE FROM login_failures
+                WHERE window_start <= ? AND (locked_until IS NULL OR locked_until <= ?)
+                """, Timestamp.from(now.minus(window)), Timestamp.from(now));
+    }
+
+    /** Rows (tests). */
+    int count() {
+        Integer rows = jdbc.queryForObject("SELECT count(*) FROM login_failures", Integer.class);
+        return rows == null ? 0 : rows;
+    }
+}

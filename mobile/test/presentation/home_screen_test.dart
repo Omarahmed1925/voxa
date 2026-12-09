@@ -12,6 +12,7 @@ import 'package:voxa/core/theme/app_sizes.dart';
 import 'package:voxa/domain/models/conversation.dart';
 import 'package:voxa/domain/models/conversation_page.dart';
 import 'package:voxa/presentation/screens/home_screen.dart';
+import 'package:voxa/presentation/screens/profile_screen.dart';
 import 'package:voxa/widgets/app_list_row.dart';
 import 'package:voxa/widgets/app_toast.dart';
 import 'package:voxa/widgets/state_view.dart';
@@ -666,7 +667,7 @@ void main() {
         final rowText = tester.getTopLeft(find.text('Chat 0'));
         expect(title.dx, closeTo(rowText.dx, 1));
         final account = tester.getRect(
-          find.byTooltip(HomeScreen.accountTooltip),
+          find.byTooltip(HomeScreen.profileTooltip),
         );
         final menu = tester.getRect(
           find.byTooltip(HomeScreen.moreOptions).first,
@@ -843,17 +844,16 @@ void main() {
       return app;
     }
 
-    testWidgets('the account menu shows who is signed in and logs out', (
-      tester,
-    ) async {
+    testWidgets('Profile (from the app bar) shows who is signed in and logs '
+        'out', (tester) async {
       final app = await pumpApp(tester);
 
-      await tester.tap(find.byTooltip(HomeScreen.accountTooltip));
+      await tester.tap(find.byTooltip(HomeScreen.profileTooltip));
       await AppHarness.settle(tester);
       expect(find.text('Omar'), findsOneWidget);
       expect(find.text('omar@example.com'), findsOneWidget);
 
-      await tester.tap(find.text(HomeScreen.logOut));
+      await tester.tap(find.text(ProfileScreen.logOut));
       await AppHarness.settle(tester);
 
       expect(app.remote.logoutCalls, ['R1']);
@@ -871,9 +871,9 @@ void main() {
       final app = await pumpApp(tester);
       app.remote.onLogout = (_) async => throw _offline;
 
-      await tester.tap(find.byTooltip(HomeScreen.accountTooltip));
+      await tester.tap(find.byTooltip(HomeScreen.profileTooltip));
       await AppHarness.settle(tester);
-      await tester.tap(find.text(HomeScreen.logOut));
+      await tester.tap(find.text(ProfileScreen.logOut));
       await AppHarness.settle(tester);
 
       expect(app.storage.refreshToken, isNull);

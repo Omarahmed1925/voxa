@@ -61,7 +61,9 @@ import org.springframework.test.web.servlet.MvcResult;
         "spring.datasource.hikari.connection-timeout=2000",
         "voxa.chat.stream.deadline=PT2S",
         "voxa.chat.stream.heartbeat=PT0.2S",
-        "voxa.chat.stream.max-concurrent=2"})
+        "voxa.chat.stream.max-concurrent=2",
+        // The global pool (2) is tested here; the per-user cap (spec 008) has its own test in UsageLimitsIntegrationTest.
+        "voxa.chat.max-concurrent-streams-per-user=5"})
 class ChatStreamIntegrationTest extends PostgresIntegrationTestBase {
 
     private static final String PASSWORD = "stream-flow-pass-7";

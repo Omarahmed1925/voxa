@@ -22,7 +22,18 @@ public enum ErrorCode {
     // Stage 7: IMAGE_GENERATION_ENABLED is false. No Retry-After: it is a server setting, not a load condition.
     IMAGE_GENERATION_DISABLED(HttpStatus.SERVICE_UNAVAILABLE, "Image generation isn't available right now."),
     // Unknown, malformed, other users' and file-missing ids all look the same.
-    IMAGE_NOT_FOUND(HttpStatus.NOT_FOUND, "Image not found.");
+    IMAGE_NOT_FOUND(HttpStatus.NOT_FOUND, "Image not found."),
+    // Stage 8. Every 429 sends Retry-After (seconds, at least 1) and retryAfterSeconds in the body.
+    // The daily limit of this kind (body field kind: CHAT or IMAGE) is used up; resetsAt is the next 00:00 UTC.
+    DAILY_LIMIT_REACHED(HttpStatus.TOO_MANY_REQUESTS, "Daily limit reached."),
+    // Our own per-user cap on streams running at once, not the AI provider's: retry after a moment.
+    TOO_MANY_STREAMS(HttpStatus.TOO_MANY_REQUESTS, "One reply at a time. Try again in a moment."),
+    // Another image of this user is still being created (e.g. a retry sent while the first call runs).
+    IMAGE_IN_PROGRESS(HttpStatus.TOO_MANY_REQUESTS, "An image is still being created. Try again in a moment."),
+    // Login, register or account deletion throttling. Same body for known and unknown emails.
+    RATE_LIMITED(HttpStatus.TOO_MANY_REQUESTS, "Too many attempts. Try again later."),
+    // DELETE /me with a wrong password. Not 401: the session itself is fine.
+    PASSWORD_INCORRECT(HttpStatus.FORBIDDEN, "The password is incorrect.");
 
     private final HttpStatus status;
     private final String defaultMessage;

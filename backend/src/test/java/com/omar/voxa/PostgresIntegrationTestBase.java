@@ -17,16 +17,22 @@ import org.testcontainers.containers.PostgreSQLContainer;
  * never skip them silently.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-@TestPropertySource(properties = TestSecrets.JWT_SECRET_PROPERTY)
+// Every test registers its users from 127.0.0.1: the per-IP auth limit (spec 008) is lifted here and tested with its
+// real values in AuthThrottleIntegrationTest.
+@TestPropertySource(properties = {TestSecrets.JWT_SECRET_PROPERTY, "voxa.auth.rate-limit.ip-max-attempts=100000",
+        "voxa.auth.rate-limit.ip48-max-attempts=1000000"})
 public abstract class PostgresIntegrationTestBase {
 
     /**
      * Same server setting as docker compose: {@code log_error_verbosity=terse} keeps the DETAIL line (which can
      * hold row values such as emails) out of the Postgres server log. fsync=off is the Testcontainers default.
+     * max_connections=400: every cached Spring context (up to 32, see {@code spring.test.context.cache.maxSize})
+     * keeps its own pool of 10, which outgrew the default 100 ("too many clients") once stage 8 added contexts.
      */
     @ServiceConnection
     protected static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine")
-            .withCommand("postgres", "-c", "fsync=off", "-c", "log_error_verbosity=terse");
+            .withCommand("postgres", "-c", "fsync=off", "-c", "log_error_verbosity=terse",
+                    "-c", "max_connections=400");
 
     static {
         POSTGRES.start();

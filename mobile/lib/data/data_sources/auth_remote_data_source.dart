@@ -12,4 +12,7 @@ abstract class AuthRemoteDataSource {
   Future<void> logout(String refreshToken);
 
   Future<User> getCurrentUser();
+
+  /// `DELETE /me`: deletes the account and all its data.
+  Future<void> deleteAccount(String password);
 }

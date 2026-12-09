@@ -9,13 +9,18 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-/** The signed-in user's own resources. Stage 8 adds {@code /me/usage} here. */
+/** The signed-in user's own resources: read, and delete the account (stage 8). */
 @RestController
 @RequestMapping(path = "/api/v1/me", produces = MediaType.APPLICATION_JSON_VALUE)
 @Tag(name = "Me", description = "The signed-in user")
@@ -23,9 +28,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class MeController {
 
     private final UserService userService;
+    private final AccountDeletionService accountDeletionService;
 
-    public MeController(UserService userService) {
+    public MeController(UserService userService, AccountDeletionService accountDeletionService) {
         this.userService = userService;
+        this.accountDeletionService = accountDeletionService;
     }
 
     @GetMapping
@@ -37,5 +44,26 @@ public class MeController {
             content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     public UserResponse me(@AuthenticationPrincipal AuthenticatedUser principal) {
         return userService.getCurrentUser(principal.id());
+    }
+
+    @DeleteMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @Operation(summary = "Delete the account", description = "Permanently deletes the user and all their data "
+            + "(conversations, messages, images and their files, usage counts, sessions) in one step. Needs the "
+            + "current password. Afterwards every token of the user is refused (401 TOKEN_INVALID).")
+    @ApiResponse(responseCode = "204", description = "Deleted")
+    @ApiResponse(responseCode = "400", description = "VALIDATION_ERROR: missing or blank password, malformed JSON",
+            content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+    @ApiResponse(responseCode = "401", description = "UNAUTHORIZED / TOKEN_EXPIRED / TOKEN_INVALID (also when the "
+            + "account is already deleted)",
+            content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+    @ApiResponse(responseCode = "403", description = "PASSWORD_INCORRECT: nothing was deleted",
+            content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+    @ApiResponse(responseCode = "429", description = "RATE_LIMITED: too many wrong passwords (shared with login); "
+            + "wait Retry-After seconds",
+            content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+    public void delete(@AuthenticationPrincipal AuthenticatedUser principal,
+            @Valid @RequestBody DeleteAccountRequest request) {
+        accountDeletionService.delete(principal.id(), request.password());
     }
 }

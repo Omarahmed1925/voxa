@@ -1,5 +1,4 @@
 import 'package:voxa/data/data_sources/image_remote_data_source.dart';
-import 'package:voxa/domain/models/feature_flags.dart';
 import 'package:voxa/domain/models/gallery_image.dart';
 import 'package:voxa/domain/repositories/image_repo.dart';
 
@@ -9,9 +8,6 @@ class ImageRepoImpl implements ImageRepo {
   final ImageRemoteDataSource remoteDataSource;
 
   ImageRepoImpl({required this.remoteDataSource});
-
-  @override
-  Future<FeatureFlags> featureFlags() => remoteDataSource.featureFlags();
 
   @override
   Future<GalleryPage> images({String? before, required int size}) =>

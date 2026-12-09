@@ -3,7 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:voxa/core/error/api_error_codes.dart';
-import 'package:voxa/core/error/app_exception.dart';
+import 'package:voxa/presentation/auth/attempt_wait.dart';
+import 'package:voxa/widgets/app_toast.dart';
 import 'package:voxa/core/router/app_routes.dart';
 import 'package:voxa/core/theme/app_spacing.dart';
 import 'package:voxa/core/validation/auth_validators.dart';
@@ -20,12 +21,13 @@ class LoginScreen extends ConsumerStatefulWidget {
   const LoginScreen({super.key});
 
   static const String headline = 'Log in to your account';
+  static const String accountDeleted = 'Your account was deleted';
 
   @override
   ConsumerState<LoginScreen> createState() => _LoginScreenState();
 }
 
-class _LoginScreenState extends ConsumerState<LoginScreen> {
+class _LoginScreenState extends ConsumerState<LoginScreen> with AttemptWait {
   final _formKey = GlobalKey<FormState>();
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
@@ -37,6 +39,14 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     super.initState();
     final auth = ref.read(authStateProvider);
     _showSessionEnded = auth is Unauthenticated && auth.sessionEnded;
+    if (auth is Unauthenticated && auth.accountDeleted) {
+      // A one-time neutral confirmation (spec 008 AC26).
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        AppToast.info(context, LoginScreen.accountDeleted);
+        ref.read(authStateProvider.notifier).accountDeletedNoticeShown();
+      });
+    }
     if (_showSessionEnded) {
       // Shown once: coming back to Login later does not repeat it.
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -55,6 +65,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   }
 
   void _submit() {
+    if (waiting) return;
     setState(() {
       // Validate on submit first, then live while the user fixes the fields.
       _autovalidateMode = AutovalidateMode.onUserInteraction;
@@ -72,6 +83,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen(
+      loginViewModelProvider,
+      (_, next) => waitIfThrottled(next.error),
+    );
     final state = ref.watch(loginViewModelProvider);
     final loading = state.isLoading;
     final error = loading ? null : state.error;
@@ -89,10 +104,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           ),
           const SizedBox(height: AppSpacing.item),
         ],
-        if (error != null) ...[
-          FormErrorBanner(message: _messageFor(error)),
-          const SizedBox(height: AppSpacing.item),
-        ],
+        if (error != null) ?_errorBanner(error),
         AppTextField.email(
           controller: _emailController,
           enabled: !loading,
@@ -106,7 +118,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           onFieldSubmitted: (_) => _submit(),
         ),
         const SizedBox(height: AppSpacing.section),
-        SubmitButton(label: 'Log in', loading: loading, onPressed: _submit),
+        SubmitButton(
+          label: 'Log in',
+          loading: loading,
+          onPressed: waiting ? null : _submit,
+        ),
         const SizedBox(height: AppSpacing.small),
         TextButton(
           onPressed: loading ? null : () => context.go(AppRoutes.register),
@@ -117,7 +133,14 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   }
 
   /// Wrong credentials are never attached to one field: that would reveal
-  /// which part was wrong.
-  static String _messageFor(Object error) =>
-      error is AppException ? error.message : ApiErrorCodes.genericMessage;
+  /// which part was wrong. A throttle says how long to wait, counting down,
+  /// and goes when the wait ends. Clear of the Email field's floating label.
+  Widget? _errorBanner(Object error) {
+    final message = waitAwareMessage(error);
+    if (message == null) return null;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppSpacing.xl),
+      child: FormErrorBanner(message: message),
+    );
+  }
 }

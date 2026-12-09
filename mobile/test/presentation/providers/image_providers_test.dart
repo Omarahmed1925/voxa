@@ -21,7 +21,7 @@ void main() {
     images = FakeImages();
     container = ProviderContainer(
       overrides: [
-        imageRemoteDataSourceProvider.overrideWithValue(remote),
+        ...remote.overrides,
         tokenStorageProvider.overrideWithValue(InMemoryTokenStorage()),
         authRemoteDataSourceProvider.overrideWithValue(
           auth ?? FakeAuthRemoteDataSource(),

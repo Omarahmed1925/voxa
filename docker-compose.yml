@@ -50,9 +50,28 @@ services:
       GEMINI_IMAGE_MODEL: ${GEMINI_IMAGE_MODEL:-gemini-3.1-flash-lite-image}
       GEMINI_INTENT_MODEL: ${GEMINI_INTENT_MODEL:-gemini-3.1-flash-lite}
       IMAGE_GENERATION_ENABLED: ${IMAGE_GENERATION_ENABLED:-false}
+      # Stage 8: daily limits, per-user caps and login throttling (defaults match application.yml).
+      LIMIT_CHAT_PER_DAY: ${LIMIT_CHAT_PER_DAY:-30}
+      LIMIT_IMAGE_PER_DAY: ${LIMIT_IMAGE_PER_DAY:-5}
+      LIMIT_IMAGES_IN_FLIGHT_PER_USER: ${LIMIT_IMAGES_IN_FLIGHT_PER_USER:-1}
+      CHAT_MAX_STREAMS_PER_USER: ${CHAT_MAX_STREAMS_PER_USER:-2}
+      AUTH_MAX_FAILURES: ${AUTH_MAX_FAILURES:-5}
+      AUTH_FAILURE_WINDOW: ${AUTH_FAILURE_WINDOW:-PT15M}
+      AUTH_LOCK_DURATION: ${AUTH_LOCK_DURATION:-PT15M}
+      AUTH_IP_MAX_ATTEMPTS: ${AUTH_IP_MAX_ATTEMPTS:-20}
+      AUTH_IP48_MAX_ATTEMPTS: ${AUTH_IP48_MAX_ATTEMPTS:-100}
+      AUTH_IP_WINDOW: ${AUTH_IP_WINDOW:-PT15M}
+      AUTH_TRUSTED_PROXY_HEADER: ${AUTH_TRUSTED_PROXY_HEADER:-}
+      VOXA_SUPPORT_EMAIL: ${VOXA_SUPPORT_EMAIL:-}
       UPLOADS_DIR: /app/uploads
     ports:
       - "8080:8080"
+    # Rotated by size (5 x 10 MB): the /account-deletion page states this retention. Logs carry ids, never content.
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
     # Generated images (stage 7). Not served statically: only through GET /api/v1/images/{id}.
     volumes:
       - uploads:/app/uploads

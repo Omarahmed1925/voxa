@@ -7,6 +7,9 @@ class AppRoutes {
   static const String register = '/register';
   static const String home = '/home';
 
+  /// Account, today's usage, Log out and Delete account (stage 8).
+  static const String profile = '/profile';
+
   /// The user's generated images (stage 7).
   static const String gallery = '/gallery';
 

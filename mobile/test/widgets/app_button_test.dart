@@ -42,10 +42,16 @@ void main() {
           AppButton.secondary(label: 'Retry', onPressed: () {}),
           AppButton.tertiary(label: 'Cancel', onPressed: () {}),
           AppButton.destructive(label: 'Delete', onPressed: () {}),
+          AppButton.destructiveOutlined(label: 'Remove', onPressed: () {}),
         ],
       ),
     );
     final scheme = AppTheme.light.colorScheme;
+    final remove = tester.widget<OutlinedButton>(
+      find.widgetWithText(OutlinedButton, 'Remove'),
+    );
+    expect(remove.style?.foregroundColor?.resolve({}), scheme.error);
+    expect(remove.style?.side?.resolve({})?.color, scheme.error);
 
     expect(find.widgetWithText(FilledButton, 'New chat'), findsOneWidget);
     expect(find.widgetWithText(FilledButton, 'Retry'), findsOneWidget);

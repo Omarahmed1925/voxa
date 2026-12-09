@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// The app's plain text input (everything except passwords, see
@@ -17,9 +18,11 @@ class AppTextField extends StatelessWidget {
     this.autofillHints,
     this.textInputAction = TextInputAction.next,
     this.onFieldSubmitted,
+    this.wraps = false,
   });
 
-  /// Email: no autocorrect or capitalization. [forNewAccount] picks the
+  /// Email: no autocorrect or capitalization; a long address wraps onto more
+  /// lines (large text) instead of scrolling out of sight. [forNewAccount] picks the
   /// autofill hints: sign-up offers to save a new username, login offers the
   /// saved one (password managers pair `username` with the password).
   const AppTextField.email({
@@ -31,6 +34,7 @@ class AppTextField extends StatelessWidget {
     this.textInputAction = TextInputAction.next,
     this.onFieldSubmitted,
   }) : label = 'Email',
+       wraps = true,
        keyboardType = TextInputType.emailAddress,
        autocorrect = false,
        textCapitalization = TextCapitalization.none,
@@ -47,6 +51,7 @@ class AppTextField extends StatelessWidget {
     this.textInputAction = TextInputAction.next,
     this.onFieldSubmitted,
   }) : label = 'Name',
+       wraps = false,
        keyboardType = TextInputType.name,
        autocorrect = false,
        textCapitalization = TextCapitalization.words,
@@ -63,6 +68,10 @@ class AppTextField extends StatelessWidget {
   final TextInputAction textInputAction;
   final ValueChanged<String>? onFieldSubmitted;
 
+  /// Grows to show the whole value (one logical line: line breaks are
+  /// refused, the keyboard keeps its [textInputAction]).
+  final bool wraps;
+
   @override
   Widget build(BuildContext context) {
     return TextFormField(
@@ -76,6 +85,11 @@ class AppTextField extends StatelessWidget {
       textInputAction: textInputAction,
       onFieldSubmitted: onFieldSubmitted,
       validator: validator,
+      minLines: 1,
+      maxLines: wraps ? null : 1,
+      inputFormatters: wraps
+          ? [FilteringTextInputFormatter.deny(RegExp(r'[\r\n]'))]
+          : null,
     );
   }
 }

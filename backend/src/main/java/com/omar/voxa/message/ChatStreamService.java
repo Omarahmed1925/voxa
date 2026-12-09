@@ -7,11 +7,17 @@ import com.omar.voxa.ai.AiProviderBusyException;
 import com.omar.voxa.ai.AiProviderErrorException;
 import com.omar.voxa.ai.AiProviderException;
 import com.omar.voxa.ai.GeminiPersona;
+import com.omar.voxa.common.error.ApiException;
 import com.omar.voxa.common.error.ConversationNotFoundException;
 import com.omar.voxa.common.error.ErrorCode;
+import com.omar.voxa.common.error.LimitException;
 import com.omar.voxa.message.dto.ChatResponse;
+import com.omar.voxa.usage.InFlightLimits;
+import com.omar.voxa.usage.UsageKind;
+import com.omar.voxa.usage.UsageService;
 import java.io.IOException;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -44,6 +50,14 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
  * (the stream just closes). A failed send means the client is gone: no more events and no {@code complete()}, the
  * container completes the request.
  *
+ * <p>Stage 8, after step 1 (so a replay needs neither): one of the user's reply slots (429 TOO_MANY_STREAMS, shared
+ * with {@code /chat} and {@code /assist}), then the {@link Preflight} (a chat unit for {@code /chat/stream}, 429
+ * DAILY_LIMIT_REACHED), both before anything streams. The unit is kept when step 3 returned (written, or a duplicate
+ * twin's turn), and when the <b>client</b> left after at least one {@code delta} was sent (the provider already
+ * produced billable output the client received). It is given back after a provider error, our deadline, the SSE
+ * timeout, a deleted conversation, or a client that left before any delta. The slot is freed and an unkept unit given
+ * back when the stream thread ends, however the stream ended.
+ *
  * <p>Logs carry ids, counts, durations and fixed reason labels only: never deltas, the reply, the prompt or
  * exception messages.
  */
@@ -59,13 +73,17 @@ public class ChatStreamService {
     private final AiProvider aiProvider;
     private final ChatStreamWorkers workers;
     private final ChatStreamProperties properties;
+    private final UsageService usageService;
+    private final InFlightLimits inFlightLimits;
 
     public ChatStreamService(ChatService chatService, AiProvider aiProvider, ChatStreamWorkers workers,
-            ChatStreamProperties properties) {
+            ChatStreamProperties properties, UsageService usageService, InFlightLimits inFlightLimits) {
         this.chatService = chatService;
         this.aiProvider = aiProvider;
         this.workers = workers;
         this.properties = properties;
+        this.usageService = usageService;
+        this.inFlightLimits = inFlightLimits;
     }
 
     /** {@code delta} event data. */
@@ -76,16 +94,24 @@ public class ChatStreamService {
         }
     }
 
-    /** {@code error} event data: the same code and message as the non-streaming error body. */
+    /** {@code error} event data: the same fields as the non-streaming error body. */
     @JsonInclude(JsonInclude.Include.NON_NULL)
-    record StreamError(String code, String message, Long retryAfterSeconds) {
+    record StreamError(String code, String message, Long retryAfterSeconds, Instant resetsAt, String kind) {
 
-        static StreamError of(AiProviderException ex) {
+        static StreamError of(ApiException ex) {
             ErrorCode code = ex.errorCode();
-            Long hint = ex instanceof AiProviderBusyException busy && busy.hintSeconds().isPresent()
-                    ? busy.hintSeconds().getAsLong() : null;
-            return new StreamError(code.name(), code.defaultMessage(), hint);
+            Long hint = ex.retryAfterBodySeconds().isPresent() ? ex.retryAfterBodySeconds().getAsLong() : null;
+            return new StreamError(code.name(), code.defaultMessage(), hint, ex.resetsAt(), ex.kind());
         }
+    }
+
+    /**
+     * Runs on the request thread after the stream slot is taken, before anything streams: may refuse the request
+     * (429) and may return a reservation the stream then holds ({@code null} for none).
+     */
+    @FunctionalInterface
+    interface Preflight {
+        UsageService.Reservation check();
     }
 
     /**
@@ -94,23 +120,27 @@ public class ChatStreamService {
      * @param content already stripped and validated
      * @throws ConversationNotFoundException unknown or foreign conversation (before anything is streamed)
      * @throws AiProviderBusyException       every stream thread is busy (before anything is streamed)
+     * @throws com.omar.voxa.common.error.TooManyStreamsException    the user's stream cap is reached
+     * @throws com.omar.voxa.common.error.DailyLimitReachedException the daily chat limit is used up
      */
     public SseEmitter stream(UUID userId, UUID conversationId, String content, UUID clientMessageId) {
         return stream(userId, conversationId, content, clientMessageId,
                 (history, sink) -> textReply(userId, conversationId, content, clientMessageId, history, sink),
-                properties.sseTimeout());
+                () -> usageService.reserve(userId, UsageKind.CHAT), properties.sseTimeout());
     }
 
     /**
      * The same three steps with another step 2 ({@code /assist/stream}, stage 7): {@code producer} runs on the stream
      * thread and returns the store step, which runs only if the stream is still open when it returns.
      */
-    SseEmitter stream(UUID userId, UUID conversationId, String content, UUID clientMessageId, Producer producer) {
-        return stream(userId, conversationId, content, clientMessageId, producer, properties.assistSseTimeout());
+    SseEmitter stream(UUID userId, UUID conversationId, String content, UUID clientMessageId, Producer producer,
+            Preflight preflight) {
+        return stream(userId, conversationId, content, clientMessageId, producer, preflight,
+                properties.assistSseTimeout());
     }
 
     private SseEmitter stream(UUID userId, UUID conversationId, String content, UUID clientMessageId,
-            Producer producer, Duration sseTimeout) {
+            Producer producer, Preflight preflight, Duration sseTimeout) {
         ChatService.Turn turn = chatService.prepare(userId, conversationId, content, clientMessageId);
         SseEmitter emitter = new SseEmitter(sseTimeout.toMillis());
         if (turn.replay() != null) {
@@ -118,7 +148,15 @@ public class ChatStreamService {
             sendTerminal(emitter, "done", turn.replay());
             return emitter;
         }
-        Session session = new Session(emitter, conversationId, turn.history(), producer);
+        InFlightLimits.Slot slot = inFlightLimits.acquireReply(userId);
+        UsageService.Reservation reservation;
+        try {
+            reservation = preflight.check();
+        } catch (RuntimeException ex) {
+            slot.release();
+            throw ex;
+        }
+        Session session = new Session(emitter, conversationId, turn.history(), producer, slot, reservation);
         session.start();
         return emitter;
     }
@@ -134,6 +172,11 @@ public class ChatStreamService {
         return () -> chatService.store(userId, conversationId, content, clientMessageId, reply);
     }
 
+    /** The chat unit of an {@code /assist/stream} text turn, decided on the stream thread. */
+    UsageService.Reservation reserveChat(UUID userId) {
+        return usageService.reserve(userId, UsageKind.CHAT);
+    }
+
     /** Where step 2 sends what it has before the end. Both throw when the stream is over (client gone, deadline). */
     interface Sink {
         /** A {@code delta} event (never empty text). */
@@ -147,15 +190,23 @@ public class ChatStreamService {
          * detached thread and the stream gets the longer {@code image-deadline}; this call only waits for it. A client
          * disconnect or the deadline ends the wait (and the stream), never the work, which still stores its result.
          *
+         * @param notStarted runs (on this thread) exactly when {@code work} will never run, before this call throws:
+         *                   the work's own clean-up runs inside {@code work} otherwise
          * @throws AiProviderBusyException every paid-work thread is busy (nothing started)
          */
-        <T> T paid(Supplier<T> work);
+        <T> T paid(Supplier<T> work, Runnable notStarted);
+
+        /**
+         * Hands a reservation taken on the stream thread to the stream: kept if the outcome writes the turn, given back
+         * otherwise when the stream thread ends.
+         */
+        void hold(UsageService.Reservation reservation);
     }
 
     /** Step 3, prepared by step 2: writes the turn and returns the {@code done} data. */
     @FunctionalInterface
     interface Outcome {
-        ChatResponse store();
+        ChatService.Stored store();
     }
 
     /** Step 2 on the stream thread, outside any transaction. */
@@ -185,8 +236,10 @@ public class ChatStreamService {
         STREAMING,
         /** The worker owns the end: store and {@code done}, or {@code error}. */
         FINISHING,
-        /** Client gone, deadline or SSE timeout: the worker writes nothing. */
-        CANCELLED
+        /** Deadline or SSE timeout: the worker writes nothing. */
+        CANCELLED,
+        /** The client left (disconnect, closed connection): the worker writes nothing. */
+        LEFT_BY_CLIENT
     }
 
     /** One stream. Every send happens under {@link #lock}, so events never interleave or follow the end. */
@@ -196,6 +249,9 @@ public class ChatStreamService {
         private final UUID conversationId;
         private final List<AiMessage> history;
         private final Producer producer;
+        private final InFlightLimits.Slot slot;
+        /** Read and written only on the stream thread once started (and in {@link #cleanUp}). */
+        private UsageService.Reservation reservation;
         private final AtomicReference<State> state = new AtomicReference<>(State.STREAMING);
         private final ReentrantLock lock = new ReentrantLock();
         private final FutureTask<Void> task = new FutureTask<>(this::run, null);
@@ -206,11 +262,31 @@ public class ChatStreamService {
         private long startedNanos;
         private int deltas;
 
-        Session(SseEmitter emitter, UUID conversationId, List<AiMessage> history, Producer producer) {
+        Session(SseEmitter emitter, UUID conversationId, List<AiMessage> history, Producer producer,
+                InFlightLimits.Slot slot, UsageService.Reservation reservation) {
             this.emitter = emitter;
             this.conversationId = conversationId;
             this.history = history;
             this.producer = producer;
+            this.slot = slot;
+            this.reservation = reservation;
+        }
+
+        /** The end of every stream, exactly once: gives back an unkept unit and frees the user's stream slot. */
+        private void cleanUp() {
+            // A cancel(true) may leave the interrupt flag set; the give-back must still reach the database.
+            Thread.interrupted();
+            try {
+                if (state.get() == State.LEFT_BY_CLIENT && deltas > 0 && reservation != null) {
+                    // The client received part of a paid reply and left: the unit stays used (security review).
+                    reservation.keep();
+                    log.info("Chat stream for conversation {} left by the client after {} deltas; the unit is kept",
+                            conversationId, deltas);
+                }
+                usageService.settle(reservation);
+            } finally {
+                slot.release();
+            }
         }
 
         void start() {
@@ -222,12 +298,12 @@ public class ChatStreamService {
                 emitter.complete();
             });
             emitter.onError(error -> {
-                if (cancel()) {
+                if (cancelByClient(true)) {
                     log.info("Chat stream for conversation {}: client disconnected", conversationId);
                 }
             });
             emitter.onCompletion(() -> {
-                if (cancel()) {
+                if (cancelByClient(true)) {
                     log.info("Chat stream for conversation {}: closed before the end", conversationId);
                 }
             });
@@ -236,10 +312,18 @@ public class ChatStreamService {
             startedNanos = System.nanoTime();
             deadline = workers.after(properties.deadline(), () -> deadlineReached(0));
             try {
-                workers.start(task);
+                // The wrapper runs even when the task was cancelled before it started, so clean-up never leaks.
+                workers.start(() -> {
+                    try {
+                        task.run();
+                    } finally {
+                        cleanUp();
+                    }
+                });
             } catch (RejectedExecutionException ex) {
                 state.set(State.CANCELLED);
                 stopTimers();
+                cleanUp();
                 log.warn("Chat stream rejected for conversation {}: all stream threads busy", conversationId);
                 throw new AiProviderBusyException(SATURATED_RETRY_AFTER);
             }
@@ -262,13 +346,19 @@ public class ChatStreamService {
                     }
 
                     @Override
-                    public <T> T paid(Supplier<T> work) {
-                        return awaitPaid(work);
+                    public <T> T paid(Supplier<T> work, Runnable notStarted) {
+                        return awaitPaid(work, notStarted);
+                    }
+
+                    @Override
+                    public void hold(UsageService.Reservation held) {
+                        usageService.settle(reservation);
+                        reservation = held;
                     }
                 });
             } catch (StreamStopped ex) {
                 return;
-            } catch (AiProviderException ex) {
+            } catch (AiProviderException | LimitException ex) {
                 fail(ex);
                 return;
             } catch (RuntimeException ex) {
@@ -293,7 +383,12 @@ public class ChatStreamService {
                     history.size(), deltas, tookMs);
             ChatResponse response;
             try {
-                response = outcome.store();
+                ChatService.Stored stored = outcome.store();
+                if (reservation != null) {
+                    // The reply was paid for: kept also when a duplicate twin wrote first and its turn is returned.
+                    reservation.keep();
+                }
+                response = stored.response();
             } catch (ConversationNotFoundException ex) {
                 log.info("Conversation {} was deleted during the stream; nothing stored", conversationId);
                 completeQuietly();
@@ -313,17 +408,23 @@ public class ChatStreamService {
         }
 
         /** On the stream thread: moves the deadline, starts {@code work} detached and waits for it. */
-        private <T> T awaitPaid(Supplier<T> work) {
-            extendDeadline(properties.imageDeadline());
+        private <T> T awaitPaid(Supplier<T> work, Runnable notStarted) {
+            try {
+                extendDeadline(properties.imageDeadline());
+            } catch (RuntimeException ex) {
+                notStarted.run();
+                throw ex;
+            }
             CompletableFuture<T> result;
             try {
                 result = workers.detached(work);
             } catch (RejectedExecutionException ex) {
+                notStarted.run();
                 log.warn("Paid turn rejected for conversation {}: all paid-work threads busy", conversationId);
                 throw new AiProviderBusyException(SATURATED_RETRY_AFTER);
             }
             result.whenComplete((value, failure) -> {
-                if (failure != null && state.get() == State.CANCELLED) {
+                if (failure != null && (state.get() == State.CANCELLED || state.get() == State.LEFT_BY_CLIENT)) {
                     // Nobody waits any more: the failure is logged here (type only, like run()).
                     Throwable cause = failure.getCause() != null ? failure.getCause() : failure;
                     log.warn("Paid work for conversation {} failed after the stream ended: {}", conversationId,
@@ -385,7 +486,7 @@ public class ChatStreamService {
                 }
             } catch (IOException | IllegalStateException ex) {
                 // The write failed: the client is gone. Stop the provider (this thread) and send nothing more.
-                if (cancel(false)) {
+                if (cancelByClient(false)) {
                     log.info("Chat stream for conversation {}: client disconnected after {} deltas", conversationId,
                             deltas);
                 }
@@ -395,7 +496,7 @@ public class ChatStreamService {
             }
         }
 
-        private void fail(AiProviderException ex) {
+        private void fail(ApiException ex) {
             lock.lock();
             try {
                 if (!state.compareAndSet(State.STREAMING, State.FINISHING)) {
@@ -405,8 +506,10 @@ public class ChatStreamService {
                 if (ex instanceof AiProviderErrorException error) {
                     log.warn("AI stream error for conversation {} after {} deltas: {}", conversationId, deltas,
                             error.reason());
-                } else {
+                } else if (ex instanceof AiProviderBusyException) {
                     log.warn("AI provider busy for conversation {} (stream)", conversationId);
+                } else {
+                    log.info("Stream for conversation {} refused: {}", conversationId, ex.errorCode());
                 }
                 sendTerminal(emitter, "error", StreamError.of(ex));
             } finally {
@@ -422,7 +525,7 @@ public class ChatStreamService {
                 }
                 emitter.send(SseEmitter.event().comment("keepalive"));
             } catch (IOException | IllegalStateException ex) {
-                if (cancel()) {
+                if (cancelByClient(true)) {
                     log.info("Chat stream for conversation {}: client disconnected (heartbeat)", conversationId);
                 }
             } finally {
@@ -443,9 +546,14 @@ public class ChatStreamService {
             }
         }
 
-        /** STREAMING -> CANCELLED from another thread: interrupts the provider call. */
+        /** STREAMING -> CANCELLED from another thread (deadline, SSE timeout): interrupts the provider call. */
         private boolean cancel() {
             return cancel(true);
+        }
+
+        /** STREAMING -> LEFT_BY_CLIENT; see {@link #cleanUp} for the unit. */
+        private boolean cancelByClient(boolean interrupt) {
+            return cancel(interrupt, State.LEFT_BY_CLIENT);
         }
 
         /**
@@ -454,7 +562,11 @@ public class ChatStreamService {
          * @return whether this call cancelled the stream
          */
         private boolean cancel(boolean interrupt) {
-            if (!state.compareAndSet(State.STREAMING, State.CANCELLED)) {
+            return cancel(interrupt, State.CANCELLED);
+        }
+
+        private boolean cancel(boolean interrupt, State end) {
+            if (!state.compareAndSet(State.STREAMING, end)) {
                 return false;
             }
             stopTimers();

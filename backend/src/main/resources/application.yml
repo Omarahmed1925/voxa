@@ -73,8 +73,33 @@ voxa:
       heartbeat: PT15S
       # Concurrent streams (one platform thread each, no queue). One more answers 503 AI_PROVIDER_BUSY.
       max-concurrent: ${CHAT_STREAM_MAX_CONCURRENT:32}
-  # Off by default: images cost money per call and the daily limits arrive in stage 8.
+    # Streams of ONE user running at once (stage 8); one more answers 429 TOO_MANY_STREAMS. In memory, per instance.
+    max-concurrent-streams-per-user: ${CHAT_MAX_STREAMS_PER_USER:2}
+  # Off by default: images need a billing-enabled key. The daily image limit below caps the cost per user.
   image-generation-enabled: ${IMAGE_GENERATION_ENABLED:false}
+  # Daily limits per user per UTC day (stage 8); over them 429 DAILY_LIMIT_REACHED until 00:00 UTC.
+  limits:
+    chat-per-day: ${LIMIT_CHAT_PER_DAY:30}
+    image-per-day: ${LIMIT_IMAGE_PER_DAY:5}
+    # Paid image calls of one user running at once; one more answers 429 IMAGE_IN_PROGRESS.
+    max-concurrent-images-per-user: ${LIMIT_IMAGES_IN_FLIGHT_PER_USER:1}
+  auth:
+    # Login/register throttling (stage 8), in memory per instance. Locked emails answer 429 RATE_LIMITED.
+    rate-limit:
+      max-failures: ${AUTH_MAX_FAILURES:5}
+      failure-window: ${AUTH_FAILURE_WINDOW:PT15M}
+      lock-duration: ${AUTH_LOCK_DURATION:PT15M}
+      ip-max-attempts: ${AUTH_IP_MAX_ATTEMPTS:20}
+      ip-window: ${AUTH_IP_WINDOW:PT15M}
+      max-keys: 10000
+      ip48-max-attempts: ${AUTH_IP48_MAX_ATTEMPTS:100}
+      # Deletes per-email lockout rows whose window and lock have ended.
+      cleanup-interval-ms: 600000
+    # Empty: the client IP is the socket peer and X-Forwarded-For is ignored. Behind a reverse proxy that sets a
+    # header (e.g. X-Real-IP), name it here; never set it when clients can reach the app directly.
+    trusted-proxy-header: ${AUTH_TRUSTED_PROXY_HEADER:}
+  # Shown on the public account-deletion page (GET /account-deletion). Required in the prod profile.
+  support-email: ${VOXA_SUPPORT_EMAIL:}
   storage:
     # Generated images, named <uuid>.<ext>; served only through GET /api/v1/images/{id}, never as static files.
     uploads-dir: ${UPLOADS_DIR:./uploads}
@@ -93,6 +118,8 @@ logging:
     org.hibernate.internal.util.EntityPrinter: OFF
     org.hibernate.type.descriptor.sql: OFF
     org.springframework.web.client: INFO
+    # At TRACE JdbcTemplate logs every bound parameter value (usage counters, account deletion).
+    org.springframework.jdbc.core.StatementCreatorUtils: OFF
     # pgjdbc logs bind parameters at FINEST/TRACE.
     org.postgresql: INFO
     org.apache.hc.client5.http.wire: OFF

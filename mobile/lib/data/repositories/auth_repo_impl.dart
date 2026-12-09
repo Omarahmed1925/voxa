@@ -45,6 +45,13 @@ class AuthRepoImpl implements AuthRepo {
   Future<bool> hasStoredSession() async =>
       await tokenStorage.readRefreshToken() != null;
 
+  @override
+  Future<void> deleteAccount(String password) async {
+    await remoteDataSource.deleteAccount(password);
+    // The tokens are dead server-side already; only now forget them.
+    await tokenStorage.clear();
+  }
+
   Future<User> _store(AuthSession session) async {
     await tokenStorage.saveTokens(
       accessToken: session.accessToken,

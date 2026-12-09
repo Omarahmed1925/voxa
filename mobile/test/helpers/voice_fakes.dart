@@ -153,6 +153,14 @@ class InMemoryTtsPreferenceStore implements TtsPreferenceStore {
     writes++;
     value = enabled;
   }
+
+  int clears = 0;
+
+  @override
+  Future<void> clear() async {
+    clears++;
+    value = null;
+  }
 }
 
 /// The voice edges, faked, for one test.

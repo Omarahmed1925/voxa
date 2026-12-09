@@ -26,12 +26,23 @@ class SchemaMigrationIntegrationTest extends PostgresIntegrationTestBase {
     private DataSource dataSource;
 
     @Test
-    void flywayAppliedV1ToV6Successfully() {
+    void flywayAppliedV1ToV8Successfully() {
         List<Map<String, Object>> rows = jdbc.queryForList(
                 "select version, success from flyway_schema_history where version is not null order by installed_rank");
 
-        assertThat(rows).extracting(row -> row.get("version")).containsExactly("1", "2", "3", "4", "5", "6");
+        assertThat(rows).extracting(row -> row.get("version")).containsExactly("1", "2", "3", "4", "5", "6", "7", "8");
         assertThat(rows).extracting(row -> row.get("success")).containsOnly(true);
+    }
+
+    /** Security review: V8 per-email lockout table keyed on a 32-byte hash, never a clear email. */
+    @Test
+    void v8LoginFailuresHoldsOnlyHashes() {
+        assertThat(columnType("login_failures", "email_hash")).isEqualTo("bytea");
+        assertThat(columnType("login_failures", "locked_until")).isEqualTo("timestamp with time zone");
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> jdbc.update(
+                "insert into login_failures (email_hash, failures, window_start) values (?, 1, now())",
+                (Object) "a@b.co".getBytes(java.nio.charset.StandardCharsets.UTF_8)))
+                .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
     }
 
     @Test
@@ -236,12 +247,51 @@ class SchemaMigrationIntegrationTest extends PostgresIntegrationTestBase {
                     .locations("classpath:db/migration").load().migrate();
 
             assertThat(result.success).isTrue();
-            assertThat(result.targetSchemaVersion).isEqualTo("6");
+            assertThat(result.targetSchemaVersion).isEqualTo("8");
             assertThat(jdbc.queryForObject("select convalidated from pg_constraint c join pg_namespace n "
                     + "on n.oid = c.connamespace where n.nspname = ? and c.conname = 'ck_messages_image_url'",
                     Boolean.class, schema)).isTrue();
             assertThat(jdbc.queryForObject("select count(*) from " + schema + ".messages", Integer.class))
                     .isEqualTo(3);
+        } finally {
+            jdbc.execute("drop schema if exists " + schema + " cascade");
+        }
+    }
+
+    /** Spec 008 AC1: V7 on a database holding V6 data (users, an image turn), then its constraints and cascade. */
+    @Test
+    void v7AppliesOnTopOfExistingV6DataAndGuardsItsCounts() {
+        String schema = "upgrade_" + UUID.randomUUID().toString().replace("-", "");
+        try {
+            Flyway.configure().dataSource(dataSource).schemas(schema).createSchemas(true)
+                    .locations("classpath:db/migration").target("6").load().migrate();
+            UUID userId = UUID.randomUUID();
+            jdbc.update("insert into " + schema + ".users (id, email, password_hash, display_name) "
+                    + "values (?, 'six@x.io', 'x', 'Si')", userId);
+
+            var result = Flyway.configure().dataSource(dataSource).schemas(schema)
+                    .locations("classpath:db/migration").load().migrate();
+
+            assertThat(result.success).isTrue();
+            assertThat(result.targetSchemaVersion).isEqualTo("8");
+            String table = schema + ".usage_counters";
+            jdbc.update("insert into " + table + " (user_id, day) values (?, date '2026-12-05')", userId);
+            assertThat(jdbc.queryForMap("select chat_count, image_count from " + table)).containsValues(0, 0);
+            assertThatThrownBy(() -> jdbc.update("insert into " + table + " (user_id, day) values (?, "
+                    + "date '2026-12-05')", userId)).isInstanceOf(DataIntegrityViolationException.class)
+                    .hasMessageContaining("pk_usage_counters");
+            assertThatThrownBy(() -> jdbc.update("update " + table + " set chat_count = -1"))
+                    .isInstanceOf(DataIntegrityViolationException.class)
+                    .hasMessageContaining("ck_usage_counters_chat_count");
+            assertThatThrownBy(() -> jdbc.update("update " + table + " set image_count = -1"))
+                    .isInstanceOf(DataIntegrityViolationException.class)
+                    .hasMessageContaining("ck_usage_counters_image_count");
+            assertThatThrownBy(() -> jdbc.update("insert into " + table + " (user_id, day) values (?, "
+                    + "date '2026-12-05')", UUID.randomUUID())).isInstanceOf(DataIntegrityViolationException.class)
+                    .hasMessageContaining("fk_usage_counters_user_id");
+            // Deleting the user removes their counters.
+            jdbc.update("delete from " + schema + ".users where id = ?", userId);
+            assertThat(jdbc.queryForObject("select count(*) from " + table, Integer.class)).isZero();
         } finally {
             jdbc.execute("drop schema if exists " + schema + " cascade");
         }

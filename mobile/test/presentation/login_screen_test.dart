@@ -8,6 +8,7 @@ import 'package:voxa/domain/models/auth_session.dart';
 
 import '../helpers/app_harness.dart';
 import '../helpers/fakes.dart';
+import '../helpers/widget_harness.dart';
 
 Finder get _logInButton => find.widgetWithText(FilledButton, 'Log in');
 
@@ -209,5 +210,86 @@ void main() {
     await tester.tap(find.text('Already have an account? Log in'));
     await AppHarness.settle(tester);
     expect(_logInButton, findsOneWidget);
+  });
+
+  group('throttled (spec 008 AC17)', () {
+    for (final email in ['omar@example.com', 'nobody@example.com']) {
+      testWidgets('RATE_LIMITED: the wait, submit disabled until then, same '
+          'text for any email ($email)', (tester) async {
+        await pumpLogin(tester);
+        app.remote.onLogin = (_) async => throw const ServerException(
+          message: 'Too many attempts. Try again later.',
+          statusCode: 429,
+          code: 'RATE_LIMITED',
+          retryAfterSeconds: 900,
+        );
+        await _enter(tester, email, 's3cretpass');
+        await _tapLogIn(tester);
+
+        expect(
+          find.text('Too many attempts. Try again in 15 minutes.'),
+          findsOneWidget,
+        );
+        expect(tester.widget<FilledButton>(_logInButton).onPressed, isNull);
+        expect(find.textContaining('!'), findsNothing);
+
+        await tester.pump(const Duration(seconds: 901));
+        expect(tester.widget<FilledButton>(_logInButton).onPressed, isNotNull);
+      });
+    }
+
+    testWidgets('the wait counts down and the banner goes when it ends', (
+      tester,
+    ) async {
+      await pumpLogin(tester);
+      app.remote.onLogin = (_) async => throw const ServerException(
+        message: 'Too many attempts. Try again later.',
+        statusCode: 429,
+        code: 'RATE_LIMITED',
+        retryAfterSeconds: 180,
+      );
+      await _enter(tester, 'omar@example.com', 's3cretpass');
+      await _tapLogIn(tester);
+      expect(
+        find.text('Too many attempts. Try again in 3 minutes.'),
+        findsOneWidget,
+      );
+
+      for (var i = 0; i < 70; i++) {
+        await tester.pump(const Duration(seconds: 1));
+      }
+      expect(
+        find.text('Too many attempts. Try again in 2 minutes.'),
+        findsOneWidget,
+      );
+      expect(tester.widget<FilledButton>(_logInButton).onPressed, isNull);
+
+      for (var i = 0; i < 111; i++) {
+        await tester.pump(const Duration(seconds: 1));
+      }
+      expect(find.textContaining('Too many attempts'), findsNothing);
+      expect(tester.widget<FilledButton>(_logInButton).onPressed, isNotNull);
+    });
+
+    testWidgets('a long email wraps at 320dp and 200% text instead of being '
+        'cut off', (tester) async {
+      useWindow(tester, const Size(320, 640));
+      tester.platformDispatcher.textScaleFactorTestValue = 2.0;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await pumpLogin(tester);
+      final field = find.byType(EditableText).first;
+      await tester.enterText(find.byType(TextFormField).first, 'a@b.io');
+      await tester.pump();
+      final oneLine = tester.getSize(field).height;
+
+      await tester.enterText(
+        find.byType(TextFormField).first,
+        'maya.chen.long.address@example.com',
+      );
+      await tester.pump();
+      expect(tester.widget<EditableText>(field).maxLines, isNull);
+      expect(tester.getSize(field).height, greaterThan(oneLine * 1.5));
+      expect(tester.takeException(), isNull);
+    });
   });
 }

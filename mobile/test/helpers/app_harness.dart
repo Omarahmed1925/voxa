@@ -39,7 +39,7 @@ class AppHarness {
         clockProvider.overrideWithValue(() => testNow),
         ...voice.overrides,
         ...images.overrides,
-        imageRemoteDataSourceProvider.overrideWithValue(imageRemote),
+        ...imageRemote.overrides,
       ],
     );
     addTearDown(container.dispose);

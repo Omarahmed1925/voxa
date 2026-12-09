@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:voxa/core/error/api_error_codes.dart';
 import 'package:voxa/core/error/app_exception.dart';
+import 'package:voxa/presentation/auth/attempt_wait.dart';
 import 'package:voxa/core/router/app_routes.dart';
 import 'package:voxa/core/theme/app_spacing.dart';
 import 'package:voxa/core/validation/auth_validators.dart';
@@ -24,7 +25,8 @@ class RegisterScreen extends ConsumerStatefulWidget {
   ConsumerState<RegisterScreen> createState() => _RegisterScreenState();
 }
 
-class _RegisterScreenState extends ConsumerState<RegisterScreen> {
+class _RegisterScreenState extends ConsumerState<RegisterScreen>
+    with AttemptWait {
   final _formKey = GlobalKey<FormState>();
   final _nameController = TextEditingController();
   final _emailController = TextEditingController();
@@ -44,6 +46,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
   }
 
   void _submit() {
+    if (waiting) return;
     setState(() => _autovalidateMode = AutovalidateMode.onUserInteraction);
     if (_formKey.currentState?.validate() != true) return;
     TextInput.finishAutofillContext();
@@ -71,6 +74,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
   @override
   Widget build(BuildContext context) {
     ref.listen(registerViewModelProvider, (_, next) {
+      waitIfThrottled(next.error);
       if (_isEmailTaken(next.error)) {
         _takenEmail = _emailController.text.trim();
         _formKey.currentState?.validate();
@@ -87,14 +91,12 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
         const AuthHeader(headline: RegisterScreen.headline),
         const SizedBox(height: AppSpacing.section),
         // EMAIL_TAKEN is shown on the Email field instead.
-        if (error != null && !_isEmailTaken(error)) ...[
-          FormErrorBanner(
-            message: error is AppException
-                ? error.message
-                : ApiErrorCodes.genericMessage,
-          ),
-          const SizedBox(height: AppSpacing.item),
-        ],
+        if (error != null && !_isEmailTaken(error))
+          if (waitAwareMessage(error) case final message?)
+            Padding(
+              padding: const EdgeInsets.only(bottom: AppSpacing.xl),
+              child: FormErrorBanner(message: message),
+            ),
         AppTextField.name(
           controller: _nameController,
           enabled: !loading,
@@ -120,7 +122,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
         SubmitButton(
           label: 'Create account',
           loading: loading,
-          onPressed: _submit,
+          onPressed: waiting ? null : _submit,
         ),
         const SizedBox(height: AppSpacing.small),
         TextButton(

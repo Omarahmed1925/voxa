@@ -65,6 +65,12 @@ class AuthControllerTest {
     @MockitoBean
     private AuthService authService;
 
+    @MockitoBean
+    private LoginThrottle throttle;
+
+    @MockitoBean
+    private ClientIpResolver clientIpResolver;
+
     private ResultActions postJson(String path, String json, String authorization) throws Exception {
         var request = post(path).contentType(MediaType.APPLICATION_JSON).content(json);
         if (authorization != null) {

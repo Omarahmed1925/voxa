@@ -86,4 +86,50 @@ void main() {
     storage.refreshToken = 'R1';
     expect(await repo.hasStoredSession(), isTrue);
   });
+
+  group('deleteAccount', () {
+    setUp(() {
+      storage
+        ..accessToken = 'A1'
+        ..refreshToken = 'R1';
+    });
+
+    test(
+      'success: the server deleted it, then the tokens are cleared',
+      () async {
+        await repo.deleteAccount('pw-1');
+        expect(remote.deleteAccountCalls, ['pw-1']);
+        expect(storage.accessToken, isNull);
+        expect(storage.refreshToken, isNull);
+      },
+    );
+
+    for (final (name, error) in [
+      (
+        'wrong password',
+        const ServerException(
+          message: 'The password is incorrect.',
+          statusCode: 403,
+          code: 'PASSWORD_INCORRECT',
+        ),
+      ),
+      (
+        'throttled',
+        const ServerException(
+          message: 'Too many attempts. Try again later.',
+          statusCode: 429,
+          code: 'RATE_LIMITED',
+          retryAfterSeconds: 600,
+        ),
+      ),
+      ('offline', const NetworkException(message: 'offline')),
+    ]) {
+      test('$name: the error passes through and the session is kept', () async {
+        remote.onDeleteAccount = (_) async => throw error;
+        await expectLater(repo.deleteAccount('pw-1'), throwsA(same(error)));
+        expect(storage.accessToken, 'A1');
+        expect(storage.refreshToken, 'R1');
+      });
+    }
+  });
 }

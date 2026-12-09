@@ -14,7 +14,9 @@ class SubmitButton extends StatelessWidget {
 
   final String label;
   final bool loading;
-  final VoidCallback onPressed;
+
+  /// `null` disables the button (e.g. during a throttle wait).
+  final VoidCallback? onPressed;
 
   @override
   Widget build(BuildContext context) {

@@ -188,7 +188,9 @@ class ChatRemoteDataSourceImpl implements ChatRemoteDataSource {
           ErrorInterceptor.backendMessage(data) ??
           ErrorInterceptor.genericServerMessage,
       code: code,
-      retryAfterSeconds: ErrorInterceptor.retryAfterSeconds(data),
+      retryAfterSeconds: ErrorInterceptor.retryAfterSeconds(data, code: code),
+      resetsAt: ErrorInterceptor.resetsAt(data),
+      limitKind: ErrorInterceptor.limitKind(data),
     );
   }
 }

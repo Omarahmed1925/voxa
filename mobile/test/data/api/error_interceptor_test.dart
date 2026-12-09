@@ -116,4 +116,91 @@ void main() {
       expect(lines, isEmpty);
     });
   });
+
+  group('stage 8 limits', () {
+    DioException limited(Map<String, Object?> body, {String? retryAfter}) {
+      final options = RequestOptions(path: '/api/v1/x');
+      return DioException.badResponse(
+        statusCode: 429,
+        requestOptions: options,
+        response: Response(
+          requestOptions: options,
+          statusCode: 429,
+          data: body,
+          headers: Headers.fromMap({
+            if (retryAfter != null) 'retry-after': [retryAfter],
+          }),
+        ),
+      );
+    }
+
+    test('DAILY_LIMIT_REACHED: kind, resetsAt and a long wait', () {
+      final e = ErrorInterceptor.map(
+        limited({
+          'code': 'DAILY_LIMIT_REACHED',
+          'message': 'x',
+          'retryAfterSeconds': 7200,
+          'resetsAt': '2026-12-08T00:00:00Z',
+          'kind': 'IMAGE',
+        }, retryAfter: '7200'),
+      ) as ServerException;
+      expect(e.message, 'Daily limit reached.');
+      expect(e.isDailyLimit, isTrue);
+      expect(e.retryAfterSeconds, 7200);
+      expect(e.resetsAt, DateTime.utc(2026, 12, 8));
+      expect(e.limitKind, 'IMAGE');
+      expect(e.statusCode, 429);
+    });
+
+    for (final (code, message, header) in [
+      ('TOO_MANY_STREAMS', 'One reply at a time. Try again in a moment.', '3'),
+      (
+        'IMAGE_IN_PROGRESS',
+        'An image is still being created. Try again in a moment.',
+        '5',
+      ),
+      ('RATE_LIMITED', 'Too many attempts. Try again later.', '900'),
+    ]) {
+      test('$code: friendly text and the Retry-After header', () {
+        final e = ErrorInterceptor.map(
+          limited({'code': code, 'message': 'x'}, retryAfter: header),
+        ) as ServerException;
+        expect(e.message, message);
+        expect(e.code, code);
+        expect(e.retryAfterSeconds, int.parse(header));
+        expect(e.isDailyLimit, isFalse);
+      });
+    }
+
+    test('PASSWORD_INCORRECT is a field-level message', () {
+      final e = ErrorInterceptor.map(
+        _badResponse(403, {'code': 'PASSWORD_INCORRECT', 'message': 'x'}),
+      );
+      expect(e.message, 'The password is incorrect.');
+    });
+
+    test('odd waits are ignored; AI busy keeps its 60 s cap', () {
+      final odd = ErrorInterceptor.map(
+        limited({
+          'code': 'RATE_LIMITED',
+          'retryAfterSeconds': -4,
+        }, retryAfter: 'soon'),
+      ) as ServerException;
+      expect(odd.retryAfterSeconds, isNull);
+      expect(
+        ErrorInterceptor.retryAfterSeconds({
+          'code': 'AI_PROVIDER_BUSY',
+          'retryAfterSeconds': 600,
+        }),
+        isNull,
+      );
+      expect(
+        ErrorInterceptor.retryAfterSeconds({
+          'code': 'DAILY_LIMIT_REACHED',
+          'retryAfterSeconds': 600,
+        }),
+        600,
+      );
+    });
+  });
 }

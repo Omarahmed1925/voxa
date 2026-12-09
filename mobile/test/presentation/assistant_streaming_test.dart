@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:voxa/core/error/api_error_codes.dart';
 import 'package:voxa/core/error/app_exception.dart';
 import 'package:voxa/domain/models/chat_stream_event.dart';
+import 'package:voxa/domain/models/usage.dart';
 import 'package:voxa/presentation/screens/assistant_screen.dart';
 import 'package:voxa/widgets/state_view.dart';
 
@@ -29,9 +30,11 @@ Future<void> _startTurn(
   double textScale = 1.0,
   bool dark = false,
   int messages = 0,
+  Usage? usage,
 }) async {
   await pumpAssistant(
     tester,
+    usage: usage,
     messages: messages,
     reduceMotion: reduceMotion,
     textScale: textScale,
@@ -266,4 +269,107 @@ void main() {
       });
     }
   }
+
+  group('daily limit (spec 008 AC17)', () {
+    ChatStreamFailed limit(String kind) => ChatStreamFailed(
+      ServerException(
+        message: ApiErrorCodes.dailyLimitMessage,
+        statusCode: 429,
+        code: ApiErrorCodes.dailyLimitReached,
+        retryAfterSeconds: 3 * 3600,
+        resetsAt: DateTime.now().toUtc().add(const Duration(hours: 3)),
+        limitKind: kind,
+      ),
+    );
+
+    testWidgets('chat: a calm note with the reset time, the text kept, only '
+        'Discard until the reset, the composer usable', (tester) async {
+      await _startTurn(tester, text: 'Plan my week');
+      _wire.add(limit(ApiErrorCodes.limitChat));
+      await settleAssistant(tester);
+
+      expect(find.textContaining('Daily limit reached.'), findsOneWidget);
+      expect(find.textContaining('Replies start again at'), findsOneWidget);
+      expect(find.text('Plan my week'), findsOneWidget);
+      expect(find.textContaining(AssistantScreen.notSentLabel), findsNothing);
+      expect(find.byIcon(Icons.error_outline), findsNothing);
+      expect(find.textContaining('in about 3 hours'), findsOneWidget);
+      // No disabled "Retry at" repeating the time: Retry appears at the reset.
+      expect(find.text(StateView.retryLabel), findsNothing);
+      expect(find.text(AssistantScreen.discardLabel), findsOneWidget);
+      // The composer still takes text (images may still work).
+      await tester.enterText(_input, 'Draw a fox');
+      await tester.pump();
+      expect(find.byTooltip(AssistantScreen.sendLabel), findsOneWidget);
+
+      await tester.pump(const Duration(hours: 3, seconds: 1));
+      expect(find.text(StateView.retryLabel), findsOneWidget);
+    });
+
+    testWidgets('chat used up in the counts: the banner gives the reset time '
+        'once and the note only says what happened', (tester) async {
+      final usage = Usage(
+        imageGenerationEnabled: true,
+        resetsAt: DateTime.now().toUtc().add(const Duration(hours: 3)),
+        chat: const UsageCount(used: 30, limit: 30),
+        image: const UsageCount(used: 1, limit: 5),
+      );
+      await _startTurn(tester, text: 'Plan my week', usage: usage);
+      _wire.add(limit(ApiErrorCodes.limitChat));
+      await settleAssistant(tester);
+
+      expect(find.text(AssistantScreen.chatLimitShort), findsOneWidget);
+      expect(find.textContaining('Replies start again at'), findsNothing);
+      expect(
+        find.textContaining('Replies are used up for today.'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('Resets at'), findsOneWidget);
+      expect(find.text('Plan my week'), findsOneWidget);
+    });
+
+    testWidgets('image: its own message', (tester) async {
+      await _startTurn(tester, text: 'Draw a fox');
+      _wire.add(limit(ApiErrorCodes.limitImage));
+      await settleAssistant(tester);
+      expect(find.textContaining('Daily image limit reached.'), findsOneWidget);
+      expect(find.textContaining('You can still chat.'), findsOneWidget);
+    });
+
+    testWidgets('one reply at a time: the text and a short countdown', (
+      tester,
+    ) async {
+      await _startTurn(tester);
+      _wire.add(
+        const ChatStreamFailed(
+          ServerException(
+            message: ApiErrorCodes.tooManyStreamsMessage,
+            statusCode: 429,
+            code: ApiErrorCodes.tooManyStreams,
+            retryAfterSeconds: 3,
+          ),
+        ),
+      );
+      await settleAssistant(tester);
+      expect(
+        find.textContaining('One reply at a time. Try again in a moment.'),
+        findsOneWidget,
+      );
+      expect(find.text(AssistantScreen.retryIn(3)), findsOneWidget);
+      await tester.pump(const Duration(seconds: 3));
+      expect(find.text(StateView.retryLabel), findsOneWidget);
+    });
+
+    for (final size in overflowSizes) {
+      for (final scale in overflowScales) {
+        testWidgets('fits: limit note at $size, text x$scale', (tester) async {
+          useWindow(tester, size);
+          await _startTurn(tester, textScale: scale);
+          _wire.add(limit(ApiErrorCodes.limitImage));
+          await settleAssistant(tester);
+          expect(tester.takeException(), isNull);
+        });
+      }
+    }
+  });
 }

@@ -8,6 +8,7 @@ import 'package:voxa/data/dto/chat_response_dto.dart';
 import 'package:voxa/data/dto/conversation_dto.dart';
 import 'package:voxa/data/dto/conversation_page_dto.dart';
 import 'package:voxa/data/dto/create_conversation_request_dto.dart';
+import 'package:voxa/data/dto/delete_account_request_dto.dart';
 import 'package:voxa/data/dto/health_response_dto.dart';
 import 'package:voxa/data/dto/image_page_dto.dart';
 import 'package:voxa/data/dto/login_request_dto.dart';
@@ -71,6 +72,20 @@ class WebServices {
       options: _authenticated(),
     );
     return UserDto.fromJson(_jsonObject(response.data));
+  }
+
+  /// Not idempotent: never replayed into another session.
+  Future<void> deleteMe(DeleteAccountRequestDto request) async {
+    await dio.delete<Object?>(
+      ApiEndpoints.me,
+      data: request.toJson(),
+      options: Options(
+        extra: {
+          AuthInterceptor.requiresAuth: true,
+          AuthInterceptor.sameSessionReplayOnly: true,
+        },
+      ),
+    );
   }
 
   Future<UsageDto> getUsage() async {

@@ -5,5 +5,8 @@ abstract interface class TtsPreferenceStore {
 
   Future<void> write(bool enabled);
 
+  /// Forgets the stored value (account deletion). Best effort.
+  Future<void> clear();
+
   static const bool defaultEnabled = true;
 }
