@@ -1,8 +1,12 @@
 package com.omar.voxa.ai;
 
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.UncheckedIOException;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.function.Consumer;
 import org.springframework.context.annotation.Primary;
 import org.springframework.context.annotation.Profile;
@@ -16,6 +20,10 @@ import org.springframework.stereotype.Component;
  * make the failure states reproducible on a device (this class does not exist outside the dev-fake-ai profile):
  * a message containing {@link #FAIL_MID_STREAM} fails after some text; one containing {@link #BUSY} answers busy
  * with a {@link #BUSY_HINT} hint before any text.
+ *
+ * <p>Images (stage 7): one of {@link #CANNED_IMAGES} small bundled PNGs (picked by the prompt, so a Gallery shows
+ * variety), after {@link #IMAGE_DELAY_MS}; {@link #FAIL_MID_STREAM} fails the image call. Classification is
+ * deterministic: a message containing "draw", "picture" or "image" is IMAGE, anything else TEXT.
  */
 @Component
 @Primary
@@ -44,6 +52,40 @@ public class DevFakeAiProvider implements AiProvider {
     static final int WORDS_PER_CHUNK = 2;
     /** Chunks sent before the {@link #FAIL_MID_STREAM} failure. */
     static final int CHUNKS_BEFORE_FAILURE = 12;
+
+    static final int CANNED_IMAGES = 4;
+    /** Long enough to see the "Creating your image" state on a device. */
+    static final long IMAGE_DELAY_MS = 4000;
+    static final List<String> IMAGE_WORDS = List.of("draw", "picture", "image");
+
+    @Override
+    public GeneratedImage generateImage(String prompt) {
+        pause(IMAGE_DELAY_MS);
+        if (prompt.contains(FAIL_MID_STREAM)) {
+            throw new AiProviderErrorException("dev_fake_failure");
+        }
+        if (prompt.contains(BUSY)) {
+            throw new AiProviderBusyException(BUSY_HINT);
+        }
+        return new GeneratedImage(cannedImage(Math.floorMod(prompt.hashCode(), CANNED_IMAGES) + 1), "image/png");
+    }
+
+    @Override
+    public String classifyIntent(String instruction, String userMessage) {
+        String lower = userMessage.toLowerCase(Locale.ROOT);
+        return IMAGE_WORDS.stream().anyMatch(lower::contains) ? "IMAGE" : "TEXT";
+    }
+
+    static byte[] cannedImage(int number) {
+        try (InputStream in = DevFakeAiProvider.class.getResourceAsStream("/dev-fake-ai/canned-" + number + ".png")) {
+            if (in == null) {
+                throw new AiProviderErrorException("dev_fake_missing_image");
+            }
+            return in.readAllBytes();
+        } catch (IOException ex) {
+            throw new UncheckedIOException(ex);
+        }
+    }
 
     @Override
     public String chat(String systemPrompt, List<AiMessage> history) {

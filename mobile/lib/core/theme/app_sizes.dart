@@ -38,6 +38,24 @@ abstract final class AppSizes {
   /// A bubble takes at most this share of the chat column's width.
   static const double bubbleMaxWidthFactor = 0.8;
 
+  /// A generated image in the chat is at most this wide (it is square), so
+  /// it stays a picture in a bubble on tablets. Proposed for DESIGN_SYSTEM.md.
+  static const double imageBubbleMaxWidth = 360;
+
+  /// Gallery tiles are at most this wide: 2 columns on phones, 3 or more on
+  /// wider windows. Proposed for DESIGN_SYSTEM.md.
+  static const double galleryTileMaxExtent = 200;
+
+  /// Gallery skeleton tiles while the first page loads.
+  static const int gallerySkeletonTiles = 6;
+
+  /// The full-screen viewer zooms up to this factor.
+  static const double viewerMaxScale = 4;
+
+  /// The viewer's prompt strip takes at most this share of the height and
+  /// scrolls inside (large text).
+  static const double viewerCaptionMaxHeightFactor = 0.25;
+
   /// Thinking indicator dot.
   static const double thinkingDot = 8;
 

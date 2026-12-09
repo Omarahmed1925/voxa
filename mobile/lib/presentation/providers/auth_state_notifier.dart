@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:voxa/core/di/providers.dart';
 import 'package:voxa/domain/models/user.dart';
@@ -29,10 +31,12 @@ class Unauthenticated extends AuthState {
 class AuthStateNotifier extends Notifier<AuthState> {
   @override
   AuthState build() {
-    final subscription = ref
-        .watch(sessionEventsProvider)
-        .sessionEnded
-        .listen((_) => state = const Unauthenticated(sessionEnded: true));
+    final subscription = ref.watch(sessionEventsProvider).sessionEnded.listen((
+      _,
+    ) {
+      state = const Unauthenticated(sessionEnded: true);
+      unawaited(_forgetImages());
+    });
     ref.onDispose(subscription.cancel);
     return const AuthUnknown();
   }
@@ -55,6 +59,18 @@ class AuthStateNotifier extends Notifier<AuthState> {
       await ref.read(logoutUseCaseProvider).invoke();
     } finally {
       if (ref.mounted) state = const Unauthenticated();
+      await _forgetImages();
+    }
+  }
+
+  /// The image cache is keyed by URL only: emptied when a session ends, so the
+  /// next account never sees this one's images. Best effort.
+  Future<void> _forgetImages() async {
+    if (!ref.mounted) return;
+    try {
+      await ref.read(clearImageCacheProvider)();
+    } on Object {
+      // A cache that cannot be emptied now is emptied on the next logout.
     }
   }
 }

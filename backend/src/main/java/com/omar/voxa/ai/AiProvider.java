@@ -3,7 +3,7 @@ package com.omar.voxa.ai;
 import java.util.List;
 import java.util.function.Consumer;
 
-/** A chat model. Implementations never log prompts or replies. */
+/** A chat, image and intent model. Implementations never log prompts, replies or image bytes. */
 public interface AiProvider {
 
     /**
@@ -32,4 +32,23 @@ public interface AiProvider {
      *                                  cancellation. Never retried once a delta has been delivered.
      */
     String stream(String systemPrompt, List<AiMessage> history, Consumer<String> onDelta);
+
+    /**
+     * One image for {@code prompt} (spec 007). Not streamed, a 60 s read timeout, one retry on 5xx only.
+     *
+     * @return the decoded bytes of the provider's image, not yet validated (the caller checks size and type)
+     * @throws AiProviderBusyException  429 (no retry)
+     * @throws AiProviderErrorException not configured, timeout, a safety block, no image in the answer, bad base64,
+     *                                  any other upstream failure
+     */
+    GeneratedImage generateImage(String prompt);
+
+    /**
+     * One short classification call: {@code instruction} as the system prompt, {@code userMessage} as the only
+     * input, a small output cap, the chat timeout and no retry.
+     *
+     * @return the model's label, untrusted (the caller compares it with a fixed set and never stores or returns it)
+     * @throws AiProviderException any failure; the caller falls back to text
+     */
+    String classifyIntent(String instruction, String userMessage);
 }

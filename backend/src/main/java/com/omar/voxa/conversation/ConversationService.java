@@ -9,6 +9,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Slice;
 import org.springframework.stereotype.Service;
@@ -25,10 +26,13 @@ public class ConversationService {
 
     private final ConversationRepository conversationRepository;
     private final Clock clock;
+    private final ApplicationEventPublisher events;
 
-    public ConversationService(ConversationRepository conversationRepository, Clock clock) {
+    public ConversationService(ConversationRepository conversationRepository, Clock clock,
+            ApplicationEventPublisher events) {
         this.conversationRepository = conversationRepository;
         this.clock = clock;
+        this.events = events;
     }
 
     @Transactional(readOnly = true)
@@ -59,9 +63,13 @@ public class ConversationService {
         return ConversationResponse.from(saved);
     }
 
-    /** Permanent. A second delete of the same id is a 404. */
+    /**
+     * Permanent. A second delete of the same id is a 404. Messages and image rows cascade; image files are removed
+     * after the commit by the {@link ConversationDeletedEvent} listener (published first, while the rows exist).
+     */
     @Transactional
     public void delete(UUID userId, UUID conversationId) {
+        events.publishEvent(new ConversationDeletedEvent(userId, conversationId));
         if (conversationRepository.deleteByIdAndUserId(conversationId, userId) == 0) {
             throw new ConversationNotFoundException();
         }

@@ -46,7 +46,7 @@ ResponseBody _handle(RequestOptions options) {
       options.path == ApiEndpoints.messages(_conversationId)) {
     return jsonResponse(200, {'items': <Object>[], 'hasMore': false});
   }
-  if (options.path == ApiEndpoints.chatStream(_conversationId)) {
+  if (options.path == ApiEndpoints.assistStream(_conversationId)) {
     final body = options.data is String
         ? jsonDecode(options.data as String) as Map<String, dynamic>
         : options.data as Map<String, dynamic>;

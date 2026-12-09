@@ -2,8 +2,9 @@ import 'package:voxa/core/error/app_exception.dart';
 import 'package:voxa/domain/models/chat_exchange.dart';
 
 /// One event of a streamed reply. A stream yields any number of
-/// [ChatStreamDelta]s, then exactly one [ChatStreamDone] or
-/// [ChatStreamFailed], then ends. It never throws.
+/// [ChatStreamDelta]s (or one [ChatStreamImagePending] for an image answer),
+/// then exactly one [ChatStreamDone] or [ChatStreamFailed], then ends. It
+/// never throws.
 sealed class ChatStreamEvent {
   const ChatStreamEvent();
 }
@@ -17,6 +18,15 @@ class ChatStreamDelta extends ChatStreamEvent {
 
   @override
   String toString() => 'ChatStreamDelta(****)';
+}
+
+/// The assistant is creating an image (no deltas follow; `done` carries the
+/// image message). Sent only when image generation is on.
+class ChatStreamImagePending extends ChatStreamEvent {
+  const ChatStreamImagePending();
+
+  @override
+  String toString() => 'ChatStreamImagePending()';
 }
 
 /// Both messages are stored; [exchange] holds them with their server ids.

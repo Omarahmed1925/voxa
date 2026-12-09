@@ -35,12 +35,17 @@ import reactor.core.Exceptions;
 import reactor.core.publisher.Flux;
 
 /**
- * Gemini {@code generateContent}, not streamed. The key goes only in the {@code x-goog-api-key} header: never in
+ * Gemini {@code generateContent}, not streamed. Stage 7 adds {@link #generateImage} (own 60 s read timeout, one retry
+ * on 5xx only, inline base64 decoded here and validated by the caller) and {@link #classifyIntent} (structured-output
+ * enum, chat timeout, no retry). Image bytes and prompts are never logged.
+ *
+ * <p>The key goes only in the {@code x-goog-api-key} header: never in
  * the URL, logs or exceptions. Prompts and replies are never logged. One retry after {@code retry-backoff}
  * (500 ms) on 5xx or a connection failure; never on a timeout, 4xx or 429. Worst case about 5 s connect +
  * 30 s read, twice, plus the backoff (documented as ~61 s).
  *
- * <p>Endpoint {@code POST {base}/v1beta/models/{model}:generateContent} and the header auth are from the official
+ * <p>Endpoint {@code POST {base}/{api-version}/models/{model}:generateContent} ({@code v1beta} by default; {@code v1}
+ * is configurable, research 007 section 1) and the header auth are from the official
  * docs (factory/004-voxa-chat/research/gemini-api.md section 1). Only HTTP 429 maps to AI_PROVIDER_BUSY (402
  * RESOURCE_EXHAUSTED is depleted credit: "don't retry", so it is AI_PROVIDER_ERROR).
  *
@@ -66,13 +71,33 @@ public class GeminiProvider implements AiProvider {
     /** Chunks buffered ahead of the reader. Small: the reader is the client's own pace. */
     private static final int STREAM_PREFETCH = 4;
 
-    private final RestClient restClient;
-    private final WebClient webClient;
-    private final AtomicBoolean warnedUnconfigured = new AtomicBoolean();
 
+    private final RestClient restClient;
+    /** Same client setup with the image read timeout (60 s by default, spec 007 AC17). */
+    private final RestClient imageRestClient;
+    /** The classifier: its own short read timeout (voxa.gemini.intent-timeout). */
+    private final RestClient intentRestClient;
+    private final WebClient webClient;
+    private final Sleeper sleeper;
+    private final AtomicBoolean warnedUnconfigured = new AtomicBoolean();
+    private final AtomicBoolean warnedImageUnconfigured = new AtomicBoolean();
+
+    /** The retry backoff. Injectable so tests never really sleep. */
+    @FunctionalInterface
+    interface Sleeper {
+        void sleep(Duration duration) throws InterruptedException;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
     public GeminiProvider(AiProperties properties, ObjectMapper objectMapper, RestClient.Builder builder,
             WebClient.Builder webClientBuilder) {
+        this(properties, objectMapper, builder, webClientBuilder, duration -> Thread.sleep(duration.toMillis()));
+    }
+
+    GeminiProvider(AiProperties properties, ObjectMapper objectMapper, RestClient.Builder builder,
+            WebClient.Builder webClientBuilder, Sleeper sleeper) {
         this.properties = properties;
+        this.sleeper = sleeper;
         this.objectMapper = objectMapper;
         this.mapper = new GeminiMapper(objectMapper);
         HttpClient httpClient = HttpClient.newBuilder()
@@ -83,6 +108,18 @@ public class GeminiProvider implements AiProvider {
         this.restClient = builder.clone()
                 .baseUrl(properties.baseUrl())
                 .requestFactory(requestFactory)
+                .build();
+        JdkClientHttpRequestFactory imageRequestFactory = new JdkClientHttpRequestFactory(httpClient);
+        imageRequestFactory.setReadTimeout(properties.imageTimeout());
+        this.imageRestClient = builder.clone()
+                .baseUrl(properties.baseUrl())
+                .requestFactory(imageRequestFactory)
+                .build();
+        JdkClientHttpRequestFactory intentRequestFactory = new JdkClientHttpRequestFactory(httpClient);
+        intentRequestFactory.setReadTimeout(properties.intentTimeout());
+        this.intentRestClient = builder.clone()
+                .baseUrl(properties.baseUrl())
+                .requestFactory(intentRequestFactory)
                 .build();
         // No responseTimeout: its semantics were not verified (research section 2); Flux.timeout is the idle timeout.
         reactor.netty.http.client.HttpClient nettyClient = reactor.netty.http.client.HttpClient.create()
@@ -147,7 +184,8 @@ public class GeminiProvider implements AiProvider {
     /** @throws RetryableException only while no delta has been delivered */
     private String streamOnce(byte[] body, Consumer<String> onDelta) {
         Flux<ServerSentEvent<String>> events = webClient.post()
-                .uri("/v1beta/models/{model}:streamGenerateContent?alt=sse", properties.chatModel())
+                .uri("/{version}/models/{model}:streamGenerateContent?alt=sse", properties.apiVersion(),
+                        properties.chatModel())
                 .header("x-goog-api-key", properties.apiKey())
                 .contentType(MediaType.APPLICATION_JSON)
                 .accept(MediaType.TEXT_EVENT_STREAM)
@@ -236,10 +274,78 @@ public class GeminiProvider implements AiProvider {
         return new AiProviderErrorException(delivered ? "stream_broken" : "malformed_response");
     }
 
-    private JsonNode call(JsonNode body) {
+    @Override
+    public GeneratedImage generateImage(String prompt) {
+        if (!properties.imageConfigured()) {
+            if (warnedImageUnconfigured.compareAndSet(false, true)) {
+                log.warn("Gemini images are not configured (GEMINI_API_KEY / GEMINI_IMAGE_MODEL); image requests "
+                        + "answer AI_PROVIDER_ERROR");
+            }
+            throw new AiProviderErrorException("not_configured");
+        }
+        JsonNode body = mapper.toImageRequest(prompt, properties.imageAspectRatio(), properties.imageSize());
+        JsonNode response;
         try {
-            JsonNode response = restClient.post()
-                    .uri("/v1beta/models/{model}:generateContent", properties.chatModel())
+            response = call(imageRestClient, properties.imageModel(), body);
+        } catch (RetryableException first) {
+            if (!first.label.startsWith("http_5")) {
+                // Only a 5xx is retried for images: a dropped connection may already have been billed.
+                throw new AiProviderErrorException(first.label);
+            }
+            log.info("Gemini image attempt 1 failed ({}); retrying once", first.label);
+            sleep(properties.retryBackoff());
+            try {
+                response = call(imageRestClient, properties.imageModel(), body);
+            } catch (RetryableException second) {
+                throw new AiProviderErrorException(second.label);
+            }
+        }
+        GeminiMapper.InlineImage image = mapper.fromImageResponse(response);
+        if (image.base64().length() > maxBase64Chars(properties.maxImageBytes().toBytes())) {
+            // Before decoding: an oversized payload is never copied again (security LOW 2, round 1).
+            throw new AiProviderErrorException("image_too_large");
+        }
+        byte[] bytes;
+        try {
+            // The MIME decoder skips line breaks itself: no stripped copy of a multi-MB string.
+            bytes = java.util.Base64.getMimeDecoder().decode(image.base64());
+        } catch (IllegalArgumentException ex) {
+            throw new AiProviderErrorException("image_bad_base64");
+        }
+        if (bytes.length == 0) {
+            throw new AiProviderErrorException("image_bad_base64");
+        }
+        return new GeneratedImage(bytes, image.mimeType());
+    }
+
+    /** The longest base64 text that can decode to {@code maxBytes}, with room for MIME line breaks (CRLF per 76). */
+    static long maxBase64Chars(long maxBytes) {
+        long chars = (maxBytes + 2) / 3 * 4;
+        return chars + (chars / 76 + 1) * 2;
+    }
+
+    @Override
+    public String classifyIntent(String instruction, String userMessage) {
+        if (!properties.intentConfigured()) {
+            throw new AiProviderErrorException("not_configured");
+        }
+        JsonNode body = mapper.toIntentRequest(instruction, userMessage, properties.intentMaxOutputTokens());
+        try {
+            return mapper.intentLabel(call(intentRestClient, properties.effectiveIntentModel(), body));
+        } catch (RetryableException ex) {
+            // No retry: the caller falls back to text.
+            throw new AiProviderErrorException(ex.label);
+        }
+    }
+
+    private JsonNode call(JsonNode body) {
+        return call(restClient, properties.chatModel(), body);
+    }
+
+    private JsonNode call(RestClient client, String model, JsonNode body) {
+        try {
+            JsonNode response = client.post()
+                    .uri("/{version}/models/{model}:generateContent", properties.apiVersion(), model)
                     .header("x-goog-api-key", properties.apiKey())
                     .contentType(MediaType.APPLICATION_JSON)
                     .accept(MediaType.APPLICATION_JSON)
@@ -311,9 +417,9 @@ public class GeminiProvider implements AiProvider {
         return false;
     }
 
-    private static void sleep(Duration backoff) {
+    private void sleep(Duration backoff) {
         try {
-            Thread.sleep(backoff.toMillis());
+            sleeper.sleep(backoff);
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
             throw new AiProviderErrorException("interrupted");

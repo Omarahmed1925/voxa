@@ -9,11 +9,13 @@ import 'package:voxa/data/dto/conversation_dto.dart';
 import 'package:voxa/data/dto/conversation_page_dto.dart';
 import 'package:voxa/data/dto/create_conversation_request_dto.dart';
 import 'package:voxa/data/dto/health_response_dto.dart';
+import 'package:voxa/data/dto/image_page_dto.dart';
 import 'package:voxa/data/dto/login_request_dto.dart';
 import 'package:voxa/data/dto/message_page_dto.dart';
 import 'package:voxa/data/dto/refresh_token_request_dto.dart';
 import 'package:voxa/data/dto/register_request_dto.dart';
 import 'package:voxa/data/dto/rename_conversation_request_dto.dart';
+import 'package:voxa/data/dto/usage_dto.dart';
 import 'package:voxa/data/dto/user_dto.dart';
 
 /// Thin hand-written wrapper over [Dio]: one method per endpoint, DTOs only.
@@ -69,6 +71,23 @@ class WebServices {
       options: _authenticated(),
     );
     return UserDto.fromJson(_jsonObject(response.data));
+  }
+
+  Future<UsageDto> getUsage() async {
+    final response = await dio.get<Object?>(
+      ApiEndpoints.usage,
+      options: _authenticated(),
+    );
+    return UsageDto.fromJson(_jsonObject(response.data));
+  }
+
+  Future<ImagePageDto> getImages({String? before, required int size}) async {
+    final response = await dio.get<Object?>(
+      ApiEndpoints.images,
+      queryParameters: {'size': size, 'before': ?before},
+      options: _authenticated(),
+    );
+    return ImagePageDto.fromJson(_jsonObject(response.data));
   }
 
   Future<ConversationPageDto> getConversations({
@@ -157,9 +176,31 @@ class WebServices {
     String conversationId,
     ChatRequestDto request, {
     CancelToken? cancelToken,
+  }) => _stream(
+    ApiEndpoints.chatStream(conversationId),
+    request,
+    cancelToken: cancelToken,
+  );
+
+  /// The Assistant's one send path (stage 7): like [chatStream], and with
+  /// image generation on the reply may be an image (`pending`, then `done`).
+  Future<ResponseBody> assistStream(
+    String conversationId,
+    ChatRequestDto request, {
+    CancelToken? cancelToken,
+  }) => _stream(
+    ApiEndpoints.assistStream(conversationId),
+    request,
+    cancelToken: cancelToken,
+  );
+
+  Future<ResponseBody> _stream(
+    String path,
+    ChatRequestDto request, {
+    CancelToken? cancelToken,
   }) async {
     final response = await dio.post<ResponseBody>(
-      ApiEndpoints.chatStream(conversationId),
+      path,
       data: request.toJson(),
       cancelToken: cancelToken,
       options: Options(

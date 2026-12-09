@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:dio/dio.dart';
 import 'package:voxa/core/error/api_error_codes.dart';
 import 'package:voxa/core/error/app_exception.dart';
+import 'package:voxa/core/error/error_reporting.dart';
 import 'package:voxa/data/api/api_call.dart';
 import 'package:voxa/data/api/error_interceptor.dart';
 import 'package:voxa/data/api/sse_parser.dart';
@@ -79,7 +80,7 @@ class ChatRemoteDataSourceImpl implements ChatRemoteDataSource {
                 controller.add(event);
                 // A terminal event ends the stream now; the body's own
                 // cleanup (closing the response) finishes in the background.
-                if (event is! ChatStreamDelta) {
+                if (event is ChatStreamDone || event is ChatStreamFailed) {
                   unawaited(events?.cancel());
                   unawaited(controller.close());
                 }
@@ -89,7 +90,9 @@ class ChatRemoteDataSourceImpl implements ChatRemoteDataSource {
             );
       },
       // Leaving the screen: abort the request or close the open stream; the
-      // server notices on its next write and cancels the AI call.
+      // server notices on its next write and cancels the AI call (a text
+      // reply). An image being created is still stored, and shows in the
+      // message list on return (spec 007 AC28).
       onCancel: () async {
         cancelToken.cancel();
         await events?.cancel();
@@ -105,7 +108,7 @@ class ChatRemoteDataSourceImpl implements ChatRemoteDataSource {
   ) async* {
     final ResponseBody body;
     try {
-      body = await webServices.chatStream(
+      body = await webServices.assistStream(
         conversationId,
         request,
         cancelToken: cancelToken,
@@ -131,6 +134,11 @@ class ChatRemoteDataSourceImpl implements ChatRemoteDataSource {
             if (text is String && text.isNotEmpty) {
               yield ChatStreamDelta(text);
             }
+          case 'pending':
+            // An image is being created; the type is the only data.
+            if (_json(event.data)['type'] == 'IMAGE') {
+              yield const ChatStreamImagePending();
+            }
           case 'done':
             yield ChatStreamDone(
               ChatResponseDto.fromJson(_json(event.data)).toChatExchange(),
@@ -152,8 +160,9 @@ class ChatRemoteDataSourceImpl implements ChatRemoteDataSource {
       );
     } on AppException catch (e) {
       yield ChatStreamFailed(e);
-    } on Object {
+    } on Object catch (e) {
       // Socket closed, aborted, undecodable bytes: the turn did not finish.
+      ErrorReporting.genericFallback('chat stream body', e);
       yield const ChatStreamFailed(
         NetworkException(message: interruptedMessage),
       );

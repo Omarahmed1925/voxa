@@ -47,4 +47,22 @@ class DevFakeAiProviderTest {
         assertThat(new DevFakeAiProvider().chat("p", List.of(new AiMessage(AiMessage.Role.USER, "hi"))))
                 .isEqualTo(DevFakeAiProvider.REPLY);
     }
+
+    @Test
+    void cannedImagesAreSmallValidPngs() {
+        for (int i = 1; i <= DevFakeAiProvider.CANNED_IMAGES; i++) {
+            byte[] png = DevFakeAiProvider.cannedImage(i);
+            assertThat(png.length).isBetween(100, 50 * 1024);
+            assertThat(com.omar.voxa.image.ImageFormat.detect(png)).hasValue(com.omar.voxa.image.ImageFormat.PNG);
+        }
+    }
+
+    @Test
+    void classificationIsDeterministic() {
+        DevFakeAiProvider fake = new DevFakeAiProvider();
+        assertThat(fake.classifyIntent("i", "Please DRAW a fox")).isEqualTo("IMAGE");
+        assertThat(fake.classifyIntent("i", "a picture of the sea")).isEqualTo("IMAGE");
+        assertThat(fake.classifyIntent("i", "make an image")).isEqualTo("IMAGE");
+        assertThat(fake.classifyIntent("i", "what is the weather")).isEqualTo("TEXT");
+    }
 }

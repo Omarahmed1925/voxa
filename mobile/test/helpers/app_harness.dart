@@ -5,6 +5,7 @@ import 'package:voxa/app.dart';
 import 'package:voxa/core/di/providers.dart';
 
 import 'fakes.dart';
+import 'image_fakes.dart';
 import 'voice_fakes.dart';
 
 /// The real app (router, theme, view models, repositories, use cases) with
@@ -24,6 +25,8 @@ class AppHarness {
   final FakeConversationRemoteDataSource conversations;
   final FakeAuthRemoteDataSource remote = FakeAuthRemoteDataSource();
   final VoiceFakes voice = VoiceFakes();
+  final FakeImages images = FakeImages();
+  final FakeImageRemoteDataSource imageRemote = FakeImageRemoteDataSource();
   late final ProviderContainer container;
 
   Future<void> pump(WidgetTester tester) async {
@@ -35,6 +38,8 @@ class AppHarness {
         conversationRemoteDataSourceProvider.overrideWithValue(conversations),
         clockProvider.overrideWithValue(() => testNow),
         ...voice.overrides,
+        ...images.overrides,
+        imageRemoteDataSourceProvider.overrideWithValue(imageRemote),
       ],
     );
     addTearDown(container.dispose);

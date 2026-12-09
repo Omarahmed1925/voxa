@@ -18,7 +18,11 @@ public enum ErrorCode {
     CONVERSATION_NOT_FOUND(HttpStatus.NOT_FOUND, "Conversation not found."),
     // Sent with a Retry-After header (seconds).
     AI_PROVIDER_BUSY(HttpStatus.SERVICE_UNAVAILABLE, "The AI is busy, try again in a moment."),
-    AI_PROVIDER_ERROR(HttpStatus.BAD_GATEWAY, "The assistant could not answer. Please try again.");
+    AI_PROVIDER_ERROR(HttpStatus.BAD_GATEWAY, "The assistant could not answer. Please try again."),
+    // Stage 7: IMAGE_GENERATION_ENABLED is false. No Retry-After: it is a server setting, not a load condition.
+    IMAGE_GENERATION_DISABLED(HttpStatus.SERVICE_UNAVAILABLE, "Image generation isn't available right now."),
+    // Unknown, malformed, other users' and file-missing ids all look the same.
+    IMAGE_NOT_FOUND(HttpStatus.NOT_FOUND, "Image not found.");
 
     private final HttpStatus status;
     private final String defaultMessage;

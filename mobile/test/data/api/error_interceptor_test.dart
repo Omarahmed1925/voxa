@@ -1,4 +1,7 @@
+import 'dart:io';
+
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:voxa/core/error/app_exception.dart';
 import 'package:voxa/data/api/error_interceptor.dart';
@@ -69,5 +72,48 @@ void main() {
 
     expect((e as ServerException).code, isNull);
     expect(e.message, ErrorInterceptor.genericServerMessage);
+  });
+
+  group('unknown causes are logged by type only (round 2)', () {
+    late List<String> lines;
+    late DebugPrintCallback original;
+
+    setUp(() {
+      lines = [];
+      original = debugPrint;
+      debugPrint = (message, {wrapWidth}) => lines.add(message ?? '');
+    });
+    tearDown(() => debugPrint = original);
+
+    for (final type in [DioExceptionType.unknown, DioExceptionType.cancel]) {
+      test('${type.name}: generic text, cause type logged, no content', () {
+        const secret = 'SENTINEL-socket-detail-7f';
+        final e = ErrorInterceptor.map(
+          DioException(
+            requestOptions: RequestOptions(path: '/api/v1/x'),
+            type: type,
+            error: const SocketException(secret),
+            message: secret,
+          ),
+        );
+
+        expect(e, isA<UnexpectedException>());
+        expect(e.message, ErrorInterceptor.unexpectedMessage);
+        expect(lines, hasLength(1));
+        expect(lines.single, contains('dio ${type.name}'));
+        expect(lines.single, contains('SocketException'));
+        expect(lines.join(), isNot(contains(secret)));
+      });
+    }
+
+    test('a known cause logs nothing', () {
+      ErrorInterceptor.map(
+        DioException.connectionTimeout(
+          timeout: const Duration(seconds: 1),
+          requestOptions: RequestOptions(path: '/api/v1/x'),
+        ),
+      );
+      expect(lines, isEmpty);
+    });
   });
 }

@@ -6,13 +6,15 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import javax.sql.DataSource;
+import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
- * AC4.4: Flyway V1..V5 and Hibernate {@code ddl-auto: validate} against real Postgres 16. The context
+ * AC4.4: Flyway V1..V6 and Hibernate {@code ddl-auto: validate} against real Postgres 16. The context
  * starting at all proves validate accepted the entities against the migrated schema.
  */
 class SchemaMigrationIntegrationTest extends PostgresIntegrationTestBase {
@@ -20,12 +22,15 @@ class SchemaMigrationIntegrationTest extends PostgresIntegrationTestBase {
     @Autowired
     private JdbcTemplate jdbc;
 
+    @Autowired
+    private DataSource dataSource;
+
     @Test
-    void flywayAppliedV1ToV5Successfully() {
+    void flywayAppliedV1ToV6Successfully() {
         List<Map<String, Object>> rows = jdbc.queryForList(
                 "select version, success from flyway_schema_history where version is not null order by installed_rank");
 
-        assertThat(rows).extracting(row -> row.get("version")).containsExactly("1", "2", "3", "4", "5");
+        assertThat(rows).extracting(row -> row.get("version")).containsExactly("1", "2", "3", "4", "5", "6");
         assertThat(rows).extracting(row -> row.get("success")).containsOnly(true);
     }
 
@@ -171,6 +176,81 @@ class SchemaMigrationIntegrationTest extends PostgresIntegrationTestBase {
         assertThatThrownBy(() -> insertMessage(first, "USER", "again", clientId))
                 .isInstanceOf(DataIntegrityViolationException.class)
                 .hasMessageContaining("ux_messages_conversation_client_message");
+    }
+
+    @Test
+    void imagesTableIndexesAndChecks() {
+        assertThat(jdbc.queryForObject("select indexdef from pg_indexes where indexname = 'ix_images_user_created'",
+                String.class)).contains("(user_id, created_at DESC, id DESC)");
+        assertThat(jdbc.queryForObject("select indexdef from pg_indexes where indexname = 'ix_images_conversation_id'",
+                String.class)).contains("(conversation_id)");
+        assertThat(columnType("images", "id")).isEqualTo("uuid");
+        assertThat(columnType("images", "created_at")).isEqualTo("timestamp with time zone");
+        UUID userId = insertUser("img-" + UUID.randomUUID() + "@x.io");
+        UUID conversationId = UUID.randomUUID();
+        jdbc.update("insert into conversations (id, user_id, title) values (?, ?, 'c')", conversationId, userId);
+
+        // IMAGE if and only if image_url is set.
+        assertThatThrownBy(() -> jdbc.update("insert into messages (id, conversation_id, role, content, type, "
+                + "created_at) values (?, ?, 'ASSISTANT', 'p', 'IMAGE', now())", UUID.randomUUID(), conversationId))
+                .isInstanceOf(DataIntegrityViolationException.class).hasMessageContaining("ck_messages_image_url");
+        assertThatThrownBy(() -> jdbc.update("insert into messages (id, conversation_id, role, content, image_url, "
+                + "created_at) values (?, ?, 'ASSISTANT', 'p', '/x', now())", UUID.randomUUID(), conversationId))
+                .isInstanceOf(DataIntegrityViolationException.class).hasMessageContaining("ck_messages_image_url");
+        UUID messageId = UUID.randomUUID();
+        UUID imageId = UUID.randomUUID();
+        jdbc.update("insert into messages (id, conversation_id, role, content, type, image_url, created_at) "
+                + "values (?, ?, 'ASSISTANT', 'p', 'IMAGE', ?, now())", messageId, conversationId,
+                "/api/v1/images/" + imageId);
+        assertThatThrownBy(() -> insertImage(UUID.randomUUID(), userId, conversationId, messageId, "image/svg+xml"))
+                .isInstanceOf(DataIntegrityViolationException.class).hasMessageContaining("ck_images_mime_type");
+        insertImage(imageId, userId, conversationId, messageId, "image/png");
+        assertThatThrownBy(() -> insertImage(UUID.randomUUID(), userId, conversationId, messageId, "image/png"))
+                .isInstanceOf(DataIntegrityViolationException.class).hasMessageContaining("uq_images_message_id");
+
+        // The conversation delete cascades to its images.
+        jdbc.update("delete from conversations where id = ?", conversationId);
+        assertThat(jdbc.queryForObject("select count(*) from images where id = ?", Integer.class, imageId)).isZero();
+    }
+
+    /** V6 on a database that already holds V5 data (TEXT rows with and without client ids) passes its CHECK. */
+    @Test
+    void v6AppliesOnTopOfExistingV5Data() {
+        String schema = "upgrade_" + UUID.randomUUID().toString().replace("-", "");
+        try {
+            Flyway.configure().dataSource(dataSource).schemas(schema).createSchemas(true)
+                    .locations("classpath:db/migration").target("5").load().migrate();
+            UUID userId = UUID.randomUUID();
+            UUID conversationId = UUID.randomUUID();
+            jdbc.update("insert into " + schema + ".users (id, email, password_hash, display_name) "
+                    + "values (?, 'old@x.io', 'x', 'Ol')", userId);
+            jdbc.update("insert into " + schema + ".conversations (id, user_id, title) values (?, ?, 'Old')",
+                    conversationId, userId);
+            for (int i = 0; i < 3; i++) {
+                jdbc.update("insert into " + schema + ".messages (id, conversation_id, role, content, created_at, "
+                        + "client_message_id) values (?, ?, ?, 'old text', now(), ?)", UUID.randomUUID(),
+                        conversationId, i % 2 == 0 ? "USER" : "ASSISTANT", i == 0 ? UUID.randomUUID() : null);
+            }
+
+            var result = Flyway.configure().dataSource(dataSource).schemas(schema)
+                    .locations("classpath:db/migration").load().migrate();
+
+            assertThat(result.success).isTrue();
+            assertThat(result.targetSchemaVersion).isEqualTo("6");
+            assertThat(jdbc.queryForObject("select convalidated from pg_constraint c join pg_namespace n "
+                    + "on n.oid = c.connamespace where n.nspname = ? and c.conname = 'ck_messages_image_url'",
+                    Boolean.class, schema)).isTrue();
+            assertThat(jdbc.queryForObject("select count(*) from " + schema + ".messages", Integer.class))
+                    .isEqualTo(3);
+        } finally {
+            jdbc.execute("drop schema if exists " + schema + " cascade");
+        }
+    }
+
+    private void insertImage(UUID id, UUID userId, UUID conversationId, UUID messageId, String mime) {
+        jdbc.update("insert into images (id, user_id, conversation_id, message_id, mime_type, byte_size, storage_key, "
+                + "created_at) values (?, ?, ?, ?, ?, 10, ?, now())", id, userId, conversationId, messageId, mime,
+                id + ".png");
     }
 
     private void insertMessage(UUID conversationId, String role, String content, UUID clientMessageId) {

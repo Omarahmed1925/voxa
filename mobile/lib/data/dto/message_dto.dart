@@ -5,6 +5,7 @@ class MessageDto {
   final String? role;
   final String? type;
   final String? content;
+  final String? imageUrl;
   final String? createdAt;
 
   const MessageDto({
@@ -12,6 +13,7 @@ class MessageDto {
     this.role,
     this.type,
     this.content,
+    this.imageUrl,
     this.createdAt,
   });
 
@@ -20,6 +22,7 @@ class MessageDto {
     role: _string(json['role']),
     type: _string(json['type']),
     content: _string(json['content']),
+    imageUrl: _string(json['imageUrl']),
     createdAt: _string(json['createdAt']),
   );
 

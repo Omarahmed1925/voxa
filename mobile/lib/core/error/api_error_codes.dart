@@ -12,6 +12,11 @@ class ApiErrorCodes {
   static const String conversationNotFound = 'CONVERSATION_NOT_FOUND';
   static const String aiProviderBusy = 'AI_PROVIDER_BUSY';
   static const String aiProviderError = 'AI_PROVIDER_ERROR';
+  static const String imageGenerationDisabled = 'IMAGE_GENERATION_DISABLED';
+
+  /// An image could not be made (blocked, empty or invalid result).
+  static const String imageFailedMessage =
+      "Couldn't create the image. Try again or describe it differently.";
 
   static const String sessionEndedMessage =
       'Your session has ended. Please log in again.';
@@ -28,6 +33,7 @@ class ApiErrorCodes {
     conversationNotFound: 'This conversation no longer exists.',
     aiProviderBusy: 'AI is busy, try again in a moment',
     aiProviderError: 'The assistant could not answer. Please try again.',
+    imageGenerationDisabled: "Image generation isn't available right now",
   };
 
   /// The app's own text for [code], or `null` when the code has none.

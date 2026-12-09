@@ -17,6 +17,7 @@ import 'package:voxa/presentation/providers/tts_preference_view_model.dart';
 import 'package:voxa/presentation/providers/voice_view_model.dart';
 
 import '../../helpers/chat_fakes.dart';
+import '../../helpers/image_fakes.dart';
 import '../../helpers/voice_fakes.dart';
 
 void main() {
@@ -401,6 +402,17 @@ void main() {
       await flush();
       expect(state().phase, VoicePhase.idle);
       expect(voice.output.spoken, hasLength(1));
+    });
+
+    test('an image reply is never read aloud (spec 007 AC23)', () async {
+      await load();
+      remote.onStream = (content, _) => imageTurn(content);
+      await startListening();
+      voice.input.finalResult('Draw a fox');
+      await flush();
+      expect(chat().messages.last.isImage, isTrue);
+      expect(voice.output.spoken, isEmpty);
+      expect(state().phase, VoicePhase.idle);
     });
 
     test('a typed send is read aloud too', () async {

@@ -185,8 +185,14 @@ CI (`.github/workflows/ci.yml`) runs the same commands on every push and pull re
 | `GEMINI_CHAT_TIMEOUT` | *(unset, default `PT30S`)* | backend | Optional read timeout of one Gemini call; for a streamed reply, the longest gap between two chunks |
 | `CHAT_STREAM_DEADLINE` | *(unset, default `PT120S`)* | backend | Optional cap on one streamed reply; then `error` `AI_PROVIDER_ERROR` and the AI call is cancelled |
 | `CHAT_STREAM_MAX_CONCURRENT` | *(unset, default `32`)* | backend | Optional; streams beyond it get 503 `AI_PROVIDER_BUSY` (no queue) |
-| `GEMINI_IMAGE_MODEL` | `TODO-confirm-current-model-id` | backend | As above (stage 7) |
-| `IMAGE_GENERATION_ENABLED` | `false` | backend | Needs billing; off on the free tier |
+| `GEMINI_IMAGE_MODEL` | `gemini-3.1-flash-lite-image` | backend | Stage 7 images (Stable, about $0.034 per 1K image; fallback `gemini-3.1-flash-image`). Blank or `TODO…`: `/image` answers 502 |
+| `GEMINI_INTENT_MODEL` | `gemini-3.1-flash-lite` | backend | `/assist` classifier (text or image); empty uses `GEMINI_CHAT_MODEL` |
+| `GEMINI_API_VERSION` | *(unset, default `v1beta`)* | backend | Optional; `v1` is also documented for `generateContent` |
+| `GEMINI_IMAGE_TIMEOUT` | *(unset, default `PT60S`)* | backend | Optional read timeout of one image call |
+| `GEMINI_INTENT_TIMEOUT` | *(unset, default `PT10S`)* | backend | Optional read timeout of the `/assist` classification; on timeout the message is answered as text |
+| `CHAT_STREAM_IMAGE_DEADLINE` | *(unset, default `PT180S`)* | backend | Optional cap on a streamed image turn (classify + image call + one retry); the image is still stored if it passes |
+| `IMAGE_GENERATION_ENABLED` | `false` | backend | Needs billing (no free tier for image models). There are no daily image limits until stage 8, so keep it `false` on any shared deployment |
+| `MAX_IMAGE_BYTES` | *(unset, default `8MB`)* | backend | Optional cap on one decoded image from the provider |
 
 `docker-compose.yml` passes these to the backend as `DB_HOST=postgres`, `DB_PORT=5432`, `DB_NAME`, `DB_USERNAME`, `DB_PASSWORD` and `UPLOADS_DIR=/app/uploads`.
 In the `prod` profile, every database variable is required and has no default.
@@ -197,11 +203,13 @@ The backend refuses to start when `JWT_SECRET` or a database variable is missing
 1. Sign in at https://aistudio.google.com and create an API key (Get API key).
 2. Put it in `.env` as `GEMINI_API_KEY=...` (never commit `.env`), keep `GEMINI_CHAT_MODEL` at a current stable id, and restart the backend.
 3. The key is sent only in the `x-goog-api-key` header, never in a URL, log line or error body. The mobile app never sees it.
+4. Images (stage 7) need billing on the Google Cloud project of the key: image models have no free tier. Turn on billing, then set `IMAGE_GENERATION_ENABLED=true`. Until stage 8 adds the daily limit (5 images per user per day) nothing caps the cost, so keep the flag `false` unless you watch the bill. Without billing the app hides image actions and the Gallery says image generation is coming soon. For screenshots without a key, run the backend with the `dev,dev-fake-ai` profiles: it returns bundled sample images.
 
 ## Pending before release
 
 - Privacy: conversation titles and message content are stored on our server, and messages are sent to Google Gemini for processing (data shared with a third party). Cover this in the privacy policy, the Play Data Safety form and the App Store App Privacy labels.
-- AI-generated content (Google Play AI-content policy): add an in-app way to report or flag an assistant reply, and a consent / notice that messages are processed by an AI provider, before release. Not built yet.
+- AI-generated content (Google Play AI-content policy, Apple 1.2): add an in-app way to report or flag an assistant reply **and a generated image**, and a consent / notice that messages and image prompts are processed by an AI provider (Google Gemini), before release. Not built yet. Image moderation relies on Gemini's safety filters; blocked results are shown as "couldn't create" errors. Declare generative AI text and image output in the content rating.
+- Generated images are stored on our server (`uploads` volume) for as long as their conversation. Deleting a conversation deletes its images; account deletion must delete image files too. Declare user-generated images in the Play Data Safety form. A sweep for orphaned files is not built.
 
 - Voice (stage 5), owner decisions before release:
   - Speech recognition is done by the platform, not by Voxa. On Android the app asks for the on-device recognizer (Android 12+, when the device has one for the language) and otherwise uses the default recognizer, which Android documents as "likely to stream audio to remote servers" (Google on most devices). On iOS the app uses Apple's standard recognizer (`SFSpeechRecognizer`), which may send audio to Apple; on-device-only is not requested because the plugin cannot check support before listening. The iOS permission text says so.

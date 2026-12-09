@@ -185,7 +185,20 @@ class ChatServiceTest {
     }
 
     @Test
-    void contextWindowSkipsImagesAndCapsAt20() {
+    void contextWindowSendsAnImageMessageAsItsPromptNeverItsBytes() {
+        List<Message> newestFirst = List.of(
+                Message.image(CONVERSATION, "a red fox", "/api/v1/images/" + UUID.randomUUID(), T.plusSeconds(120)),
+                stored(MessageRole.USER, "a red fox", 1));
+        List<AiMessage> window = ChatService.contextWindow(newestFirst, "make it blue");
+
+        assertThat(window).extracting(AiMessage::text)
+                .containsExactly("a red fox", "[image: a red fox]", "make it blue");
+        assertThat(window.get(1).role()).isEqualTo(AiMessage.Role.ASSISTANT);
+        assertThat(window).noneMatch(message -> message.text().contains("/api/v1/images/"));
+    }
+
+    @Test
+    void contextWindowCapsAt20() {
         List<Message> newestFirst = new ArrayList<>();
         for (int i = 25; i >= 1; i--) {
             newestFirst.add(stored(MessageRole.USER, "m" + i, i));

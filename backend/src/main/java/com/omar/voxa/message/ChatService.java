@@ -19,6 +19,8 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
+import java.util.function.Consumer;
+import java.util.function.Function;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -99,6 +101,11 @@ public class ChatService {
             return turn.replay();
         }
 
+        return answer(userId, conversationId, content, clientMessageId, turn);
+    }
+
+    /** Steps 2 and 3 of a prepared turn that is not a replay (also the TEXT branch of /assist). */
+    ChatResponse answer(UUID userId, UUID conversationId, String content, UUID clientMessageId, Turn turn) {
         // Step 2: no transaction, no connection held.
         long started = System.nanoTime();
         String reply = aiProvider.chat(GeminiPersona.CHAT, turn.history());
@@ -147,38 +154,64 @@ public class ChatService {
      */
     ChatResponse store(UUID userId, UUID conversationId, String content, UUID clientMessageId, String reply) {
         try {
-            return writeTx.execute(status -> write(userId, conversationId, content, clientMessageId, reply));
+            return writeTx.execute(status -> write(userId, conversationId, content, clientMessageId,
+                    at -> new Message(conversationId, MessageRole.ASSISTANT,
+                            truncate(reply, MessageRules.STORED_MAX_CODE_POINTS), at), assistant -> {
+                    }));
         } catch (DataIntegrityViolationException ex) {
-            if (clientMessageId == null) {
-                throw ex;
-            }
-            ChatResponse stored = readTx.execute(status -> storedExchange(conversationId,
-                    requireConversation(userId, conversationId), clientMessageId));
-            if (stored == null) {
-                throw ex;
-            }
-            log.info("Chat replayed for conversation {} after a concurrent duplicate send", conversationId);
-            return stored;
+            return replayAfterDuplicate(userId, conversationId, clientMessageId, ex);
         }
     }
 
-    private ChatResponse write(UUID userId, UUID conversationId, String content, UUID clientMessageId,
-            String reply) {
-        Instant userAt = now();
-        Instant assistantAt = now();
-        if (!assistantAt.isAfter(userAt)) {
-            assistantAt = userAt.plus(1, ChronoUnit.MICROS);
+    /**
+     * Step 3 of an image turn (stage 7): the user message, the assistant IMAGE message ({@code content} = prompt,
+     * {@code image_url} = {@code imageUrl}), the bump and the auto-title, plus {@code inTransaction} (the images row)
+     * in the same write transaction. A concurrent duplicate send returns the stored exchange instead; the caller
+     * compares its URL with its own to clean up the unused file.
+     *
+     * @throws ConversationNotFoundException the conversation was deleted meanwhile (nothing is written)
+     */
+    ChatResponse storeImage(UUID userId, UUID conversationId, String prompt, UUID clientMessageId, String imageUrl,
+            Consumer<Message> inTransaction) {
+        try {
+            return writeTx.execute(status -> write(userId, conversationId, prompt, clientMessageId,
+                    at -> Message.image(conversationId, prompt, imageUrl, at), inTransaction));
+        } catch (DataIntegrityViolationException ex) {
+            return replayAfterDuplicate(userId, conversationId, clientMessageId, ex);
         }
-        if (conversationRepository.touchAndAutoTitle(conversationId, userId, assistantAt,
+    }
+
+    private ChatResponse replayAfterDuplicate(UUID userId, UUID conversationId, UUID clientMessageId,
+            DataIntegrityViolationException ex) {
+        if (clientMessageId == null) {
+            throw ex;
+        }
+        ChatResponse stored = readTx.execute(status -> storedExchange(conversationId,
+                requireConversation(userId, conversationId), clientMessageId));
+        if (stored == null) {
+            throw ex;
+        }
+        log.info("Chat replayed for conversation {} after a concurrent duplicate send", conversationId);
+        return stored;
+    }
+
+    private ChatResponse write(UUID userId, UUID conversationId, String content, UUID clientMessageId,
+            Function<Instant, Message> assistantAt, Consumer<Message> inTransaction) {
+        Instant userAt = now();
+        Instant assistantTime = now();
+        if (!assistantTime.isAfter(userAt)) {
+            assistantTime = userAt.plus(1, ChronoUnit.MICROS);
+        }
+        if (conversationRepository.touchAndAutoTitle(conversationId, userId, assistantTime,
                 ConversationRules.DEFAULT_TITLE, autoTitle(content)) == 0) {
             // Deleted while the provider answered.
             throw new ConversationNotFoundException();
         }
         Message user = messageRepository.save(new Message(conversationId, MessageRole.USER, content, userAt,
                 clientMessageId));
-        Message assistant = messageRepository.save(new Message(conversationId, MessageRole.ASSISTANT,
-                truncate(reply, MessageRules.STORED_MAX_CODE_POINTS), assistantAt));
+        Message assistant = messageRepository.save(assistantAt.apply(assistantTime));
         messageRepository.flush();
+        inTransaction.accept(assistant);
         // Read back after the conditional update: the title may have been set here or renamed concurrently.
         Conversation conversation = conversationRepository.findByIdAndUserId(conversationId, userId)
                 .orElseThrow(ConversationNotFoundException::new);
@@ -205,18 +238,18 @@ public class ChatService {
     }
 
     /**
-     * The latest stored text messages (newest first in {@code latestNewestFirst}) plus the new user message,
-     * chronological, at most {@link MessageRules#CONTEXT_WINDOW}, starting with a user message.
+     * The latest stored messages (newest first in {@code latestNewestFirst}) plus the new user message,
+     * chronological, at most {@link MessageRules#CONTEXT_WINDOW}, starting with a user message. An IMAGE message
+     * becomes the text {@code [image: <prompt>]}: image bytes are never sent as context (spec 007 AC16).
      */
     static List<AiMessage> contextWindow(List<Message> latestNewestFirst, String newUserText) {
         List<AiMessage> window = new ArrayList<>();
         for (int i = latestNewestFirst.size() - 1; i >= 0; i--) {
             Message message = latestNewestFirst.get(i);
-            if (message.getType() != MessageType.TEXT) {
-                continue;
-            }
             AiMessage.Role role = message.getRole() == MessageRole.USER ? AiMessage.Role.USER : AiMessage.Role.ASSISTANT;
-            window.add(new AiMessage(role, message.getContent()));
+            String text = message.getType() == MessageType.IMAGE ? imageContext(message.getContent())
+                    : message.getContent();
+            window.add(new AiMessage(role, text));
         }
         window.add(new AiMessage(AiMessage.Role.USER, newUserText));
         while (window.size() > MessageRules.CONTEXT_WINDOW) {
@@ -226,6 +259,10 @@ public class ChatService {
             window.remove(0);
         }
         return List.copyOf(window);
+    }
+
+    static String imageContext(String prompt) {
+        return "[image: " + prompt + "]";
     }
 
     /**

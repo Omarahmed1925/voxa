@@ -13,6 +13,19 @@ class ApiEndpoints {
 
   static const String me = '/api/v1/me';
 
+  /// Feature flags now; usage counts and limits from stage 8.
+  static const String usage = '/api/v1/me/usage';
+
+  /// The Gallery list (keyset paged with `before`).
+  static const String images = '/api/v1/images';
+
+  static final RegExp _imagePath = RegExp(r'^/api/v1/images/[0-9a-fA-F-]{36}$');
+
+  /// Whether [path] is an image of this API. The app sends its access token
+  /// only to these paths, never to a URL from elsewhere.
+  static bool isImagePath(String? path) =>
+      path != null && _imagePath.hasMatch(path);
+
   static const String conversations = '/api/v1/conversations';
 
   /// One conversation. [id] is a server-issued UUID; it is still encoded.
@@ -27,4 +40,8 @@ class ApiEndpoints {
 
   /// Send a message and stream the reply as Server-Sent Events.
   static String chatStream(String id) => '${conversation(id)}/chat/stream';
+
+  /// Send a message; the reply is text or, with image generation on, an
+  /// image. Streamed as Server-Sent Events like [chatStream].
+  static String assistStream(String id) => '${conversation(id)}/assist/stream';
 }

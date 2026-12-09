@@ -41,7 +41,7 @@ class ConversationServiceTest {
     @BeforeEach
     void setUp() {
         repository = mock(ConversationRepository.class);
-        service = new ConversationService(repository, Clock.fixed(NOW, ZoneOffset.UTC));
+        service = new ConversationService(repository, Clock.fixed(NOW, ZoneOffset.UTC), event -> { });
         when(repository.save(any(Conversation.class))).thenAnswer(invocation -> withId(invocation.getArgument(0)));
         when(repository.saveAndFlush(any(Conversation.class))).thenAnswer(invocation -> invocation.getArgument(0));
     }

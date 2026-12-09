@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:voxa/core/error/api_error_codes.dart';
 import 'package:voxa/core/error/app_exception.dart';
+import 'package:voxa/core/error/error_reporting.dart';
 
 /// Converts every [DioException] into an [AppException] carried in
 /// [DioException.error], so data sources translate errors in one place.
@@ -44,6 +45,8 @@ class ErrorInterceptor extends Interceptor {
         );
       case DioExceptionType.cancel:
       case DioExceptionType.unknown:
+        // The cause is not known: keep its type for diagnosis.
+        ErrorReporting.genericFallback('dio ${err.type.name}', err.error);
         return const UnexpectedException(message: unexpectedMessage);
     }
   }

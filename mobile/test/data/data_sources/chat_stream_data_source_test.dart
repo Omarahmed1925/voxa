@@ -99,6 +99,8 @@ class _Harness {
 }
 
 void main() {
+  imageStreamTests();
+
   test(
     'deltas then done; request carries the client id and accepts SSE',
     () async {
@@ -119,7 +121,7 @@ void main() {
       expect(done.exchange.assistantMessage.id, 'a1');
       expect(events, hasLength(3));
       final request = h.mainAdapter.requests.single;
-      expect(request.path, ApiEndpoints.chatStream(_conversation));
+      expect(request.path, ApiEndpoints.assistStream(_conversation));
       expect(request.headers['Accept'], 'text/event-stream');
       expect(request.headers['Authorization'], 'Bearer A1');
       expect(request.data, {'content': 'Hi', 'clientMessageId': 'id-1'});
@@ -261,5 +263,71 @@ void main() {
       h.logs.add('$event');
     }
     expect(h.logs.join('\n'), isNot(contains('SENTINEL-DELTA-71')));
+  });
+}
+
+String _imageDoneJson({String? url}) => jsonEncode({
+  'userMessage': _message('u1', 'USER', 'Draw a fox'),
+  'assistantMessage': {
+    'id': 'a1',
+    'role': 'ASSISTANT',
+    'type': 'IMAGE',
+    'content': 'Draw a fox',
+    'imageUrl': url ?? '/api/v1/images/00000000-0000-4000-8000-000000000001',
+    'createdAt': '2026-12-07T10:00:00Z',
+  },
+  'conversation': {
+    'id': _conversation,
+    'title': 'Draw a fox',
+    'createdAt': '2026-12-07T10:00:00Z',
+    'updatedAt': '2026-12-07T10:00:01Z',
+  },
+});
+
+void imageStreamTests() {
+  test('image turn (spec 007): pending, heartbeats, then done with the '
+      'IMAGE message', () async {
+    final h = _Harness(
+      (_) => _sse([
+        'event:pending\ndata:{"type":"IMAGE"}\n\n',
+        ':keepalive\n\n:keepalive\n\n',
+        'event:done\ndata:${_imageDoneJson()}\n\n',
+      ]),
+    );
+
+    final events = await h.run();
+
+    expect(events, hasLength(2));
+    expect(events.first, isA<ChatStreamImagePending>());
+    final reply = (events.last as ChatStreamDone).exchange.assistantMessage;
+    expect(reply.isImage, isTrue);
+    expect(
+      reply.imageUrl,
+      '/api/v1/images/00000000-0000-4000-8000-000000000001',
+    );
+    expect(reply.content, 'Draw a fox');
+    expect(h.logs.join('\n'), isNot(contains('Draw a fox')));
+  });
+
+  test('an unknown pending type is ignored', () async {
+    final h = _Harness(
+      (_) => _sse([
+        'event:pending\ndata:{"type":"VIDEO"}\n\n',
+        'event:done\ndata:${_doneJson()}\n\n',
+      ]),
+    );
+    final events = await h.run();
+    expect(events.single, isA<ChatStreamDone>());
+  });
+
+  test('an IMAGE message pointing elsewhere is an invalid response', () async {
+    final h = _Harness(
+      (_) => _sse([
+        'event:done\ndata:${_imageDoneJson(url: 'https://elsewhere.test/x.png')}\n\n',
+      ]),
+    );
+    final events = await h.run();
+    final failed = events.single as ChatStreamFailed;
+    expect(failed.error, isA<ServerException>());
   });
 }

@@ -12,7 +12,9 @@ import 'package:voxa/core/theme/app_radius.dart';
 import 'package:voxa/core/theme/app_sizes.dart';
 import 'package:voxa/core/theme/app_spacing.dart';
 import 'package:voxa/core/validation/message_rules.dart';
+import 'package:voxa/presentation/images/image_bubble.dart';
 import 'package:voxa/presentation/providers/chat_view_model.dart';
+import 'package:voxa/presentation/providers/feature_flags_view_model.dart';
 import 'package:voxa/presentation/providers/tts_preference_view_model.dart';
 import 'package:voxa/presentation/providers/voice_view_model.dart';
 import 'package:voxa/presentation/screens/voice/voice_controls.dart';
@@ -35,6 +37,13 @@ class AssistantScreen extends ConsumerStatefulWidget {
 
   static const String title = 'Assistant';
   static const String inputHint = 'Message Voxa';
+
+  /// With image generation on (spec 007 AC22): says images are possible.
+  /// Short, and allowed two lines, so the image cue survives 200% text.
+  static const String inputHintImages = 'Ask or describe an image';
+
+  /// The extra empty-chat suggestion shown only with image generation on.
+  static const String imagePrompt = 'Draw a lighthouse at dusk';
   static const String sendLabel = 'Send';
   static const String thinkingLabel = 'Assistant is thinking';
   static const String emptyTitle = 'Ask me anything';
@@ -314,6 +323,7 @@ class _AssistantScreenState extends ConsumerState<AssistantScreen> {
                     ),
                   ),
                   _Composer(
+                    imagesEnabled: ref.watch(imageGenerationEnabledProvider),
                     controller: _input,
                     focusNode: _focus,
                     busy: !chat.hasValue || awaiting,
@@ -351,6 +361,7 @@ class _AssistantScreenState extends ConsumerState<AssistantScreen> {
     if (state == null) return const _HistorySkeleton();
     if (state.isEmpty) {
       return _EmptyChat(
+        imagesEnabled: ref.watch(imageGenerationEnabledProvider),
         onPrompt: (prompt) {
           _input.text = prompt;
           _input.selection = TextSelection.collapsed(offset: prompt.length);
@@ -359,10 +370,16 @@ class _AssistantScreenState extends ConsumerState<AssistantScreen> {
       );
     }
     final entries = state.entries;
-    // Before the first text only; then the live bubble takes its place.
-    final showThinking = state.awaitingReply && !state.streaming;
+    // Before the first text only; then the live bubble takes its place. An
+    // image turn shows its own placeholder instead.
+    final creatingImage = state.creatingImage;
+    final showThinking =
+        state.awaitingReply && !state.streaming && !creatingImage;
     final showTop = state.hasMore || state.loadOlder == LoadMoreStatus.error;
-    final count = entries.length + (showThinking ? 1 : 0) + (showTop ? 1 : 0);
+    final count =
+        entries.length +
+        (showThinking || creatingImage ? 1 : 0) +
+        (showTop ? 1 : 0);
     return ListView.builder(
       controller: _scroll,
       reverse: true,
@@ -374,13 +391,23 @@ class _AssistantScreenState extends ConsumerState<AssistantScreen> {
       itemCount: count,
       itemBuilder: (context, index) {
         var i = index;
-        if (showThinking) {
-          if (i == 0) return const _ThinkingIndicator();
+        if (showThinking || creatingImage) {
+          if (i == 0) {
+            return creatingImage
+                ? const ImagePendingBubble()
+                : const _ThinkingIndicator();
+          }
           i--;
         }
         if (i < entries.length) {
           final entry = entries[entries.length - 1 - i];
           return switch (entry) {
+            StoredEntry(:final message) when message.isImage => ImageBubble(
+              key: ValueKey(message.id),
+              messageId: message.id,
+              path: message.imageUrl!,
+              prompt: message.content,
+            ),
             StoredEntry(:final message) => _Bubble(
               key: ValueKey(message.id),
               isUser: message.isUser,
@@ -1005,8 +1032,10 @@ class _OlderError extends StatelessWidget {
 }
 
 class _EmptyChat extends StatelessWidget {
-  const _EmptyChat({required this.onPrompt});
+  const _EmptyChat({required this.imagesEnabled, required this.onPrompt});
 
+  /// Adds the image suggestion; never shown with image generation off.
+  final bool imagesEnabled;
   final ValueChanged<String> onPrompt;
 
   @override
@@ -1044,7 +1073,10 @@ class _EmptyChat extends StatelessWidget {
               ),
               const SizedBox(height: AppSpacing.xl),
               // Equal-width prompts: one column, full width, 48dp+ targets.
-              for (final prompt in AssistantScreen.examplePrompts)
+              for (final prompt in [
+                ...AssistantScreen.examplePrompts,
+                if (imagesEnabled) AssistantScreen.imagePrompt,
+              ])
                 Padding(
                   padding: const EdgeInsets.only(bottom: AppSpacing.sm),
                   child: SizedBox(
@@ -1076,6 +1108,7 @@ class _EmptyChat extends StatelessWidget {
 /// Listens to the text field itself, so a keystroke rebuilds only this.
 class _Composer extends StatelessWidget {
   const _Composer({
+    required this.imagesEnabled,
     required this.controller,
     required this.focusNode,
     required this.busy,
@@ -1085,6 +1118,8 @@ class _Composer extends StatelessWidget {
     required this.onMic,
   });
 
+  /// The hint mentions images only when image generation is on.
+  final bool imagesEnabled;
   final TextEditingController controller;
   final FocusNode focusNode;
 
@@ -1156,8 +1191,13 @@ class _Composer extends StatelessWidget {
                             semanticsLabel:
                                 '$currentLength of $maxLength characters',
                           ),
-                    decoration: const InputDecoration(
-                      hintText: AssistantScreen.inputHint,
+                    decoration: InputDecoration(
+                      hintText: imagesEnabled
+                          ? AssistantScreen.inputHintImages
+                          : AssistantScreen.inputHint,
+                      // Two lines at most: at large text the image cue wraps
+                      // instead of being cut; the field grows as typed.
+                      hintMaxLines: 2,
                     ),
                   ),
                 ),

@@ -7,6 +7,9 @@ class AppRoutes {
   static const String register = '/register';
   static const String home = '/home';
 
+  /// The user's generated images (stage 7).
+  static const String gallery = '/gallery';
+
   /// One conversation (the Assistant). Pattern for go_router; build paths
   /// with [chatPath].
   static const String chat = '/chat/:id';

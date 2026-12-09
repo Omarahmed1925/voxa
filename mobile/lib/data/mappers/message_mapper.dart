@@ -1,4 +1,5 @@
 import 'package:voxa/core/error/app_exception.dart';
+import 'package:voxa/data/api/api_endpoints.dart';
 import 'package:voxa/data/dto/chat_response_dto.dart';
 import 'package:voxa/data/dto/message_dto.dart';
 import 'package:voxa/data/dto/message_page_dto.dart';
@@ -9,7 +10,8 @@ import 'package:voxa/domain/models/message_page.dart';
 
 extension MessageMapper on MessageDto {
   /// Throws [ServerException.invalidResponse] when a field is missing, the
-  /// role is unknown or the date does not parse. Never includes the content.
+  /// role or type is unknown, the date does not parse, or an image message
+  /// has no image path of this API. Never includes the content.
   Message toMessage() {
     final id = this.id;
     final content = this.content;
@@ -19,19 +21,34 @@ extension MessageMapper on MessageDto {
       'ASSISTANT' => MessageRole.assistant,
       _ => null,
     };
+    final type = switch (this.type) {
+      null || 'TEXT' => MessageType.text,
+      'IMAGE' => MessageType.image,
+      _ => null,
+    };
+    final imageUrl = type == MessageType.image ? this.imageUrl : null;
     if (id == null ||
         id.isEmpty ||
         content == null ||
         created == null ||
-        role == null) {
+        role == null ||
+        type == null ||
+        (type == MessageType.image && !ApiEndpoints.isImagePath(imageUrl))) {
       throw const ServerException.invalidResponse();
     }
-    return Message(id: id, role: role, content: content, createdAt: created);
+    return Message(
+      id: id,
+      role: role,
+      content: content,
+      createdAt: created,
+      type: type,
+      imageUrl: imageUrl,
+    );
   }
 }
 
 extension MessagePageMapper on MessagePageDto {
-  /// Image messages (stage 7) are skipped for now: text chat only.
+  /// Message types this app does not know (a newer server) are skipped.
   MessagePage toMessagePage() {
     final items = this.items;
     final hasMore = this.hasMore;
@@ -41,7 +58,8 @@ extension MessagePageMapper on MessagePageDto {
     return MessagePage(
       items: [
         for (final item in items)
-          if (item.type == null || item.type == 'TEXT') item.toMessage(),
+          if (item.type == null || item.type == 'TEXT' || item.type == 'IMAGE')
+            item.toMessage(),
       ],
       hasMore: hasMore,
     );

@@ -10,6 +10,7 @@ import 'package:voxa/presentation/screens/assistant_screen.dart';
 
 import 'chat_fakes.dart';
 import 'fakes.dart';
+import 'image_fakes.dart';
 import 'voice_fakes.dart';
 import 'widget_harness.dart';
 
@@ -17,6 +18,9 @@ import 'widget_harness.dart';
 /// API ([remote]) and fake voice edges ([voice]).
 late FakeChatRemoteDataSource remote;
 late VoiceFakes voice;
+
+/// The test images of the last [pumpAssistant].
+late FakeImages images;
 
 Future<void> pumpAssistant(
   WidgetTester tester, {
@@ -27,7 +31,10 @@ Future<void> pumpAssistant(
   bool settle = true,
   void Function(FakeChatRemoteDataSource remote)? setUp,
   void Function(VoiceFakes voice)? setUpVoice,
+  bool? imagesEnabled = false,
+  FakeImages? testImages,
 }) async {
+  images = testImages ?? FakeImages();
   remote = FakeChatRemoteDataSource(sampleMessages(messages));
   setUp?.call(remote);
   voice = VoiceFakes();
@@ -37,6 +44,8 @@ Future<void> pumpAssistant(
       chatRemoteDataSourceProvider.overrideWithValue(remote),
       tokenStorageProvider.overrideWithValue(InMemoryTokenStorage()),
       ...voice.overrides,
+      ...images.overrides,
+      fixedFlags(imagesEnabled),
     ],
   );
   addTearDown(container.dispose);

@@ -64,6 +64,17 @@ public class Message {
         this.clientMessageId = clientMessageId;
     }
 
+    /**
+     * An assistant IMAGE message (stage 7): {@code content} is the prompt, {@code imageUrl} the relative API path
+     * of the stored image (V6 CHECK: IMAGE if and only if image_url is set).
+     */
+    public static Message image(UUID conversationId, String prompt, String imageUrl, Instant createdAt) {
+        Message message = new Message(conversationId, MessageRole.ASSISTANT, prompt, createdAt, null);
+        message.type = MessageType.IMAGE;
+        message.imageUrl = imageUrl;
+        return message;
+    }
+
     public UUID getId() {
         return id;
     }

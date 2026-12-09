@@ -47,11 +47,13 @@ services:
       JWT_REFRESH_TOKEN_TTL: ${JWT_REFRESH_TOKEN_TTL:-P30D}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       GEMINI_CHAT_MODEL: ${GEMINI_CHAT_MODEL:-}
-      GEMINI_IMAGE_MODEL: ${GEMINI_IMAGE_MODEL:-}
+      GEMINI_IMAGE_MODEL: ${GEMINI_IMAGE_MODEL:-gemini-3.1-flash-lite-image}
+      GEMINI_INTENT_MODEL: ${GEMINI_INTENT_MODEL:-gemini-3.1-flash-lite}
       IMAGE_GENERATION_ENABLED: ${IMAGE_GENERATION_ENABLED:-false}
       UPLOADS_DIR: /app/uploads
     ports:
       - "8080:8080"
+    # Generated images (stage 7). Not served statically: only through GET /api/v1/images/{id}.
     volumes:
       - uploads:/app/uploads
 

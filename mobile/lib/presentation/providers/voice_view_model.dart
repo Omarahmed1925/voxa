@@ -366,7 +366,8 @@ class VoiceViewModel extends Notifier<VoiceState> {
     // history loaded on open or older pages.
     if (before == null || after == null || !before.awaitingReply) return;
     final reply = after.messages.isEmpty ? null : after.messages.last;
-    if (reply == null || reply.isUser) return;
+    // An image reply is never read aloud (its content is the prompt).
+    if (reply == null || reply.isUser || reply.isImage) return;
     if (before.messages.any((m) => m.id == reply.id)) return;
     unawaited(_speakReply(reply.content));
   }

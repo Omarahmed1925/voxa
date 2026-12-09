@@ -43,6 +43,7 @@ class HomeScreen extends ConsumerStatefulWidget {
   static const String moreOptions = 'More options';
   static const String accountTooltip = 'Account';
   static const String logOut = 'Log out';
+  static const String galleryTooltip = 'Gallery';
 
   @override
   ConsumerState<HomeScreen> createState() => _HomeScreenState();
@@ -163,6 +164,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     if (mounted) unawaited(_vm.refresh());
   }
 
+  Future<void> _openGallery() async {
+    await context.push(AppRoutes.gallery);
+    // "Start a chat" there may have added a chat; titles may have changed.
+    if (mounted) unawaited(_vm.refresh());
+  }
+
   Future<void> _rename(Conversation conversation) async {
     MutationResult? outcome;
     String? submitted;
@@ -268,6 +275,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         title: const Text(HomeScreen.title),
         titleSpacing: NavigationToolbar.kMiddleSpacing + inset,
         actions: [
+          // Always shown: existing images stay viewable with the flag off,
+          // and an empty Gallery explains the feature (spec 007 AC26).
+          IconButton(
+            tooltip: HomeScreen.galleryTooltip,
+            icon: const Icon(Icons.photo_library_outlined),
+            onPressed: () => unawaited(_openGallery()),
+          ),
           const _AccountMenu(),
           SizedBox(width: AppSpacing.xs + inset),
         ],

@@ -16,6 +16,17 @@ abstract final class ErrorReporting {
     };
   }
 
+  /// Called where a failure is shown as the generic "Something went wrong"
+  /// because its cause is unknown: logs [where] and the cause's **type** only
+  /// (debug builds), so such a failure can be diagnosed later. Never the
+  /// message: it could hold user data.
+  static void genericFallback(String where, Object? cause) {
+    if (!kDebugMode) return;
+    debugPrint(
+      'Generic error ($where): ${cause == null ? 'no cause' : describe(cause)}',
+    );
+  }
+
   /// A one-line, data-free description: `ServerException(401, INVALID_...)`
   /// or the runtime type.
   static String describe(Object error) => switch (error) {

@@ -1,6 +1,6 @@
 package com.omar.voxa.message;
 
-/** TEXT now; IMAGE arrives in stage 7. Stored as text; the V4 CHECK mirrors the values. */
+/** Stored as text; the V4 CHECK mirrors the values. IMAGE (stage 7) always has an image URL (V6 CHECK). */
 public enum MessageType {
     TEXT,
     IMAGE

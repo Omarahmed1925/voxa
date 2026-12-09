@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:voxa/core/di/providers.dart';
 import 'package:voxa/core/error/api_error_codes.dart';
 import 'package:voxa/core/error/app_exception.dart';
+import 'package:voxa/core/error/error_reporting.dart';
 import 'package:voxa/core/validation/message_rules.dart';
 import 'package:voxa/domain/models/chat_exchange.dart';
 import 'package:voxa/domain/models/chat_stream_event.dart';
@@ -12,6 +13,7 @@ import 'package:voxa/domain/models/message.dart';
 import 'package:voxa/domain/models/message_page.dart';
 import 'package:voxa/presentation/providers/conversations_view_model.dart'
     show LoadMoreStatus;
+import 'package:voxa/presentation/providers/feature_flags_view_model.dart';
 
 export 'package:voxa/presentation/providers/conversations_view_model.dart'
     show LoadMoreStatus;
@@ -23,6 +25,10 @@ enum PendingPhase {
 
   /// Reply text is arriving (the live bubble shows).
   streaming,
+
+  /// The assistant is creating an image ("Creating your image" shows). Up to
+  /// about a minute; heartbeats keep the stream open meanwhile.
+  creatingImage,
 
   /// Failed: nothing was stored. Retry or Discard.
   failed,
@@ -64,6 +70,8 @@ class PendingMessage {
   bool get failed => failure != null;
 
   bool get streaming => phase == PendingPhase.streaming;
+
+  bool get creatingImage => phase == PendingPhase.creatingImage;
 
   /// The assistant side of this turn is on screen: live or interrupted.
   bool get hasReply => streaming || (failed && partialReply != null);
@@ -123,6 +131,9 @@ class ChatState {
 
   /// Reply text is arriving (the thinking indicator gives way to the bubble).
   bool get streaming => pending.any((p) => p.streaming);
+
+  /// An image is being created (the image placeholder replaces the dots).
+  bool get creatingImage => pending.any((p) => p.creatingImage);
 
   bool get isEmpty => messages.isEmpty && pending.isEmpty;
 
@@ -341,6 +352,8 @@ class ChatViewModel extends AsyncNotifier<ChatState> {
             switch (event) {
               case ChatStreamDelta(:final text):
                 _onDelta(pending, text);
+              case ChatStreamImagePending():
+                _onImagePending(pending);
               case ChatStreamDone(:final exchange):
                 _onDone(pending, exchange);
                 finish();
@@ -353,6 +366,7 @@ class ChatViewModel extends AsyncNotifier<ChatState> {
             // Closed without a terminal event (the data source always sends
             // one; defensive).
             if (!ended.isCompleted && ref.mounted) {
+              ErrorReporting.genericFallback('chat stream ended early', null);
               _onFailed(
                 pending,
                 const NetworkException(message: ApiErrorCodes.genericMessage),
@@ -361,8 +375,9 @@ class ChatViewModel extends AsyncNotifier<ChatState> {
             finish();
           },
           cancelOnError: true,
-          onError: (Object _) {
+          onError: (Object error) {
             // The data source never emits errors; end the turn regardless.
+            ErrorReporting.genericFallback('chat stream error', error);
             if (ref.mounted) {
               _onFailed(
                 pending,
@@ -394,6 +409,19 @@ class ChatViewModel extends AsyncNotifier<ChatState> {
     }
   }
 
+  void _onImagePending(PendingMessage pending) {
+    final current = _pending(pending.localId);
+    if (current == null || current.phase != PendingPhase.sending) return;
+    _replace(
+      PendingMessage(
+        localId: pending.localId,
+        content: pending.content,
+        clientMessageId: pending.clientMessageId,
+        phase: PendingPhase.creatingImage,
+      ),
+    );
+  }
+
   void _onDone(PendingMessage pending, ChatExchange exchange) {
     _update((s) {
       final known = {for (final m in s.messages) m.id};
@@ -421,17 +449,27 @@ class ChatViewModel extends AsyncNotifier<ChatState> {
       _update((s) => s.copyWith(gone: true));
       return;
     }
-    final busy =
-        error is ServerException && error.code == ApiErrorCodes.aiProviderBusy;
+    final code = error is ServerException ? error.code : null;
+    final busy = code == ApiErrorCodes.aiProviderBusy;
+    if (code == ApiErrorCodes.imageGenerationDisabled) {
+      // The server turned images off: hide image UI until it says otherwise.
+      unawaited(ref.read(featureFlagsProvider.notifier).refresh());
+    }
+    final wasImage = _pending(pending.localId)?.creatingImage ?? false;
     _replace(
       PendingMessage(
         localId: pending.localId,
         content: pending.content,
         clientMessageId: pending.clientMessageId,
         phase: PendingPhase.failed,
-        failure: error.message,
+        // A blocked or empty image is an AI error: say what failed.
+        failure: wasImage && code == ApiErrorCodes.aiProviderError
+            ? ApiErrorCodes.imageFailedMessage
+            : error.message,
         partialReply: partial,
-        retryAfterSeconds: busy ? error.retryAfterSeconds : null,
+        retryAfterSeconds: busy && error is ServerException
+            ? error.retryAfterSeconds
+            : null,
       ),
     );
   }

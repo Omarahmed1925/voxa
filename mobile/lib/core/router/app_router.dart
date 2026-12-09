@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:voxa/core/router/app_routes.dart';
 import 'package:voxa/presentation/providers/auth_state_notifier.dart';
 import 'package:voxa/presentation/screens/assistant_screen.dart';
+import 'package:voxa/presentation/screens/gallery_screen.dart';
 import 'package:voxa/presentation/screens/home_screen.dart';
 import 'package:voxa/presentation/screens/login_screen.dart';
 import 'package:voxa/presentation/screens/register_screen.dart';
@@ -18,6 +19,7 @@ String? authRedirect(AuthState auth, String location) {
     case Unauthenticated():
       return location == AppRoutes.splash ||
               location == AppRoutes.home ||
+              location == AppRoutes.gallery ||
               location.startsWith('/chat/')
           ? AppRoutes.login
           : null;
@@ -63,6 +65,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: AppRoutes.home,
         builder: (context, state) => const HomeScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.gallery,
+        builder: (context, state) => const GalleryScreen(),
       ),
       GoRoute(
         path: AppRoutes.chat,

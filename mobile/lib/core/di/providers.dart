@@ -1,4 +1,7 @@
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:dio/dio.dart';
+import 'package:flutter/painting.dart';
+import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:voxa/core/auth/session_events.dart';
 import 'package:voxa/core/config/app_config.dart';
@@ -16,10 +19,15 @@ import 'package:voxa/data/data_sources/conversation_remote_data_source.dart';
 import 'package:voxa/data/data_sources/conversation_remote_data_source_impl.dart';
 import 'package:voxa/data/data_sources/health_remote_data_source.dart';
 import 'package:voxa/data/data_sources/health_remote_data_source_impl.dart';
+import 'package:voxa/data/data_sources/image_remote_data_source.dart';
+import 'package:voxa/data/data_sources/image_remote_data_source_impl.dart';
+import 'package:voxa/data/images/app_image_cache_manager.dart';
+import 'package:voxa/data/images/dio_image_file_service.dart';
 import 'package:voxa/data/repositories/auth_repo_impl.dart';
 import 'package:voxa/data/repositories/chat_repo_impl.dart';
 import 'package:voxa/data/repositories/conversation_repo_impl.dart';
 import 'package:voxa/data/repositories/health_repo_impl.dart';
+import 'package:voxa/data/repositories/image_repo_impl.dart';
 import 'package:voxa/data/voice/flutter_tts_output.dart';
 import 'package:voxa/data/voice/permission_handler_settings_opener.dart';
 import 'package:voxa/data/voice/shared_prefs_tts_preference_store.dart';
@@ -28,13 +36,16 @@ import 'package:voxa/domain/repositories/auth_repo.dart';
 import 'package:voxa/domain/repositories/chat_repo.dart';
 import 'package:voxa/domain/repositories/conversation_repo.dart';
 import 'package:voxa/domain/repositories/health_repo.dart';
+import 'package:voxa/domain/repositories/image_repo.dart';
 import 'package:voxa/domain/use_cases/check_backend_health_use_case.dart';
 import 'package:voxa/domain/use_cases/create_conversation_use_case.dart';
 import 'package:voxa/domain/use_cases/delete_conversation_use_case.dart';
 import 'package:voxa/domain/use_cases/get_current_user_use_case.dart';
+import 'package:voxa/domain/use_cases/get_feature_flags_use_case.dart';
 import 'package:voxa/domain/use_cases/has_stored_session_use_case.dart';
 import 'package:voxa/domain/use_cases/get_messages_use_case.dart';
 import 'package:voxa/domain/use_cases/list_conversations_use_case.dart';
+import 'package:voxa/domain/use_cases/list_images_use_case.dart';
 import 'package:voxa/domain/use_cases/login_use_case.dart';
 import 'package:voxa/domain/use_cases/logout_use_case.dart';
 import 'package:voxa/domain/use_cases/register_use_case.dart';
@@ -208,6 +219,67 @@ final streamMessageUseCaseProvider = Provider<StreamMessageUseCase>(
 final clientMessageIdProvider = Provider<String Function()>(
   (ref) => newClientMessageId,
 );
+
+// ---- images (stage 7) ----
+
+final imageRemoteDataSourceProvider = Provider<ImageRemoteDataSource>(
+  (ref) =>
+      ImageRemoteDataSourceImpl(webServices: ref.watch(webServicesProvider)),
+);
+
+final imageRepoProvider = Provider<ImageRepo>(
+  (ref) =>
+      ImageRepoImpl(remoteDataSource: ref.watch(imageRemoteDataSourceProvider)),
+);
+
+final getFeatureFlagsUseCaseProvider = Provider<GetFeatureFlagsUseCase>(
+  (ref) => GetFeatureFlagsUseCase(imageRepo: ref.watch(imageRepoProvider)),
+);
+
+final listImagesUseCaseProvider = Provider<ListImagesUseCase>(
+  (ref) => ListImagesUseCase(imageRepo: ref.watch(imageRepoProvider)),
+);
+
+/// Disk and memory cache of generated images, fetched through the app's Dio
+/// (the auth interceptor adds the token; the cache key never holds it).
+final imageCacheManagerProvider = Provider<BaseCacheManager>(
+  (ref) => AppImageCacheManager(
+    fileService: DioImageFileService(
+      ref.watch(dioProvider),
+      baseUrl: AppConfig.apiBaseUrl,
+    ),
+  ),
+);
+
+/// The image for an API image path, decoded at most [cacheWidth] pixels wide
+/// in memory (Gallery tiles). Tests swap it for in-memory images.
+typedef ApiImageProvider = ImageProvider Function(
+  String path, {
+  int? cacheWidth,
+});
+
+final apiImageProvider = Provider<ApiImageProvider>((ref) {
+  final cacheManager = ref.watch(imageCacheManagerProvider);
+  return (path, {cacheWidth}) => ResizeImage.resizeIfNeeded(
+    cacheWidth,
+    null,
+    CachedNetworkImageProvider(
+      '${AppConfig.apiBaseUrl}$path',
+      cacheManager: cacheManager,
+    ),
+  );
+});
+
+/// Forgets every cached image, on disk and in memory (logout).
+final clearImageCacheProvider = Provider<Future<void> Function()>((ref) {
+  final cacheManager = ref.watch(imageCacheManagerProvider);
+  return () async {
+    PaintingBinding.instance.imageCache
+      ..clear()
+      ..clearLiveImages();
+    await cacheManager.emptyCache();
+  };
+});
 
 // ---- voice ----
 // Platform speech services; widgets and view models see only the interfaces.
