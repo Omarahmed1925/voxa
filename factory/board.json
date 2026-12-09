@@ -144,29 +144,39 @@
       "type": "flutter",
       "branch": "factory/007-voxa-images",
       "worktree": ".wt/007",
-      "stage": "build",
-      "round": 1,
+      "stage": "merged",
+      "round": 2,
       "release": false,
       "reviews": {
-        "code": "pending",
-        "security": "pending",
-        "database": "pending",
-        "performance": "pending",
-        "ux": "pending",
-        "ui": "pending",
-        "store-compliance": "pending"
+        "code": "PASS",
+        "security": "PASS",
+        "database": "PASS",
+        "performance": "PASS",
+        "ux": "PASS",
+        "ui": "PASS",
+        "store-compliance": "PASS"
       },
-      "note": "rebased on 1c4311c; migration V6 (006 took V5)"
+      "note": "squash 9013038"
     },
     {
       "id": "008-voxa-usage",
       "type": "flutter",
       "branch": "factory/008-voxa-usage",
       "worktree": ".wt/008",
+      "stage": "build",
+      "round": 1,
+      "reviews": {},
+      "note": "builder started after 007 merged"
+    },
+    {
+      "id": "009-voxa-polish",
+      "type": "flutter",
+      "branch": "factory/009-voxa-polish",
+      "worktree": ".wt/009",
       "stage": "spec",
       "round": 0,
       "reviews": {},
-      "note": "spec in parallel with 007 build; builder starts after 007 merges"
+      "note": "spec committed; builder starts after the previous job merges"
     }
   ],
   "improvements": [

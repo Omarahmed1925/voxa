@@ -4,19 +4,19 @@ Queue of features waiting for `/factory next` / `/flutter-factory next`. Each pr
 
 ## Backlog Items
 
-  - Carry forward to stage 7+: factory/006-voxa-streaming/decision.md (shared timer-thread lock, countdown contrast, caret at 200%, DESIGN_SYSTEM.md proposal awaiting the owner). Earlier: the carry-forward lists in factory/004-voxa-chat/decision.md and factory/005-voxa-voice/decision.md. Items still open from earlier jobs: factory/002-voxa-auth/decision.md "Carry-forward to next job" and the follow-ups in factory/improvements/2026-12-06-output-files-log-capture/decision.md:
+  - Carry forward to stages 8–9: factory/007-voxa-images/decision.md and factory/006-voxa-streaming/decision.md (shared timer-thread lock, countdown contrast, caret at 200%, DESIGN_SYSTEM.md proposal awaiting the owner). Earlier: the carry-forward lists in factory/004-voxa-chat/decision.md and factory/005-voxa-voice/decision.md. Items still open from earlier jobs: factory/002-voxa-auth/decision.md "Carry-forward to next job" and the follow-ups in factory/improvements/2026-12-06-output-files-log-capture/decision.md:
     - in-memory secure-storage token cache
     - the stale-session TOKEN_INVALID race
     - the mobile log-capture test through `debugPrint`, with error paths and a negative control
     - the unexplained device-log line
     - Postgres `log_error_verbosity=terse`
-- [ ] **Voxa stage 7 — Image generation (feature-flagged) + /assist intent routing + Gallery** (spec step 7)
-- [ ] **Voxa stage 8 — Rate limiting + usage screen + account deletion** (spec step 8; job 008). Account deletion (store requirement: in-app deletion + web deletion link, all user data, tokens revoked) folded in on 2026-12-09 to save a pipeline run, since stage 8 builds the Profile screen. Includes login/register rate limiting and lockout, carried from job 002, and a per-user cap on concurrent chat streams (job 006 security LOW 1).
+- [ ] **Voxa stage 8 — Rate limiting + usage screen + account deletion** (spec step 8; job 008). Account deletion (store requirement: in-app deletion + web deletion link, all user data, tokens revoked) folded in on 2026-12-09 to save a pipeline run, since stage 8 builds the Profile screen. Includes login/register rate limiting and lockout, carried from job 002, a per-user cap on concurrent chat streams (job 006 security LOW 1), and a per-user cap of 1–2 paid image turns in flight incl. the in-flight retry case (job 007 decision).
 - [ ] **Voxa stage 9 — Tests, CI, README, polish** (spec step 9)
 - [ ] **Release job** (`Release: yes`): all reviewers on opus over the full diff since the last `release-*` tag; reviewer-ui threshold ≥ 90.
   - Release blockers to clear: privacy policy, Data safety / App Privacy, iOS privacy manifest, App Review demo account, release signing with an upload key, HTTPS, iOS deployment target 15.0, a fresh release-manifest check, Android auto-backup exclusion for secure storage.
   - From jobs 004–005:
-    - an in-app report for AI replies (Play AI-content policy)
+    - an in-app report for AI replies and images (Play AI-content policy) — must ship no later than image generation is enabled in any release build (job 007 store review)
+    - privacy-manifest entries for cached_network_image / flutter_cache_manager (job 007)
     - first-use consent naming Gemini (Apple 5.1.2(i))
     - Data safety and App Privacy for message content and voice audio
     - the content-rating questionnaire (generative AI)
@@ -46,6 +46,7 @@ Queue of features waiting for `/factory next` / `/flutter-factory next`. Each pr
 
 ## Completed
 
+- [x] 007-voxa-images — Voxa stage 7: image generation, /assist routing, Gallery (APPROVE round 2, squash-merged 2026-12-09)
 - [x] 006-voxa-streaming — Voxa stage 6: streaming chat via SSE (APPROVE round 1, squash-merged 2026-12-08)
 - [x] 001-voxa-scaffold — Voxa stage 1: scaffold + health check (APPROVE, merged 2026-12-05)
 - [x] 004-voxa-chat — Voxa stage 4: Gemini chat (APPROVE round 2, squash-merged 2026-12-07)
