@@ -163,20 +163,28 @@
       "type": "flutter",
       "branch": "factory/008-voxa-usage",
       "worktree": ".wt/008",
-      "stage": "build",
-      "round": 1,
-      "reviews": {},
-      "note": "builder started after 007 merged"
+      "stage": "merged",
+      "round": 2,
+      "reviews": {
+        "code": "PASS",
+        "security": "PASS",
+        "database": "PASS",
+        "performance": "PASS",
+        "ux": "PASS",
+        "ui": "PASS",
+        "store-compliance": "PASS"
+      },
+      "note": "squash aac2627"
     },
     {
       "id": "009-voxa-polish",
       "type": "flutter",
       "branch": "factory/009-voxa-polish",
       "worktree": ".wt/009",
-      "stage": "spec",
-      "round": 0,
+      "stage": "build",
+      "round": 1,
       "reviews": {},
-      "note": "spec committed; builder starts after the previous job merges"
+      "note": "builder started after 008 merged"
     }
   ],
   "improvements": [
