@@ -181,10 +181,29 @@
       "type": "flutter",
       "branch": "factory/009-voxa-polish",
       "worktree": ".wt/009",
+      "stage": "merged",
+      "round": 2,
+      "reviews": {
+        "code": "PASS",
+        "security": "PASS",
+        "database": "PASS",
+        "performance": "PASS",
+        "ux": "PASS",
+        "ui": "PASS",
+        "store-compliance": "PASS"
+      },
+      "note": "squash 2cdecdd"
+    },
+    {
+      "id": "010-voxa-release",
+      "type": "flutter",
+      "branch": "factory/010-voxa-release",
+      "worktree": ".wt/010",
       "stage": "build",
       "round": 1,
+      "release": true,
       "reviews": {},
-      "note": "builder started after 008 merged"
+      "note": "builder started after 009 merged"
     }
   ],
   "improvements": [

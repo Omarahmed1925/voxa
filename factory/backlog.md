@@ -4,13 +4,12 @@ Queue of features waiting for `/factory next` / `/flutter-factory next`. Each pr
 
 ## Backlog Items
 
-  - Carry forward to stage 9: factory/008-voxa-usage/decision.md, factory/007-voxa-images/decision.md and factory/006-voxa-streaming/decision.md (shared timer-thread lock, countdown contrast, caret at 200%, DESIGN_SYSTEM.md proposal awaiting the owner). Earlier: the carry-forward lists in factory/004-voxa-chat/decision.md and factory/005-voxa-voice/decision.md. Items still open from earlier jobs: factory/002-voxa-auth/decision.md "Carry-forward to next job" and the follow-ups in factory/improvements/2026-12-06-output-files-log-capture/decision.md:
+  - Carry forward to the release job: factory/009-voxa-polish/decision.md "Carry-forward to release job 010". Done in stage 9: factory/008-voxa-usage/decision.md, factory/007-voxa-images/decision.md and factory/006-voxa-streaming/decision.md (shared timer-thread lock, countdown contrast, caret at 200%, DESIGN_SYSTEM.md proposal awaiting the owner). Earlier: the carry-forward lists in factory/004-voxa-chat/decision.md and factory/005-voxa-voice/decision.md. Items still open from earlier jobs: factory/002-voxa-auth/decision.md "Carry-forward to next job" and the follow-ups in factory/improvements/2026-12-06-output-files-log-capture/decision.md:
     - in-memory secure-storage token cache
     - the stale-session TOKEN_INVALID race
     - the mobile log-capture test through `debugPrint`, with error paths and a negative control
     - the unexplained device-log line
     - Postgres `log_error_verbosity=terse`
-- [ ] **Voxa stage 9 — Tests, CI, README, polish** (spec step 9)
 - [ ] **Release job** (`Release: yes`): all reviewers on opus over the full diff since the last `release-*` tag; reviewer-ui threshold ≥ 90.
   - Release blockers to clear: privacy policy, Data safety / App Privacy, iOS privacy manifest, App Review demo account, release signing with an upload key, HTTPS, iOS deployment target 15.0, a fresh release-manifest check, Android auto-backup exclusion for secure storage.
   - From jobs 004–005:
@@ -46,6 +45,7 @@ Queue of features waiting for `/factory next` / `/flutter-factory next`. Each pr
 
 ## Completed
 
+- [x] 009-voxa-polish — Voxa stage 9: tests, CI, README, polish, login-lockout hardening (APPROVE round 2, squash-merged 2026-12-13)
 - [x] 008-voxa-usage — Voxa stage 8: usage limits, Profile, login throttling, account deletion (APPROVE round 2, squash-merged 2026-12-09)
 - [x] 007-voxa-images — Voxa stage 7: image generation, /assist routing, Gallery (APPROVE round 2, squash-merged 2026-12-09)
 - [x] 006-voxa-streaming — Voxa stage 6: streaming chat via SSE (APPROVE round 1, squash-merged 2026-12-08)
