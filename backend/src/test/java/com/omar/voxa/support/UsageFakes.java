@@ -14,7 +14,7 @@ import java.time.Clock;
 /** Real usage services over a stub repository for unit tests that are not about limits. */
 public final class UsageFakes {
 
-    public static final UsageLimitsProperties DEFAULT_LIMITS = new UsageLimitsProperties(30, 5, 1);
+    public static final UsageLimitsProperties DEFAULT_LIMITS = new UsageLimitsProperties(30, 5, 1, 30);
 
     private UsageFakes() {
     }

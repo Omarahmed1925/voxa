@@ -130,7 +130,7 @@ class AuthServiceTest {
         when(userRepository.findByLowerEmail("omar@example.com")).thenReturn(Optional.of(existingUser()));
         when(passwordEncoder.matches(PASSWORD, USER_HASH)).thenReturn(true);
 
-        AuthResponse response = authService.login(new LoginRequest(" Omar@Example.com", PASSWORD));
+        AuthResponse response = authService.login(new LoginRequest(" Omar@Example.com", PASSWORD), "192.0.2.1");
 
         assertThat(response.accessToken()).isEqualTo("new-access-token");
         assertThat(response.refreshToken()).isEqualTo("new-refresh-token");
@@ -142,7 +142,7 @@ class AuthServiceTest {
     void loginWithUnknownEmailStillRunsBcryptAgainstTheDummyHash() {
         when(userRepository.findByLowerEmail(anyString())).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> authService.login(new LoginRequest("nobody@example.com", PASSWORD)))
+        assertThatThrownBy(() -> authService.login(new LoginRequest("nobody@example.com", PASSWORD), "192.0.2.1"))
                 .isInstanceOf(InvalidCredentialsException.class);
         verify(passwordEncoder).matches(PASSWORD, DUMMY_HASH);
         verify(refreshTokenService, never()).issue(any());
@@ -154,8 +154,10 @@ class AuthServiceTest {
         when(userRepository.findByLowerEmail("nobody@example.com")).thenReturn(Optional.empty());
         when(passwordEncoder.matches(anyString(), anyString())).thenReturn(false);
 
-        Throwable wrongPassword = catchThrowable(() -> authService.login(new LoginRequest("omar@example.com", "wrong1234")));
-        Throwable unknownEmail = catchThrowable(() -> authService.login(new LoginRequest("nobody@example.com", "wrong1234")));
+        Throwable wrongPassword = catchThrowable(() -> authService.login(
+                new LoginRequest("omar@example.com", "wrong1234"), "192.0.2.1"));
+        Throwable unknownEmail = catchThrowable(() -> authService.login(
+                new LoginRequest("nobody@example.com", "wrong1234"), "192.0.2.1"));
 
         assertThat(wrongPassword).isExactlyInstanceOf(InvalidCredentialsException.class);
         assertThat(unknownEmail).isExactlyInstanceOf(InvalidCredentialsException.class);
@@ -170,7 +172,7 @@ class AuthServiceTest {
         assertThat(tooLong.getBytes(StandardCharsets.UTF_8)).hasSize(74);
         when(userRepository.findByLowerEmail("omar@example.com")).thenReturn(Optional.of(existingUser()));
 
-        assertThatThrownBy(() -> authService.login(new LoginRequest("omar@example.com", tooLong)))
+        assertThatThrownBy(() -> authService.login(new LoginRequest("omar@example.com", tooLong), "192.0.2.1"))
                 .isInstanceOf(InvalidCredentialsException.class);
         // One dummy comparison keeps the timing similar; the long input is never handed to BCrypt.
         verify(passwordEncoder, times(1)).matches(anyString(), eq(DUMMY_HASH));
@@ -210,7 +212,7 @@ class AuthServiceTest {
     /** The throttle itself is tested on the real path (AuthThrottleIntegrationTest); here it always allows. */
     private static LoginThrottle allowingThrottle() {
         LoginThrottle throttle = mock(LoginThrottle.class);
-        when(throttle.begin(anyString())).thenAnswer(invocation -> mock(LoginThrottle.Attempt.class));
+        when(throttle.begin(anyString(), anyString())).thenAnswer(invocation -> mock(LoginThrottle.Attempt.class));
         return throttle;
     }
 }

@@ -169,7 +169,7 @@ class AuthControllerTest {
 
     @Test
     void loginReturns200WithTokensAndUser() throws Exception {
-        when(authService.login(any())).thenReturn(AUTH_RESPONSE);
+        when(authService.login(any(), any())).thenReturn(AUTH_RESPONSE);
 
         postJson("/api/v1/auth/login", "{\"email\":\"Omar@Example.com\",\"password\":\"" + PASSWORD + "\"}")
                 .andExpect(status().isOk())
@@ -178,13 +178,13 @@ class AuthControllerTest {
                 .andExpect(jsonPath("$.user.email").value("omar@example.com"));
 
         ArgumentCaptor<LoginRequest> captor = ArgumentCaptor.forClass(LoginRequest.class);
-        verify(authService).login(captor.capture());
+        verify(authService).login(captor.capture(), any());
         org.assertj.core.api.Assertions.assertThat(captor.getValue().email()).isEqualTo("omar@example.com");
     }
 
     @Test
     void loginWithBadCredentialsIs401WithChallengeAndNoHintWhichPartWasWrong() throws Exception {
-        when(authService.login(any())).thenThrow(new InvalidCredentialsException());
+        when(authService.login(any(), any())).thenThrow(new InvalidCredentialsException());
 
         postJson("/api/v1/auth/login", "{\"email\":\"omar@example.com\",\"password\":\"" + PASSWORD + "\"}")
                 .andExpect(status().isUnauthorized())
@@ -273,7 +273,7 @@ class AuthControllerTest {
     @ParameterizedTest
     @ValueSource(strings = {"Bearer garbage", "Bearer ", "Basic dXNlcjpwYXNz"})
     void authEndpointsWorkWithAGarbageAuthorizationHeader(String authorization) throws Exception {
-        when(authService.login(any())).thenReturn(AUTH_RESPONSE);
+        when(authService.login(any(), any())).thenReturn(AUTH_RESPONSE);
         when(authService.refresh(anyString())).thenReturn(AUTH_RESPONSE);
         when(authService.register(any())).thenReturn(AUTH_RESPONSE);
 

@@ -52,6 +52,24 @@ public class UsageCounterRepository {
                 + "WHERE user_id = ? AND day = ?", userId, day);
     }
 
+    /**
+     * Deletes the rows of days before {@code day}, in batches so no single statement locks many rows.
+     *
+     * @return how many rows were deleted
+     */
+    public int deleteBefore(LocalDate day, int batch) {
+        int total = 0;
+        int deleted;
+        do {
+            deleted = jdbc.update("""
+                    DELETE FROM usage_counters WHERE ctid IN (
+                        SELECT ctid FROM usage_counters WHERE day < ? LIMIT ?)
+                    """, day, batch);
+            total += deleted;
+        } while (deleted == batch);
+        return total;
+    }
+
     /** Read-only: never creates a row. */
     public Counts find(UUID userId, LocalDate day) {
         Counts counts = jdbc.query("SELECT chat_count, image_count FROM usage_counters WHERE user_id = ? AND day = ?",

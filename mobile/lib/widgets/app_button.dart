@@ -98,7 +98,13 @@ class AppButton extends StatelessWidget {
         scheme.onSecondaryContainer,
       ),
       AppButtonVariant.tertiary => (Colors.transparent, scheme.primary),
-      AppButtonVariant.destructive => (scheme.error, scheme.onError),
+      // Dark theme: the error role is a pale salmon with dark text, which
+      // reads weak as the confirm verb (008 UI review); the solid deep-red
+      // container pair is the stronger destructive fill there.
+      AppButtonVariant.destructive =>
+        scheme.brightness == Brightness.dark
+            ? (scheme.errorContainer, scheme.onErrorContainer)
+            : (scheme.error, scheme.onError),
       AppButtonVariant.destructiveOutlined => (
         Colors.transparent,
         scheme.error,

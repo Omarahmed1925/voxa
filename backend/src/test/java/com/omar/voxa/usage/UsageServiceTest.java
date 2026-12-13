@@ -33,7 +33,7 @@ class UsageServiceTest {
 
     private final UsageCounterRepository repository = mock(UsageCounterRepository.class);
     private final MutableClock clock = new MutableClock(Instant.parse("2026-12-05T23:00:00Z"));
-    private final UsageService service = new UsageService(repository, new UsageLimitsProperties(30, 5, 1), clock);
+    private final UsageService service = new UsageService(repository, new UsageLimitsProperties(30, 5, 1, 30), clock);
 
     @Test
     void aRefusedReserveIs429WithSecondsToTheNextUtcMidnight() {
@@ -64,7 +64,7 @@ class UsageServiceTest {
 
     @Test
     void aZeroLimitRefusesWithoutAStatement() {
-        UsageService off = new UsageService(repository, new UsageLimitsProperties(0, 0, 1), clock);
+        UsageService off = new UsageService(repository, new UsageLimitsProperties(0, 0, 1, 30), clock);
         assertThatThrownBy(() -> off.reserve(USER, UsageKind.CHAT)).isInstanceOf(DailyLimitReachedException.class);
         verify(repository, never()).reserve(any(), any(), any(), anyInt());
     }

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:voxa/core/error/app_exception.dart';
 
 import '../helpers/app_harness.dart';
+import '../helpers/widget_harness.dart';
 
 Future<void> _fill(
   WidgetTester tester, {
@@ -190,4 +191,31 @@ void main() {
     expect(sent.password, 'abcdefg1');
     expect(app.storage.refreshToken, 'refresh-1');
   });
+
+  // Stage 9: the submit is the shared AppButton; the form fits everywhere.
+  for (final size in overflowSizes) {
+    for (final scale in overflowScales) {
+      testWidgets('fits at $size, text x$scale', (tester) async {
+        useWindow(tester, size);
+        tester.platformDispatcher.textScaleFactorTestValue = scale;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        app = AppHarness();
+        await app.pump(tester);
+        final signUp = find.text("Don't have an account? Sign up");
+        await tester.ensureVisible(signUp);
+        await tester.tap(signUp);
+        await AppHarness.settle(tester);
+        expect(tester.takeException(), isNull);
+        final submit = find.widgetWithText(
+          FilledButton,
+          'Create account',
+          skipOffstage: false,
+        );
+        await tester.ensureVisible(submit);
+        await tester.pump();
+        expect(submit, findsOneWidget);
+        expect(tester.takeException(), isNull);
+      });
+    }
+  }
 }

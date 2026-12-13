@@ -1,6 +1,8 @@
 package com.omar.voxa.message;
 
 import jakarta.annotation.PreDestroy;
+import java.time.Duration;
+import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledFuture;
@@ -9,8 +11,11 @@ import java.util.concurrent.SynchronousQueue;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.stereotype.Component;
 
@@ -20,18 +25,31 @@ import org.springframework.stereotype.Component;
  * <ul>
  *   <li>Streams: {@code maxConcurrent} threads, no queue (a {@link SynchronousQueue}): when all are busy a new stream
  *       is rejected at once and answered 503 before anything is streamed. Idle threads time out after 60 s.</li>
- *   <li>Timers: one thread for the heartbeats and deadlines of every stream; it only writes small frames.</li>
+ *   <li>Timers: one thread that only <em>dispatches</em> the heartbeats and deadlines of every stream to the
+ *       {@code io} threads (stage 9, 006 carry-forward "shared timer-thread lock"). A heartbeat or deadline write can
+ *       block on a slow client's socket or on that stream's lock; on the timer thread it would delay every other
+ *       stream's timers. Each periodic task has at most one run pending, so the bounded {@code io} queue cannot fill
+ *       with beats of one stuck stream; a deadline that finds the queue full is retried shortly.</li>
  *   <li>Paid work (spec 007 AC28): {@code maxConcurrent} more threads, no queue, for the generate-and-store step of
  *       an image turn. A stream only waits for it, so a client disconnect or the deadline interrupts the wait and never
- *       the work: the paid image is stored and a retry with the same clientMessageId replays it.</li>
+ *       the work: the paid image is stored and a retry with the same clientMessageId replays it. Shutdown waits up
+ *       to {@link #PAID_SHUTDOWN_WAIT} for running paid work, so a billed image is stored before the pool goes.</li>
  * </ul>
  */
 @Component
 @EnableConfigurationProperties(ChatStreamProperties.class)
 public class ChatStreamWorkers {
 
+    /** How long shutdown waits for running paid work (an image call plus its store). */
+    static final Duration PAID_SHUTDOWN_WAIT = Duration.ofSeconds(30);
+    /** The delay before a deadline that found every {@code io} thread busy is dispatched again. */
+    static final Duration REDISPATCH_DELAY = Duration.ofMillis(50);
+
+    private static final Logger log = LoggerFactory.getLogger(ChatStreamWorkers.class);
+
     private final ThreadPoolExecutor streams;
     private final ScheduledThreadPoolExecutor timers;
+    private final ThreadPoolExecutor io;
     private final ThreadPoolExecutor paid;
 
     public ChatStreamWorkers(ChatStreamProperties properties) {
@@ -40,6 +58,11 @@ public class ChatStreamWorkers {
         streams.allowCoreThreadTimeOut(true);
         timers = new ScheduledThreadPoolExecutor(1, named("chat-stream-timer-"));
         timers.setRemoveOnCancelPolicy(true);
+        // At most one heartbeat and one deadline pending per stream: the queue holds them all.
+        io = new ThreadPoolExecutor(properties.maxConcurrent(), properties.maxConcurrent(), 60, TimeUnit.SECONDS,
+                new ArrayBlockingQueue<>(2 * properties.maxConcurrent()), named("chat-stream-io-"),
+                new ThreadPoolExecutor.AbortPolicy());
+        io.allowCoreThreadTimeOut(true);
         paid = new ThreadPoolExecutor(properties.maxConcurrent(), properties.maxConcurrent(), 60, TimeUnit.SECONDS,
                 new SynchronousQueue<>(), named("paid-turn-"), new ThreadPoolExecutor.AbortPolicy());
         paid.allowCoreThreadTimeOut(true);
@@ -59,13 +82,45 @@ public class ChatStreamWorkers {
         return CompletableFuture.supplyAsync(work, paid);
     }
 
-    ScheduledFuture<?> every(java.time.Duration period, Runnable task) {
+    /**
+     * Runs {@code task} every {@code period} on an {@code io} thread. A run is skipped while the previous one is still
+     * pending or running (a stuck write), or when every {@code io} thread is busy.
+     */
+    ScheduledFuture<?> every(Duration period, Runnable task) {
         long millis = period.toMillis();
-        return timers.scheduleAtFixedRate(task, millis, millis, TimeUnit.MILLISECONDS);
+        AtomicBoolean pending = new AtomicBoolean();
+        Runnable once = () -> {
+            try {
+                task.run();
+            } finally {
+                pending.set(false);
+            }
+        };
+        return timers.scheduleAtFixedRate(() -> {
+            if (!pending.compareAndSet(false, true)) {
+                return;
+            }
+            try {
+                io.execute(once);
+            } catch (RejectedExecutionException ex) {
+                pending.set(false);
+            }
+        }, millis, millis, TimeUnit.MILLISECONDS);
     }
 
-    ScheduledFuture<?> after(java.time.Duration delay, Runnable task) {
-        return timers.schedule(task, delay.toMillis(), TimeUnit.MILLISECONDS);
+    /** Runs {@code task} once after {@code delay} on an {@code io} thread (retried shortly while all are busy). */
+    ScheduledFuture<?> after(Duration delay, Runnable task) {
+        return timers.schedule(() -> dispatch(task), delay.toMillis(), TimeUnit.MILLISECONDS);
+    }
+
+    private void dispatch(Runnable task) {
+        try {
+            io.execute(task);
+        } catch (RejectedExecutionException ex) {
+            if (!timers.isShutdown()) {
+                timers.schedule(() -> dispatch(task), REDISPATCH_DELAY.toMillis(), TimeUnit.MILLISECONDS);
+            }
+        }
     }
 
     /** Streams running now (tests). */
@@ -83,8 +138,22 @@ public class ChatStreamWorkers {
     void shutdown() {
         streams.shutdownNow();
         timers.shutdownNow();
-        // Not interrupted: a running image call may already be billed; its thread is a daemon.
+        io.shutdownNow();
+        // Not interrupted: a running image call may already be billed. Waited for (007 carry-forward), bounded.
         paid.shutdown();
+        try {
+            if (!paid.awaitTermination(PAID_SHUTDOWN_WAIT.toMillis(), TimeUnit.MILLISECONDS)) {
+                log.warn("Shutdown: {} paid turns still running after {} s", paid.getActiveCount(),
+                        PAID_SHUTDOWN_WAIT.toSeconds());
+            }
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    /** Whether the paid pool has finished (tests). */
+    boolean paidTerminated() {
+        return paid.isTerminated();
     }
 
     private static ThreadFactory named(String prefix) {

@@ -79,13 +79,14 @@ public class AuthService {
 
     /**
      * @throws InvalidCredentialsException unknown email or wrong password; identical in both cases
-     * @throws com.omar.voxa.common.error.RateLimitedException the email is locked (checked before the password, keyed on
-     *                                                         the submitted email whether or not it exists)
+     * @throws com.omar.voxa.common.error.RateLimitedException the email is locked for this client source or for all
+     *                                                         (checked before the password, keyed on the submitted
+     *                                                         email whether or not it exists)
      */
-    public AuthResponse login(LoginRequest request) {
+    public AuthResponse login(LoginRequest request, String clientIp) {
         User user;
         // Reserved before the password is checked, so parallel guesses cannot outrun the lock.
-        try (LoginThrottle.Attempt attempt = throttle.begin(request.email())) {
+        try (LoginThrottle.Attempt attempt = throttle.begin(request.email(), clientIp)) {
             String password = request.password();
             // BCrypt only reads 72 bytes (and Spring Security rejects more), so longer input can never match.
             boolean tooLong = password.getBytes(StandardCharsets.UTF_8).length > AuthRules.PASSWORD_MAX_UTF8_BYTES;

@@ -360,7 +360,7 @@ class AccountDeletionIntegrationTest extends PostgresIntegrationTestBase {
 
         assertNoSecretsLogged(output);
         assertThat(output.getAll()).contains("Daily CHAT limit reached for user " + ann.id())
-                .contains("Account locked after 5 failed attempts")
+                .contains("Account locked for one source after 5 failed attempts")
                 .contains("Auth attempt throttled: account locked")
                 .contains("AI provider error: http_500");
     }

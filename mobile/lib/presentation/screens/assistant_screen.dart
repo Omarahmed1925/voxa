@@ -73,11 +73,9 @@ class AssistantScreen extends ConsumerStatefulWidget {
   static String imageLimitNote(String at, String hint) =>
       'Daily image limit reached. Images start again at $at, $hint. '
       'You can still chat.';
-  // When the banner above the composer already gives the reset time, the
-  // note under the turn says only what happened (one message, not two).
-  static const String chatLimitShort = '$limitReached Your message is kept.';
-  static const String imageLimitShort =
-      'Daily image limit reached. You can still chat.';
+  // When the banner above the composer already gives the reset time and
+  // what still works, the turn shows no note of its own (one message, not
+  // two; 008 UI review).
   static String chatUsedUp(String at) =>
       'Replies are used up for today. Images still work. Resets at $at.';
   static String imagesUsedUp(String at) =>
@@ -710,12 +708,10 @@ class _LimitNote extends ConsumerWidget {
     final bannerKind = _limitBannerKind(ref.watch(usageProvider).value);
     final bannerHasTime =
         bannerKind != null && (image ? bannerKind.image : bannerKind.chat);
-    final text = switch ((image, bannerHasTime)) {
-      (true, true) => AssistantScreen.imageLimitShort,
-      (false, true) => AssistantScreen.chatLimitShort,
-      (true, false) => AssistantScreen.imageLimitNote(at, hint),
-      (false, false) => AssistantScreen.chatLimitNote(at, hint),
-    };
+    if (bannerHasTime) return const SizedBox.shrink();
+    final text = image
+        ? AssistantScreen.imageLimitNote(at, hint)
+        : AssistantScreen.chatLimitNote(at, hint);
     return Semantics(
       liveRegion: true,
       container: true,
@@ -914,6 +910,15 @@ class _TurnActionsState extends State<_TurnActions> {
           label: waiting ? AssistantScreen.retryInSemantics(_wait) : null,
           excludeSemantics: waiting,
           child: TextButton.icon(
+            // The countdown is information the user needs: its disabled text
+            // uses muted ink (>= 4.5:1, app_palette_contrast_test), not the
+            // 38% disabled ink (006 carry-forward).
+            style: TextButton.styleFrom(
+              disabledForegroundColor: Theme.of(context)
+                  .colorScheme
+                  .onSurfaceVariant,
+              disabledIconColor: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
             onPressed: widget.retryEnabled && !waiting ? widget.onRetry : null,
             icon: Icon(
               waiting ? Icons.schedule_outlined : Icons.refresh_outlined,

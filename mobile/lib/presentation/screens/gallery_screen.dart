@@ -8,6 +8,7 @@ import 'package:voxa/core/di/providers.dart';
 import 'package:voxa/core/error/app_exception.dart';
 import 'package:voxa/core/router/app_routes.dart';
 import 'package:voxa/core/theme/app_motion.dart';
+import 'package:voxa/core/theme/app_palette.dart';
 import 'package:voxa/core/theme/app_radius.dart';
 import 'package:voxa/core/theme/app_sizes.dart';
 import 'package:voxa/core/theme/app_spacing.dart';
@@ -294,12 +295,18 @@ class _Tile extends StatelessWidget {
                   enabled: !AppMotion.reduced(context),
                   child: Hero(
                     tag: tag,
-                    child: ApiImage(
-                      path: image.url,
-                      cacheWidth:
-                          (constraints.maxWidth *
-                                  MediaQuery.devicePixelRatioOf(context))
-                              .round(),
+                    // Generated art is content, not chrome: transparent parts
+                    // sit on the light paper in both themes, as in the chat
+                    // bubble, instead of a dark fill (007 UI review).
+                    child: ColoredBox(
+                      color: AppPalette.light.surface,
+                      child: ApiImage(
+                        path: image.url,
+                        cacheWidth:
+                            (constraints.maxWidth *
+                                    MediaQuery.devicePixelRatioOf(context))
+                                .round(),
+                      ),
                     ),
                   ),
                 ),

@@ -195,6 +195,17 @@ void main() {
       ),
     );
     expect(retry().onPressed, isNull);
+    // The countdown is readable: muted ink, not the 38% disabled ink.
+    final countdown = tester.widget<RichText>(
+      find.descendant(
+        of: find.text(AssistantScreen.retryIn(3)),
+        matching: find.byType(RichText),
+      ),
+    );
+    final scheme = Theme.of(
+      tester.element(find.text(AssistantScreen.retryIn(3))),
+    ).colorScheme;
+    expect(countdown.text.style?.color, scheme.onSurfaceVariant);
     await tester.pump(const Duration(seconds: 1));
     expect(find.text(AssistantScreen.retryIn(2)), findsOneWidget);
     await tester.pump(const Duration(seconds: 2));
@@ -306,8 +317,10 @@ void main() {
       expect(find.text(StateView.retryLabel), findsOneWidget);
     });
 
-    testWidgets('chat used up in the counts: the banner gives the reset time '
-        'once and the note only says what happened', (tester) async {
+    testWidgets('chat used up in the counts: only the banner speaks (reset '
+        'time and what still works), the turn has no second note', (
+      tester,
+    ) async {
       final usage = Usage(
         imageGenerationEnabled: true,
         resetsAt: DateTime.now().toUtc().add(const Duration(hours: 3)),
@@ -318,7 +331,7 @@ void main() {
       _wire.add(limit(ApiErrorCodes.limitChat));
       await settleAssistant(tester);
 
-      expect(find.text(AssistantScreen.chatLimitShort), findsOneWidget);
+      expect(find.textContaining(AssistantScreen.limitReached), findsNothing);
       expect(find.textContaining('Replies start again at'), findsNothing);
       expect(
         find.textContaining('Replies are used up for today.'),

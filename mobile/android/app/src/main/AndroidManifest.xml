@@ -7,10 +7,17 @@
          speech_to_text is initialized with SpeechToText.androidNoBluetooth. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO"/>
 
+    <!-- Backup (stage 9): Auto Backup is off (flutter_secure_storage README), and the rules
+         keep the secure-storage tokens and their wrapped key out of any backup or device
+         transfer that still happens (res/xml/backup_rules.xml for API <= 30,
+         data_extraction_rules.xml for API 31+ device transfer). -->
     <application
         android:label="Voxa"
         android:name="${applicationName}"
-        android:icon="@mipmap/ic_launcher">
+        android:icon="@mipmap/ic_launcher"
+        android:allowBackup="false"
+        android:fullBackupContent="@xml/backup_rules"
+        android:dataExtractionRules="@xml/data_extraction_rules">
         <activity
             android:name=".MainActivity"
             android:exported="true"

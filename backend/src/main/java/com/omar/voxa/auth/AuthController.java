@@ -67,13 +67,14 @@ public class AuthController {
     @ApiResponse(responseCode = "401", description = "INVALID_CREDENTIALS: unknown email or wrong password "
             + "(the response does not say which)",
             content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
-    @ApiResponse(responseCode = "429", description = "RATE_LIMITED: too many failed attempts for this email (locked, "
-            + "even with the right password) or too many attempts from this address; wait Retry-After seconds. The "
-            + "same for known and unknown emails",
+    @ApiResponse(responseCode = "429", description = "RATE_LIMITED: too many failed attempts for this email from "
+            + "this address, or from all addresses together (locked, even with the right password), or too many "
+            + "attempts from this address; wait Retry-After seconds. The same for known and unknown emails",
             content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     public AuthResponse login(@Valid @RequestBody LoginRequest request, HttpServletRequest http) {
-        throttle.attemptFromIp(clientIpResolver.resolve(http));
-        return authService.login(request);
+        String clientIp = clientIpResolver.resolve(http);
+        throttle.attemptFromIp(clientIp);
+        return authService.login(request, clientIp);
     }
 
     @PostMapping(path = "/refresh", consumes = MediaType.APPLICATION_JSON_VALUE)

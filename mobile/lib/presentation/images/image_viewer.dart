@@ -109,9 +109,15 @@ class _ImageViewerState extends State<ImageViewer> {
                               minWidth: AppSizes.minTouchTarget,
                               minHeight: AppSizes.minTouchTarget,
                             ),
+                            // A hairline outline gives the disc a defined
+                            // edge on the black scrim (007 UI review).
                             style: IconButton.styleFrom(
                               foregroundColor: scheme.onSurface,
                               backgroundColor: scheme.surfaceContainerHigh,
+                              side: BorderSide(
+                                color: scheme.outline,
+                                width: AppSizes.hairline,
+                              ),
                             ),
                             onPressed: _close,
                             icon: const Icon(Icons.close),
@@ -178,9 +184,13 @@ class _ImageViewerState extends State<ImageViewer> {
                             AppSizes.viewerCaptionMaxHeightFactor,
                       ),
                       child: SingleChildScrollView(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: AppSpacing.lg,
-                          vertical: AppSpacing.md,
+                        // Extra room at the bottom keeps the caption clear of
+                        // the home indicator (007 UI review).
+                        padding: const EdgeInsets.fromLTRB(
+                          AppSpacing.lg,
+                          AppSpacing.md,
+                          AppSpacing.lg,
+                          AppSpacing.xl,
                         ),
                         child: ExcludeSemantics(
                           child: Text(

@@ -428,10 +428,25 @@ class UsageLimitsIntegrationTest extends PostgresIntegrationTestBase {
         assertThat(messages(ann)).isZero();
     }
 
+    /**
+     * Stage 9 (008 security LOW): our deadline (or the SSE timeout) after a delta reached the client keeps the unit,
+     * like a client that leaves after a delta, so a reply that runs past the deadline is not free. Before any delta,
+     * and when the conversation is deleted during the stream, nothing is counted.
+     */
     @Test
-    void ourDeadlineAndADeletedConversationCountNothingEvenAfterDeltas() throws Exception {
+    void ourDeadlineAfterADeltaKeepsTheUnitButBeforeAnyDeltaOrForADeletedConversationCountsNothing() throws Exception {
         Account ann = user("ends");
         String id = api.conversation(ann.accessToken());
+
+        script(onDelta -> {
+            Thread.sleep(30_000);
+            return "never";
+        });
+        SseTestClient.Reply silent = sse.post(path(id, "chat/stream"), ApiTestClient.content("quiet", null),
+                ann.accessToken());
+        assertThat(silent.names()).containsExactly("error");
+        awaitStreamsEnded(ann);
+        assertThat(chatUsed(ann)).isZero();
 
         script(onDelta -> {
             onDelta.accept("Thinking");
@@ -442,7 +457,8 @@ class UsageLimitsIntegrationTest extends PostgresIntegrationTestBase {
                 ann.accessToken());
         assertThat(late.names()).containsExactly("delta", "error");
         awaitStreamsEnded(ann);
-        assertThat(chatUsed(ann)).isZero();
+        assertThat(chatUsed(ann)).isEqualTo(1);
+        assertThat(messages(ann)).isZero();
 
         CountDownLatch streaming = new CountDownLatch(1);
         script(onDelta -> {
@@ -459,9 +475,9 @@ class UsageLimitsIntegrationTest extends PostgresIntegrationTestBase {
         release.countDown();
         assertThat(pending.get(10, TimeUnit.SECONDS).names()).doesNotContain("done");
         awaitStreamsEnded(ann);
-        assertThat(chatUsed(ann)).isZero();
+        assertThat(chatUsed(ann)).isEqualTo(1);
         assertThat(jdbc.queryForObject("select coalesce(sum(chat_count), 0) from usage_counters where user_id = ?",
-                Integer.class, ann.id())).isZero();
+                Integer.class, ann.id())).isEqualTo(1);
     }
 
     @Test

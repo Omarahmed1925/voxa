@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:voxa/core/util/breakable_email.dart';
 import 'package:voxa/core/di/providers.dart';
 import 'package:voxa/core/error/api_error_codes.dart';
 import 'package:voxa/core/error/app_exception.dart';
@@ -76,7 +77,9 @@ void main() {
     final handle = tester.ensureSemantics();
     await pumpProfile(tester);
     expect(find.text('Omar'), findsOneWidget);
-    expect(find.text('omar@example.com'), findsOneWidget);
+    // Shown with break hints after '@' and '.', read as the plain address.
+    expect(find.text(breakableEmail('omar@example.com')), findsOneWidget);
+    expect(find.bySemanticsLabel('omar@example.com'), findsOneWidget);
     expect(find.text('12 / 30'), findsOneWidget);
     expect(find.text('1 / 5'), findsOneWidget);
     expect(find.bySemanticsLabel('Chat, 12 of 30 used'), findsOneWidget);

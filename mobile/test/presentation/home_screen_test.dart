@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:voxa/core/util/breakable_email.dart';
 import 'package:voxa/core/di/providers.dart';
 import 'package:voxa/core/error/app_exception.dart';
 import 'package:voxa/core/theme/app_motion.dart';
@@ -851,7 +852,9 @@ void main() {
       await tester.tap(find.byTooltip(HomeScreen.profileTooltip));
       await AppHarness.settle(tester);
       expect(find.text('Omar'), findsOneWidget);
-      expect(find.text('omar@example.com'), findsOneWidget);
+      // Shown with break hints after '@' and '.', read as the plain address.
+      expect(find.text(breakableEmail('omar@example.com')), findsOneWidget);
+      expect(find.bySemanticsLabel('omar@example.com'), findsOneWidget);
 
       await tester.tap(find.text(ProfileScreen.logOut));
       await AppHarness.settle(tester);

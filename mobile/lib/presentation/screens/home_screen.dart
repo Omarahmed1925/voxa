@@ -416,7 +416,18 @@ class _ConversationList extends StatelessWidget {
   final ValueChanged<Conversation> onSwipeDeleted;
   final VoidCallback onRetryLoadMore;
 
+  // Grouping memo (003 carry-forward): a rebuild with the same page list on
+  // the same local day reuses the entries instead of regrouping every row.
+  static List<Conversation>? _memoItems;
+  static DateTime? _memoDay;
+  static List<_Entry> _memoEntries = const [];
+
   List<_Entry> _entries() {
+    final local = now.toLocal();
+    final day = DateTime(local.year, local.month, local.day);
+    if (identical(_memoItems, state.items) && _memoDay == day) {
+      return _memoEntries;
+    }
     final entries = <_Entry>[];
     RecencySection? current;
     for (final conversation in state.items) {
@@ -427,7 +438,9 @@ class _ConversationList extends StatelessWidget {
       }
       entries.add(_RowEntry(conversation));
     }
-    return entries;
+    _memoItems = state.items;
+    _memoDay = day;
+    return _memoEntries = entries;
   }
 
   FooterStatus get _footer => switch (state.loadMore) {

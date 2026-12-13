@@ -43,8 +43,15 @@ mixin AttemptWait<T extends StatefulWidget> on State<T> {
 
   /// Starts the wait when [error] is `RATE_LIMITED` with a wait.
   void waitIfThrottled(Object? error) {
-    final seconds = rateLimited(error)?.retryAfterSeconds;
-    if (seconds == null || seconds <= 0) return;
+    final limited = rateLimited(error);
+    if (limited == null) return;
+    final seconds = limited.retryAfterSeconds;
+    if (seconds == null || seconds <= 0) {
+      // A throttle without a wait (008 code review): show its banner even if
+      // an earlier wait has ended.
+      if (_waitEnded) setState(() => _waitEnded = false);
+      return;
+    }
     _waitTimer?.cancel();
     setState(() {
       _remaining = seconds;

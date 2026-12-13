@@ -1,9 +1,13 @@
 package com.omar.voxa.config;
 
+import com.omar.voxa.common.error.ErrorCode;
 import io.swagger.v3.oas.models.Components;
 import io.swagger.v3.oas.models.OpenAPI;
 import io.swagger.v3.oas.models.info.Info;
+import io.swagger.v3.oas.models.media.Schema;
 import io.swagger.v3.oas.models.security.SecurityScheme;
+import java.util.Arrays;
+import org.springdoc.core.customizers.OpenApiCustomizer;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -26,5 +30,27 @@ public class OpenApiConfig {
                         .type(SecurityScheme.Type.HTTP)
                         .scheme("bearer")
                         .bearerFormat("JWT")));
+    }
+
+    /**
+     * Lists every {@link ErrorCode} as the enum of {@code ErrorResponse.code} (stage 9), so the documented codes come
+     * from the code itself and {@code docs/openapi.yaml} (checked by OpenApiSyncTest) never misses one.
+     */
+    @Bean
+    @SuppressWarnings({"rawtypes", "unchecked"})
+    public OpenApiCustomizer errorCodesCustomizer() {
+        return openApi -> {
+            if (openApi.getComponents() == null || openApi.getComponents().getSchemas() == null) {
+                return;
+            }
+            Schema error = openApi.getComponents().getSchemas().get("ErrorResponse");
+            if (error == null || error.getProperties() == null) {
+                return;
+            }
+            Schema code = (Schema) error.getProperties().get("code");
+            if (code != null) {
+                code.setEnum(Arrays.stream(ErrorCode.values()).map(Enum::name).toList());
+            }
+        };
     }
 }

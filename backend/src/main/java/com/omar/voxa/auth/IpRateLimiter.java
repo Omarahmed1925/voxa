@@ -253,6 +253,28 @@ final class IpRateLimiter {
         return List.of(new Bucket("raw:" + ip, perAddress));
     }
 
+    /**
+     * The finest bucket of {@code ip}: the client source the per-(email, source) lockout counts on ({@code v4:…}, an
+     * IPv6 {@code v6/64:…}, or {@code raw:…}). An IPv4 address inside IPv6 is the same source as that IPv4 address.
+     */
+    static String sourceKey(String ip) {
+        List<Bucket> buckets = buckets(ip, 1, 1);
+        return buckets.get(buckets.size() - 1).key();
+    }
+
+    /**
+     * The client network of {@code ip} for the per-email ceiling and the per-network limit: an IPv4 /24
+     * ({@code v4/24:a.b.c}), an IPv6 /48 ({@code v6/48:…}), or {@code raw:…}. An IPv4 address inside IPv6 is in that
+     * IPv4 address's /24.
+     */
+    static String networkKey(String ip) {
+        String first = buckets(ip, 1, 1).get(0).key();
+        if (first.startsWith("v4:")) {
+            return "v4/24:" + first.substring(3, first.lastIndexOf('.'));
+        }
+        return first;
+    }
+
     /** The IPv4 address inside an IPv4-compatible or NAT64 IPv6 address, else {@code null}. */
     private static byte[] embeddedIpv4(byte[] bytes) {
         boolean compatible = true;

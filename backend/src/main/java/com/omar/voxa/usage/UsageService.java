@@ -13,6 +13,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
 /**
@@ -143,6 +144,23 @@ public class UsageService {
         int limit = limits.limit(kind);
         return limit > 0 && counts.of(kind) < limit;
     }
+
+    /**
+     * Retention (stage 9): deletes counter rows older than {@code retentionDays}. Daily at 00:17 UTC, after the reset;
+     * any instance may run it (the delete is idempotent).
+     */
+    @Scheduled(cron = "${voxa.limits.retention-cron:0 17 0 * * *}", zone = "UTC")
+    public int deleteOldCounters() {
+        LocalDate cutoff = day(clock.instant()).minusDays(limits.retentionDays());
+        int deleted = repository.deleteBefore(cutoff, RETENTION_BATCH);
+        if (deleted > 0) {
+            log.info("Usage retention removed {} counter rows", deleted);
+        }
+        return deleted;
+    }
+
+    /** Rows per retention delete statement. */
+    static final int RETENTION_BATCH = 5_000;
 
     public Today today(UUID userId) {
         LocalDate day = day(clock.instant());

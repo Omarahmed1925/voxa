@@ -4,6 +4,36 @@ Voxa is a voice assistant: you speak to an AI and get spoken, streamed text repl
 It is a monorepo with a Flutter app (`mobile/`) and a Spring Boot backend (`backend/`) backed by PostgreSQL.
 The app never talks to the AI provider directly. The Gemini API key lives only on the server, which also handles auth, history and rate limits.
 
+Features: email sign-up and login; conversations with streamed replies (Server-Sent Events); voice input with live words and replies read aloud;
+`/assist` routing that answers a message with text or a generated image; a Gallery of your images; daily limits shown on a Profile screen;
+account deletion in the app; light and dark themes and text up to 200%.
+
+## Architecture
+
+```mermaid
+flowchart LR
+  subgraph Phone["Flutter app (Android, iOS)"]
+    UI["Screens (Riverpod)"] --> Repo["Repositories + dio"]
+    Repo --> Store["flutter_secure_storage
+(tokens)"]
+  end
+  Repo -- "HTTPS JSON + SSE
+Bearer JWT" --> API
+  subgraph Server["Spring Boot backend (Docker)"]
+    API["REST controllers
+auth, limits, throttling"] --> Svc["Chat / image / assist services"]
+  end
+  Svc -- "x-goog-api-key
+(server only)" --> Gemini["Google Gemini API"]
+  API --> PG[("PostgreSQL 16
+users, sessions, conversations,
+messages, usage, login failures")]
+  Svc --> Up[("uploads volume
+generated images")]
+```
+
+The app only knows the backend URL. Every AI call, key, limit and stored file is on the server.
+
 ## Stage status
 
 | Stage | Scope | Status |
@@ -16,25 +46,30 @@ The app never talks to the AI provider directly. The Gemini API key lives only o
 | 6 | Streaming chat via SSE | Done |
 | 7 | Image generation (feature-flagged) + `/assist` intent routing + Gallery | Done |
 | 8 | Daily limits, login throttling, stream cap, Profile usage screen, account deletion | Done |
-| 9 | Tests, CI, README, polish | Pending |
+| 9 | Tests, CI, README, polish | Done when job 009 merges |
 
 ## Screenshots
 
-Android, against the local backend with the `dev-fake-ai` profile (sample replies, no Gemini key). The voice shots come from a development entry point that scripts the recognizer.
+Android, against the local backend with the `dev,dev-fake-ai` profiles (sample replies and images, no Gemini key). The voice shots come from a development entry point that scripts the recognizer.
 
-| Log in | Conversations | Speaking to Voxa | Reading a reply aloud (dark) |
-|---|---|---|---|
-| ![Log in](docs/screenshots/login-light.jpg) | ![Conversations](docs/screenshots/conversations-light.jpg) | ![Listening](docs/screenshots/voice-listening-light.jpg) | ![Reading aloud](docs/screenshots/read-aloud-dark.jpg) |
+| Log in | Conversations | Speaking to Voxa |
+|---|---|---|
+| ![Log in](docs/screenshots/login-light.jpg) | ![Conversations](docs/screenshots/conversations-light.jpg) | ![Listening](docs/screenshots/voice-listening-light.jpg) |
+
+| Reading a reply aloud (dark) | Gallery (dark) | Profile at 200% text |
+|---|---|---|
+| ![Reading aloud](docs/screenshots/read-aloud-dark.jpg) | ![Gallery](docs/screenshots/gallery-dark.jpg) | ![Profile, large text](docs/screenshots/profile-large-text.jpg) |
 
 ## Repository layout
 
 ```
 backend/                Spring Boot 3.5 service (Java 21, Maven)
 mobile/                 Flutter app (Android + iOS)
-docs/openapi.yaml       OpenAPI spec exported from the running backend
+docs/openapi.yaml       OpenAPI spec of the backend (kept in sync by OpenApiSyncTest)
+docs/screenshots/       README screenshots (at most 6 JPEGs, checked in CI)
 docker-compose.yml      Postgres 16 + backend
 .env.example            Environment template (copy to .env)
-.github/workflows/ci.yml
+.github/workflows/ci.yml, .github/scripts/   CI and its grep gates
 ```
 
 ## Prerequisites
@@ -92,6 +127,25 @@ Voxa never records or stores audio; transcripts are never logged and exist only 
 On the emulator, microphone input is off until you turn on **Enable Host Microphone Access** in Extended controls, and its recognizer may need the Google app.
 To see every voice state without a microphone: `flutter run -t lib/dev/main_voice_demo.dart --dart-define=VOICE_DEMO_PERMISSION=ask` (see the file for the other options; development only).
 
+## API summary
+
+All endpoints are under `/api/v1` except `/account-deletion`. Swagger UI documents every request, response and error code; the
+contract file is [`docs/openapi.yaml`](docs/openapi.yaml). Errors are JSON `{code, message, ...}`; 429 and 503 carry `Retry-After`.
+
+| Area | Endpoints |
+|---|---|
+| Health | `GET /health` (public) |
+| Auth | `POST /auth/register`, `/auth/login`, `/auth/refresh`, `/auth/logout` (public); `GET` and `DELETE /me`, `GET /me/usage` |
+| Conversations | `GET`, `POST /conversations`; `PATCH`, `DELETE /conversations/{id}`; `GET /conversations/{id}/messages?before=&size=` |
+| Chat | `POST /conversations/{id}/chat` and `/chat/stream` (SSE) `{content, clientMessageId}` |
+| Assist | `POST /conversations/{id}/assist` and `/assist/stream`: the server decides text or image |
+| Images | `POST /conversations/{id}/image` `{prompt, clientMessageId}`; `GET /images?before=&size=` (Gallery); `GET /images/{id}` (bytes, owner only) |
+| Store page | `GET /account-deletion` (public HTML for the Play Console) |
+
+Common errors: 400 `VALIDATION_ERROR`; 401 `UNAUTHORIZED` / `TOKEN_EXPIRED` / `TOKEN_INVALID`; 404 `CONVERSATION_NOT_FOUND` / `IMAGE_NOT_FOUND`
+(also for another user's ids); 429 `DAILY_LIMIT_REACHED` / `TOO_MANY_STREAMS` / `IMAGE_IN_PROGRESS` / `RATE_LIMITED`; 502 `AI_PROVIDER_ERROR`;
+503 `AI_PROVIDER_BUSY` / `IMAGE_GENERATION_DISABLED`.
+
 ## Auth
 
 | Endpoint | Auth | Success | Errors |
@@ -116,16 +170,44 @@ In Swagger UI, use **Authorize** and paste the `accessToken` to call `/api/v1/me
 Access tokens are HS256 JWTs valid for 15 minutes; refresh tokens are random, stored only as SHA-256 hashes, and valid for 30 days.
 Every refresh revokes the presented refresh token and returns a new pair; presenting an already-used refresh token is treated as theft and revokes every session of that user.
 
-Security decisions (stage 2):
-- Login never reveals whether an email exists: both failures return the same 401, and the unknown-email path still runs a BCrypt check.
-- There is no refresh grace window. A client that loses a refresh response and retries with the old token ends all its sessions; the app's single-flight refresh keeps this rare.
-- Rotating `JWT_SECRET` invalidates all access tokens (clients refresh); refresh tokens are not affected because they are not JWTs.
-- Login throttling (stage 8): 5 wrong passwords for one email within 15 minutes lock that email for 15 minutes (429 `RATE_LIMITED` with `Retry-After`, even with the right password). The state is in Postgres (`login_failures`, keyed on an HMAC-SHA-256 of the email under a key derived from `JWT_SECRET`, for every email whether or not it has an account, so responses never reveal one); each attempt is reserved atomically before the password is checked, so parallel guesses cannot get past the limit. A lock can be triggered by anyone who knows the email: it ends on its own and only blocks login for 15 minutes. A second, in-memory limit counts login and register attempts per client address (20 per 15 minutes; IPv6 per /64 and per /48). It never refuses an address it has no record for; when its table is full it drops the least used window.
-- Account deletion asks for the password and shares the same lock. Tokens issued before the deletion are refused at once.
+The design choices behind these rules are under "Security decisions" below.
+
+## Security decisions
+
+- **The Gemini key is server-side only.** It is read from the backend environment, sent only in the `x-goog-api-key` header, and never
+  appears in a URL, log line, error body or the app. CI fails when `mobile/` contains `GEMINI_API_KEY`, a Google key shape or the Gemini host.
+- **Tokens.** Access tokens are HS256 JWTs valid for 15 minutes; refresh tokens are random, stored only as SHA-256 hashes, valid for 30 days.
+  Every refresh revokes the presented token and returns a new pair. Presenting an already-used refresh token is treated as theft and
+  revokes every session of that user. There is no grace window: a client that loses a refresh response and retries with the old token ends
+  its sessions; the app's single-flight refresh keeps this rare. Rotating `JWT_SECRET` ends all access tokens (clients refresh); refresh
+  tokens are not JWTs and survive it. The app keeps tokens only in `flutter_secure_storage`, excluded from Android backups.
+- **Login never reveals whether an email exists.** Both failures return the same 401, and the unknown-email path still runs a BCrypt check.
+  Throttling treats every email the same, with or without an account.
+- **Login throttling** (state in Postgres, so it survives restarts; emails and client sources are stored only as HMAC-SHA-256 values under keys
+  derived from `JWT_SECRET`). Each attempt is reserved atomically before the password is checked, so parallel guesses cannot pass a limit.
+  - One *source* (an IPv4 address or an IPv6 /64) gets `AUTH_MAX_FAILURES` (5) wrong passwords for one email in 15 minutes; then that
+    email is locked **for that source only** for 15 minutes (429 `RATE_LIMITED` with `Retry-After`, even with the right password).
+  - One *network* (IPv4 /24, IPv6 /48) gets `AUTH_NETWORK_MAX_FAILURES` (10) for one email, so rotating addresses inside it does not help.
+  - Per email, two ceilings lock the email for **new** sources: failures from `AUTH_EMAIL_MAX_NETWORKS` (4) distinct networks, or
+    `AUTH_EMAIL_MAX_FAILURES` (20) failures in total.
+  - The owner keeps access: a successful login remembers its source as *known-good* (at most 5 per account, forgotten after 30 days
+    and when the account is deleted). A known-good source with no failures of its own in the window passes the per-network lock and both per-email
+    ceilings; only its own source lock (5 failures from that source) still applies.
+  - Residual risk: an attacker with addresses in several networks can block logins **from new sources** of one account for one
+    window (15 minutes), for example a new phone or network. The owner's known-good sources keep working, and nothing reveals whether the email exists.
+  - A second, in-memory limit counts login and register attempts per client address (`AUTH_IP_MAX_ATTEMPTS`, 20 per 15 minutes; IPv6 per /64
+    and per /48). It never refuses an address it has no record for; when its table is full it drops the least used window.
+- **Rate and cost limits.** Daily chat and image allowances per user, at most 2 AI text calls and 1 paid image at a time per user, and a global
+  stream cap (see "Daily limits"). Old usage rows are deleted after `USAGE_RETENTION_DAYS`.
+- **Account deletion** asks for the password and goes through the same login throttle. It deletes the account and all its data (conversations,
+  messages, images and their files, usage, sessions, remembered login sources); tokens issued before are refused at once.
+- **No content in logs.** Message text, titles, prompts, transcripts, emails and tokens are never logged, by the backend or the app (both
+  have tests that capture the log output); Postgres runs with `log_error_verbosity=terse` so constraint errors do not print the row.
+- **Other users' data answers 404**, exactly like data that does not exist, so ids are never confirmed.
 
 ## Daily limits (stage 8)
 
-Every user gets `LIMIT_CHAT_PER_DAY` (30) chat replies and `LIMIT_IMAGE_PER_DAY` (5) images per UTC day; counts restart at 00:00 UTC. Over a limit the API answers 429 `DAILY_LIMIT_REACHED` with `Retry-After` (seconds to the reset), `resetsAt` and `kind` (`CHAT` or `IMAGE`) before any AI call. A call counts once the AI answered: a stored reply or image (also when a duplicate send with the same `clientMessageId` had stored the turn first), and a stream the client left after at least one `delta` reached it. AI errors, blocked or empty answers, our deadline, a deleted conversation, a client that leaves before any `delta`, and replays of a completed `clientMessageId` cost nothing. A user may run `CHAT_MAX_STREAMS_PER_USER` (2) AI text calls at once, streamed or not (`/chat`, `/chat/stream`, `/assist`, `/assist/stream`; 429 `TOO_MANY_STREAMS`, `Retry-After: 3`), and one paid image at a time (429 `IMAGE_IN_PROGRESS`). `/assist` refuses with 429 before its intent classification when both limits are used up. The stream and image caps and the per-address login limit are in memory, per backend instance (Voxa runs on one node). The Profile screen shows today's counts and when they reset.
+Every user gets `LIMIT_CHAT_PER_DAY` (30) chat replies and `LIMIT_IMAGE_PER_DAY` (5) images per UTC day; counts restart at 00:00 UTC. Over a limit the API answers 429 `DAILY_LIMIT_REACHED` with `Retry-After` (seconds to the reset), `resetsAt` and `kind` (`CHAT` or `IMAGE`) before any AI call. A call counts once the AI answered: a stored reply or image (also when a duplicate send with the same `clientMessageId` had stored the turn first), and a stream the client left after at least one `delta` reached it. AI errors, blocked or empty answers, our deadline before any `delta` (after one, the unit counts, as when the client leaves), a deleted conversation, a client that leaves before any `delta`, and replays of a completed `clientMessageId` cost nothing. A user may run `CHAT_MAX_STREAMS_PER_USER` (2) AI text calls at once, streamed or not (`/chat`, `/chat/stream`, `/assist`, `/assist/stream`; 429 `TOO_MANY_STREAMS`, `Retry-After: 3`), and one paid image at a time (429 `IMAGE_IN_PROGRESS`). `/assist` refuses with 429 before its intent classification when both limits are used up. The stream and image caps and the per-address login limit are in memory, per backend instance (Voxa runs on one node). The Profile screen shows today's counts and when they reset.
 
 ## Conversations
 
@@ -173,7 +255,19 @@ flutter analyze
 flutter test
 ```
 
-CI (`.github/workflows/ci.yml`) runs the same commands on every push and pull request. The backend job runs `./mvnw -B verify` directly on the runner (JDK 21 via `actions/setup-java`), where Testcontainers uses the runner's Docker.
+CI (`.github/workflows/ci.yml`) runs the same commands on every push and pull request (`flutter analyze --fatal-infos`). The backend job runs `./mvnw -B verify` directly on the runner (JDK 21 via `actions/setup-java`), where Testcontainers uses the runner's Docker.
+Before the Flutter setup, the mobile job runs two grep checks from `.github/scripts/`: no Gemini key or host under `mobile/`, and every
+`docs/screenshots/*` file the README shows exists (at most 6 JPEGs, each under 250 KB).
+
+OpenAPI: `OpenApiSyncTest` fails when `docs/openapi.yaml` differs from what the backend serves (it also checks that every route and
+error code is documented). After an API change, regenerate the file and commit it:
+
+```bash
+cd backend && ./mvnw test -Dtest=OpenApiSyncTest -Dvoxa.openapi.write=true
+```
+
+In Docker, mount the repository root (not only `backend/`) so the test can reach `docs/`: `-v "$PWD":/repo -w /repo/backend`.
+With only `backend/` mounted the test is skipped with a reason; in CI (`CI` set) it never skips.
 
 ## Environment variables
 
@@ -204,11 +298,20 @@ CI (`.github/workflows/ci.yml`) runs the same commands on every push and pull re
 | `LIMIT_IMAGE_PER_DAY` | *(unset, default `5`)* | backend | Images per user per UTC day |
 | `LIMIT_IMAGES_IN_FLIGHT_PER_USER` | *(unset, default `1`)* | backend | Paid image calls one user may run at once (429 `IMAGE_IN_PROGRESS`) |
 | `CHAT_MAX_STREAMS_PER_USER` | *(unset, default `2`)* | backend | AI text calls (streamed or not) one user may run at once (429 `TOO_MANY_STREAMS`) |
-| `AUTH_MAX_FAILURES` / `AUTH_FAILURE_WINDOW` / `AUTH_LOCK_DURATION` | *(unset: `5`, `PT15M`, `PT15M`)* | backend | Per-email login lock |
+| `AUTH_MAX_FAILURES` / `AUTH_FAILURE_WINDOW` / `AUTH_LOCK_DURATION` | *(unset: `5`, `PT15M`, `PT15M`)* | backend | Wrong passwords for one email from one source (IPv4 address, IPv6 /64) before that pair is locked; the window and the lock length |
+| `AUTH_NETWORK_MAX_FAILURES` | *(unset, default `10`)* | backend | The same from one network (IPv4 /24, IPv6 /48); at least `AUTH_MAX_FAILURES` |
+| `AUTH_EMAIL_MAX_FAILURES` | *(unset, default `20`)* | backend | Failures of one email in total before it locks for new sources (known-good sources still log in); at least `AUTH_MAX_FAILURES` |
+| `AUTH_EMAIL_MAX_NETWORKS` | *(unset, default `4`)* | backend | Distinct failing networks of one email before it locks for new sources; at least 2 |
 | `AUTH_IP_MAX_ATTEMPTS` / `AUTH_IP48_MAX_ATTEMPTS` / `AUTH_IP_WINDOW` | *(unset: `20`, `100`, `PT15M`)* | backend | Login and register attempts per client address (IPv6: per /64 and per /48) |
 | `AUTH_TRUSTED_PROXY_HEADER` | *(empty)* | backend | Only behind a reverse proxy that sets it (e.g. `X-Real-IP`); empty = the socket peer. Never set it when clients can reach the backend directly |
 | `VOXA_SUPPORT_EMAIL` | *(empty)* | backend | Shown on `GET /account-deletion`. Required in the `prod` profile (startup fails when blank) |
 | `MAX_IMAGE_BYTES` | *(unset, default `8MB`)* | backend | Optional cap on one decoded image from the provider |
+| `USAGE_RETENTION_DAYS` | *(unset, default `30`)* | backend | Days a daily usage row is kept after its day; a daily job deletes older rows |
+| `SERVER_PORT` | *(unset, default `8080`)* | backend | Optional HTTP port |
+| `DB_HOST` / `DB_PORT` / `UPLOADS_DIR` | *(set by compose)* | backend | Outside compose: defaults `localhost`, `5432`, `./uploads` in `dev`; required in `prod` (except `UPLOADS_DIR`) |
+
+Required: `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `JWT_SECRET`, and in `prod` also `VOXA_SUPPORT_EMAIL`; chat needs
+`GEMINI_API_KEY`. Every variable marked *(unset ...)* is optional and shows its default.
 
 `docker-compose.yml` passes these to the backend as `DB_HOST=postgres`, `DB_PORT=5432`, `DB_NAME`, `DB_USERNAME`, `DB_PASSWORD` and `UPLOADS_DIR=/app/uploads`.
 In the `prod` profile, every database variable is required and has no default.
@@ -235,11 +338,17 @@ The backend refuses to start when `JWT_SECRET` or a database variable is missing
   - iOS voice is configured (usage strings, permissions) but not built or tested: there is no macOS host. flutter_tts is CocoaPods-only (no Swift package), so the iOS build falls back to CocoaPods for it.
 - Account deletion is in the app (Profile, Delete account). For the Play Console "delete account" URL use `https://<backend host>/account-deletion` and set `VOXA_SUPPORT_EMAIL`.
 - Privacy policy and the Play Data Safety / App Store App Privacy declarations (email and display name are collected).
-- Cleanup job for expired and revoked refresh tokens.
+- Cleanup job for expired and revoked refresh tokens (and the race between a refresh and "revoke all sessions"): a database design item.
 - Limits are per account: someone who creates many accounts gets many allowances. Sign-up has only the per-address limit (no email confirmation or CAPTCHA); revisit before a public launch.
 - App Review demo account (a working login for Apple and Google reviewers, provided in the store submission notes).
 - Release signing with an upload key (Play App Signing); release builds are currently signed with the debug key from the Flutter template.
 - HTTPS for release builds; require `SPRING_PROFILES_ACTIVE=prod` explicitly (the default `dev` profile accepts the placeholder secret).
 - Managed Postgres: set `log_error_verbosity = terse` in the server parameters, as `docker-compose.yml` does. The default verbosity writes the DETAIL line of constraint errors (for example the email of a duplicate account) to the database log.
-
-The full README (architecture diagram, Gemini key guide, security decisions) arrives in stage 9.
+- iOS (no macOS host so far): the deployment target (15.0), `ios/Podfile` (platform 15.0, `permission_handler` limited to the microphone and
+  speech recognition) and `ios/Runner/PrivacyInfo.xcprivacy` are a skeleton written in stage 9. On a Mac: `pod install`, build, run on a
+  device, and check the Xcode privacy report against the plugins' own manifests and the App Privacy answers.
+- Android release: check the merged **release** manifest (backup is off and the secure-storage files are excluded since stage 9; only
+  `INTERNET` and `RECORD_AUDIO` are requested) and the target API level required by Google Play at submission time.
+- In-app consent before the first message is sent to Google Gemini, and "Report this reply / image" (needs a backend report endpoint and a
+  decision on where reports go).
+- Conversations are offset-paged (rows can be skipped while others change); keyset paging needs an API change.

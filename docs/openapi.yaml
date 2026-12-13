@@ -1,5 +1,5 @@
-# Exported from the running backend: curl -s localhost:8080/v3/api-docs.yaml
-# Regenerate after any API change and keep it in sync with the code.
+# Generated from the backend's springdoc output (/v3/api-docs.yaml); checked by OpenApiSyncTest.
+# Regenerate after any API change: cd backend && ./mvnw test -Dtest=OpenApiSyncTest -Dvoxa.openapi.write=true
 openapi: 3.1.0
 info:
   title: Voxa API
@@ -18,6 +18,8 @@ tags:
   description: The signed-in user's conversations
 - name: Health
   description: Service liveness
+- name: Images
+  description: The signed-in user's generated images
 paths:
   /api/v1/conversations:
     get:
@@ -101,6 +103,418 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
       security:
       - bearerAuth: []
+  /api/v1/conversations/{id}/image:
+    post:
+      tags:
+      - Conversations
+      summary: Create an image
+      description: "Stores the user message and an assistant IMAGE message (content\
+        \ = the prompt, imageUrl = GET it with the access token). On any AI failure\
+        \ nothing is stored. Can take up to about two minutes."
+      operationId: image
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ImageRequest"
+        required: true
+      responses:
+        "201":
+          description: Both messages stored
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChatResponse"
+        "502":
+          description: "AI_PROVIDER_ERROR: no image (blocked, empty, invalid, timeout)"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "503":
+          description: "IMAGE_GENERATION_DISABLED (no Retry-After), or AI_PROVIDER_BUSY:\
+            \ try again after Retry-After seconds"
+          headers:
+            Retry-After:
+              description: Seconds (busy only)
+              style: simple
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "400":
+          description: "VALIDATION_ERROR: blank, over 4000 characters, control characters\
+            \ other than newline and tab, malformed JSON, or malformed id"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: UNAUTHORIZED / TOKEN_EXPIRED / TOKEN_INVALID
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: CONVERSATION_NOT_FOUND (checked before anything else)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          description: "Stage 8, with Retry-After: DAILY_LIMIT_REACHED (kind CHAT\
+            \ or IMAGE by the answer's kind; the classification is free; resetsAt\
+            \ = next 00:00 UTC), IMAGE_IN_PROGRESS (another image of this user is\
+            \ still being created), TOO_MANY_STREAMS (streams). The streamed /assist\
+            \ decides after the stream started: these then arrive as its `error` event;\
+            \ it answers JSON 429 before streaming only when both daily limits are\
+            \ used up"
+          headers:
+            Retry-After:
+              description: Seconds
+              style: simple
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+      security:
+      - bearerAuth: []
+  /api/v1/conversations/{id}/chat:
+    post:
+      tags:
+      - Conversations
+      summary: Send a message and get the assistant's reply
+      description: "Not streamed (the app uses /chat/stream; this stays as the fallback).\
+        \ On any AI failure nothing is stored: retry with the same text and clientMessageId.\
+        \ A clientMessageId that already completed returns the stored exchange. The\
+        \ first message of a \"New chat\" sets the title. Can take up to about 61\
+        \ seconds."
+      operationId: chat
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChatRequest"
+        required: true
+      responses:
+        "201":
+          description: Both messages stored
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChatResponse"
+        "400":
+          description: "VALIDATION_ERROR: blank, over 4000 characters, control characters\
+            \ other than newline and tab, malformed JSON, or malformed id"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          description: "DAILY_LIMIT_REACHED (kind CHAT, resetsAt = next 00:00 UTC)\
+            \ or, streams only, TOO_MANY_STREAMS (2 per user): wait Retry-After seconds.\
+            \ A replay is never limited"
+          headers:
+            Retry-After:
+              description: Seconds
+              style: simple
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "502":
+          description: "AI_PROVIDER_ERROR: the assistant could not answer"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "503":
+          description: "AI_PROVIDER_BUSY: try again after Retry-After seconds"
+          headers:
+            Retry-After:
+              description: Seconds
+              style: simple
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: "UNAUTHORIZED: no access token. TOKEN_EXPIRED: refresh and\
+            \ retry. TOKEN_INVALID: log in again"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: "CONVERSATION_NOT_FOUND: no such conversation for this user\
+            \ (unknown and other users' ids look the same)"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+      security:
+      - bearerAuth: []
+  /api/v1/conversations/{id}/chat/stream:
+    post:
+      tags:
+      - Conversations
+      summary: Send a message and stream the assistant's reply (Server-Sent Events)
+      description: "Validation, ownership (404) and a full server (503) are answered\
+        \ before streaming, as JSON errors.             Then text/event-stream with\
+        \ these events, each with JSON data:             `delta` {\"text\"} once per\
+        \ chunk (never empty);             `done` {\"userMessage\",\"assistantMessage\"\
+        ,\"conversation\"} (the /chat body) once both messages are             stored,\
+        \ the last event;             `error` {\"code\":\"AI_PROVIDER_BUSY\"|\"AI_PROVIDER_ERROR\"\
+        ,\"message\",\"retryAfterSeconds\"?} the last event,             nothing stored.\
+        \ Comment lines (`:keepalive`) arrive about every 15 s. Only a complete reply\
+        \ is stored:             on error, a disconnect or the 120 s deadline nothing\
+        \ is, so a retry (same text and clientMessageId)             starts a fresh\
+        \ turn. A clientMessageId that already completed answers with `done` only.\
+        \ Sends             Cache-Control: no-store and X-Accel-Buffering: no; proxies\
+        \ must not buffer or compress it."
+      operationId: stream
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChatRequest"
+        required: true
+      responses:
+        "200":
+          description: The event stream
+          content:
+            text/event-stream: {}
+        "400":
+          description: "VALIDATION_ERROR: as /chat"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          description: "DAILY_LIMIT_REACHED (kind CHAT, resetsAt = next 00:00 UTC)\
+            \ or, streams only, TOO_MANY_STREAMS (2 per user): wait Retry-After seconds.\
+            \ A replay is never limited"
+          headers:
+            Retry-After:
+              description: Seconds
+              style: simple
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "503":
+          description: "AI_PROVIDER_BUSY: too many streams right now; try again after\
+            \ Retry-After seconds"
+          headers:
+            Retry-After:
+              description: Seconds
+              style: simple
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: "UNAUTHORIZED: no access token. TOKEN_EXPIRED: refresh and\
+            \ retry. TOKEN_INVALID: log in again"
+          content:
+            text/event-stream:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: "CONVERSATION_NOT_FOUND: no such conversation for this user\
+            \ (unknown and other users' ids look the same)"
+          content:
+            text/event-stream:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+      security:
+      - bearerAuth: []
+  /api/v1/conversations/{id}/assist:
+    post:
+      tags:
+      - Conversations
+      summary: Send a message; the assistant answers with text or an image
+      description: "With image generation off this is /chat. With it on, one short\
+        \ classification decides; anything unclear is text. An image failure is answered\
+        \ like /image (502/503), never as text."
+      operationId: assist
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChatRequest"
+        required: true
+      responses:
+        "201":
+          description: Both messages stored; assistantMessage.type is TEXT or IMAGE
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChatResponse"
+        "502":
+          description: AI_PROVIDER_ERROR
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "503":
+          description: "AI_PROVIDER_BUSY, with Retry-After"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "400":
+          description: "VALIDATION_ERROR: blank, over 4000 characters, control characters\
+            \ other than newline and tab, malformed JSON, or malformed id"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: UNAUTHORIZED / TOKEN_EXPIRED / TOKEN_INVALID
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: CONVERSATION_NOT_FOUND (checked before anything else)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          description: "Stage 8, with Retry-After: DAILY_LIMIT_REACHED (kind CHAT\
+            \ or IMAGE by the answer's kind; the classification is free; resetsAt\
+            \ = next 00:00 UTC), IMAGE_IN_PROGRESS (another image of this user is\
+            \ still being created), TOO_MANY_STREAMS (streams). The streamed /assist\
+            \ decides after the stream started: these then arrive as its `error` event;\
+            \ it answers JSON 429 before streaming only when both daily limits are\
+            \ used up"
+          headers:
+            Retry-After:
+              description: Seconds
+              style: simple
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+      security:
+      - bearerAuth: []
+  /api/v1/conversations/{id}/assist/stream:
+    post:
+      tags:
+      - Conversations
+      summary: "/assist, streamed (Server-Sent Events)"
+      description: "The events of /chat/stream (delta, done, error, keepalive comments).\
+        \ With image generation on, an image answer sends one `pending` {\"type\"\
+        :\"IMAGE\"} event first, no deltas, then `done` whose assistantMessage is\
+        \ the IMAGE message, or `error`."
+      operationId: assistStream
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChatRequest"
+        required: true
+      responses:
+        "200":
+          description: The event stream
+          content:
+            text/event-stream: {}
+        "503":
+          description: "AI_PROVIDER_BUSY: too many streams right now"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "400":
+          description: "VALIDATION_ERROR: blank, over 4000 characters, control characters\
+            \ other than newline and tab, malformed JSON, or malformed id"
+          content:
+            text/event-stream:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: UNAUTHORIZED / TOKEN_EXPIRED / TOKEN_INVALID
+          content:
+            text/event-stream:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: CONVERSATION_NOT_FOUND (checked before anything else)
+          content:
+            text/event-stream:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          description: "Stage 8, with Retry-After: DAILY_LIMIT_REACHED (kind CHAT\
+            \ or IMAGE by the answer's kind; the classification is free; resetsAt\
+            \ = next 00:00 UTC), IMAGE_IN_PROGRESS (another image of this user is\
+            \ still being created), TOO_MANY_STREAMS (streams). The streamed /assist\
+            \ decides after the stream started: these then arrive as its `error` event;\
+            \ it answers JSON 429 before streaming only when both daily limits are\
+            \ used up"
+          headers:
+            Retry-After:
+              description: Seconds
+              style: simple
+              schema:
+                type: integer
+          content:
+            text/event-stream:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+      security:
+      - bearerAuth: []
   /api/v1/auth/register:
     post:
       tags:
@@ -129,6 +543,13 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
         "409":
           description: "EMAIL_TAKEN: the email exists (in any letter case)"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          description: "RATE_LIMITED: too many attempts from this address; wait Retry-After\
+            \ seconds"
           content:
             application/json:
               schema:
@@ -220,6 +641,15 @@ paths:
         "401":
           description: "INVALID_CREDENTIALS: unknown email or wrong password (the\
             \ response does not say which)"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          description: "RATE_LIMITED: too many failed attempts for this email from\
+            \ this address, or from all addresses together (locked, even with the\
+            \ right password), or too many attempts from this address; wait Retry-After\
+            \ seconds. The same for known and unknown emails"
           content:
             application/json:
               schema:
@@ -336,6 +766,168 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
       security:
       - bearerAuth: []
+    delete:
+      tags:
+      - Me
+      summary: Delete the account
+      description: "Permanently deletes the user and all their data (conversations,\
+        \ messages, images and their files, usage counts, sessions) in one step. Needs\
+        \ the current password. Afterwards every token of the user is refused (401\
+        \ TOKEN_INVALID)."
+      operationId: delete_1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DeleteAccountRequest"
+        required: true
+      responses:
+        "204":
+          description: Deleted
+        "400":
+          description: "VALIDATION_ERROR: missing or blank password, malformed JSON"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: UNAUTHORIZED / TOKEN_EXPIRED / TOKEN_INVALID (also when the
+            account is already deleted)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: "PASSWORD_INCORRECT: nothing was deleted"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          description: "RATE_LIMITED: too many wrong passwords (shared with login);\
+            \ wait Retry-After seconds"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+      security:
+      - bearerAuth: []
+  /api/v1/me/usage:
+    get:
+      tags:
+      - Me
+      summary: Usage and feature flags
+      description: "Today's counts (UTC day) and limits, and the image flag. Read\
+        \ after login, on Profile and after each counted action. Read-only."
+      operationId: usage
+      responses:
+        "200":
+          description: "Counts, limits and flags"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UsageResponse"
+        "401":
+          description: UNAUTHORIZED / TOKEN_EXPIRED / TOKEN_INVALID
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+      security:
+      - bearerAuth: []
+  /api/v1/images:
+    get:
+      tags:
+      - Images
+      summary: List images (Gallery)
+      description: "Newest first, keyset paged. Works whether or not image generation\
+        \ is enabled."
+      operationId: list_1
+      parameters:
+      - name: before
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+      - name: size
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 30
+          maximum: 50
+          minimum: 1
+      responses:
+        "200":
+          description: One page
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ImagePageResponse"
+        "400":
+          description: "VALIDATION_ERROR: size outside 1-50, before is not one of\
+            \ your images, or malformed id"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: UNAUTHORIZED / TOKEN_EXPIRED / TOKEN_INVALID
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+      security:
+      - bearerAuth: []
+  /api/v1/images/{id}:
+    get:
+      tags:
+      - Images
+      summary: Image bytes
+      description: "The stored Content-Type, nosniff, a private immutable cache and\
+        \ an ETag. Unknown, malformed and other users' ids are the same 404."
+      operationId: image_1
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: If-None-Match
+        in: header
+        required: false
+        schema:
+          type: string
+      responses:
+        "200":
+          description: The image
+          content:
+            image/png: {}
+            image/jpeg: {}
+            image/webp: {}
+        "304":
+          description: If-None-Match matched
+          content:
+            '*/*':
+              schema:
+                type: string
+                format: binary
+        "404":
+          description: IMAGE_NOT_FOUND
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: UNAUTHORIZED / TOKEN_EXPIRED / TOKEN_INVALID
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+      security:
+      - bearerAuth: []
   /api/v1/health:
     get:
       tags:
@@ -356,6 +948,79 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/conversations/{id}/messages:
+    get:
+      tags:
+      - Conversations
+      summary: List messages
+      description: "Keyset paged, newest page first; items are chronological within\
+        \ a page. For older messages pass before = the first item's id of the page\
+        \ you hold."
+      operationId: messages
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: before
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+      - name: size
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 30
+          maximum: 50
+          minimum: 1
+      responses:
+        "200":
+          description: One page
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessagePageResponse"
+        "400":
+          description: "VALIDATION_ERROR: size outside 1-50, before is not a message\
+            \ of this conversation, or malformed id"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: "UNAUTHORIZED: no access token. TOKEN_EXPIRED: refresh and\
+            \ retry. TOKEN_INVALID: log in again"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: "CONVERSATION_NOT_FOUND: no such conversation for this user\
+            \ (unknown and other users' ids look the same)"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+      security:
+      - bearerAuth: []
+  /account-deletion:
+    get:
+      tags:
+      - account-deletion-page-controller
+      operationId: page
+      responses:
+        "200":
+          description: OK
+          content:
+            text/html:
+              schema:
+                type: string
 components:
   schemas:
     CreateConversationRequest:
@@ -398,6 +1063,24 @@ components:
         code:
           type: string
           description: Machine-readable UPPER_SNAKE error code
+          enum:
+          - VALIDATION_ERROR
+          - EMAIL_TAKEN
+          - INVALID_CREDENTIALS
+          - TOKEN_EXPIRED
+          - TOKEN_INVALID
+          - UNAUTHORIZED
+          - FORBIDDEN
+          - CONVERSATION_NOT_FOUND
+          - AI_PROVIDER_BUSY
+          - AI_PROVIDER_ERROR
+          - IMAGE_GENERATION_DISABLED
+          - IMAGE_NOT_FOUND
+          - DAILY_LIMIT_REACHED
+          - TOO_MANY_STREAMS
+          - IMAGE_IN_PROGRESS
+          - RATE_LIMITED
+          - PASSWORD_INCORRECT
           example: NOT_FOUND
         message:
           type: string
@@ -408,6 +1091,113 @@ components:
           format: date-time
           description: "When the error occurred, ISO-8601 UTC instant"
           example: 2026-12-05T21:30:00.123Z
+        retryAfterSeconds:
+          type:
+          - integer
+          - "null"
+          format: int64
+          description: "Seconds to wait before retrying, the same as the Retry-After\
+            \ header. Always sent with 429 codes; AI_PROVIDER_BUSY: best effort (1-60),\
+            \ absent when the AI gave no hint"
+          example: 17
+        resetsAt:
+          type:
+          - string
+          - "null"
+          format: date-time
+          description: "DAILY_LIMIT_REACHED only: when the daily counts start again\
+            \ (next 00:00 UTC)"
+          example: 2026-12-06T00:00:00Z
+        kind:
+          type:
+          - string
+          - "null"
+          description: "DAILY_LIMIT_REACHED only: which limit, CHAT or IMAGE"
+          example: IMAGE
+    ImageRequest:
+      type: object
+      description: What to draw. Trimmed; 1-4000 characters; no control characters
+        except newline and tab.
+      properties:
+        prompt:
+          type: string
+          example: "A lighthouse at dawn, watercolor"
+          maxLength: 4000
+          minLength: 1
+          pattern: "[\\n\\t\\P{Cc}]*"
+        clientMessageId:
+          type:
+          - string
+          - "null"
+          format: uuid
+          description: "Optional, as for /chat: one random UUID per send, reused on\
+            \ Retry."
+      required:
+      - prompt
+    ChatResponse:
+      type: object
+      description: "The stored user message, the assistant's reply and the updated\
+        \ conversation"
+      properties:
+        userMessage:
+          $ref: "#/components/schemas/MessageResponse"
+        assistantMessage:
+          $ref: "#/components/schemas/MessageResponse"
+        conversation:
+          $ref: "#/components/schemas/ConversationResponse"
+    MessageResponse:
+      type: object
+      description: A chat message
+      properties:
+        id:
+          type: string
+          format: uuid
+        role:
+          type: string
+          enum:
+          - USER
+          - ASSISTANT
+        type:
+          type: string
+          enum:
+          - TEXT
+          - IMAGE
+        content:
+          type: string
+          description: "The text; for an IMAGE message, the prompt it was made from"
+          example: Hello!
+        imageUrl:
+          type:
+          - string
+          - "null"
+          description: "IMAGE messages only: relative path of the image (GET it with\
+            \ the access token); null for TEXT"
+          example: /api/v1/images/3f1c9a52-7d0e-4b6a-9c21-5e8f0a1b2c3d
+        createdAt:
+          type: string
+          format: date-time
+    ChatRequest:
+      type: object
+      description: A new user message. Trimmed; 1-4000 characters; no control characters
+        except newline and tab.
+      properties:
+        content:
+          type: string
+          example: What should I cook tonight?
+          maxLength: 4000
+          minLength: 1
+          pattern: "[\\n\\t\\P{Cc}]*"
+        clientMessageId:
+          type:
+          - string
+          - "null"
+          format: uuid
+          description: "Optional. One random UUID per send, reused on Retry. When\
+            \ a send with this id already completed in this conversation, the stored\
+            \ exchange is returned and the AI is not called again."
+          example: 3f1c9a52-7d0e-4b6a-9c21-5e8f0a1b2c3d
+      required:
+      - content
     RegisterRequest:
       type: object
       description: New account. Email is trimmed and lower-cased; the display name
@@ -520,6 +1310,76 @@ components:
           pattern: "\\P{Cc}*"
       required:
       - title
+    Count:
+      type: object
+      description: Used and allowed today
+      properties:
+        used:
+          type: integer
+          format: int32
+          example: 12
+        limit:
+          type: integer
+          format: int32
+          example: 30
+    UsageResponse:
+      type: object
+      description: What the signed-in user can use right now. New fields may be added;
+        ignore unknown ones.
+      properties:
+        imageGenerationEnabled:
+          type: boolean
+          description: "Whether the server creates images. When false, hide image\
+            \ actions; existing images stay viewable"
+        date:
+          type: string
+          format: date
+          description: The UTC day these counts belong to
+          example: 2026-12-05
+        resetsAt:
+          type: string
+          format: date-time
+          description: "When the counts start again: the next 00:00 UTC"
+          example: 2026-12-06T00:00:00Z
+        chat:
+          $ref: "#/components/schemas/Count"
+          description: Text replies today
+        image:
+          $ref: "#/components/schemas/Count"
+          description: Images today (the limit is shown even when image generation
+            is off)
+    ImageItemResponse:
+      type: object
+      description: A generated image of the signed-in user
+      properties:
+        id:
+          type: string
+          format: uuid
+        url:
+          type: string
+          description: Relative path of the bytes (needs the access token)
+          example: /api/v1/images/3f1c9a52-7d0e-4b6a-9c21-5e8f0a1b2c3d
+        conversationId:
+          type: string
+          format: uuid
+        prompt:
+          type: string
+          description: The prompt the image was made from
+        createdAt:
+          type: string
+          format: date-time
+    ImagePageResponse:
+      type: object
+      description: "One page of images, newest first. For older ones pass before =\
+        \ the last item's id."
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ImageItemResponse"
+        hasMore:
+          type: boolean
+          description: Whether older images exist
     HealthResponse:
       type: object
       description: Backend liveness information
@@ -559,6 +1419,36 @@ components:
         hasNext:
           type: boolean
           description: Whether a next page exists
+    MessagePageResponse:
+      type: object
+      description: One page of messages. Pages go from newest to oldest; items within
+        a page are chronological (oldest first). To load older messages pass before
+        = the first item's id.
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/MessageResponse"
+        size:
+          type: integer
+          format: int32
+          description: Requested page size
+          example: 30
+        hasMore:
+          type: boolean
+          description: Whether older messages exist
+    DeleteAccountRequest:
+      type: object
+      description: Confirms account deletion with the current password
+      properties:
+        password:
+          type: string
+          format: password
+          example: s3cretpass
+          maxLength: 1000
+          minLength: 0
+      required:
+      - password
   securitySchemes:
     bearerAuth:
       type: http

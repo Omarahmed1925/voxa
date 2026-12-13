@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:voxa/core/error/api_error_codes.dart';
 import 'package:voxa/presentation/auth/attempt_wait.dart';
+import 'package:voxa/widgets/app_button.dart';
 import 'package:voxa/widgets/app_toast.dart';
 import 'package:voxa/core/router/app_routes.dart';
 import 'package:voxa/core/theme/app_spacing.dart';
@@ -15,7 +16,6 @@ import 'package:voxa/widgets/auth_form_layout.dart';
 import 'package:voxa/widgets/auth_header.dart';
 import 'package:voxa/widgets/form_error_banner.dart';
 import 'package:voxa/widgets/password_field.dart';
-import 'package:voxa/widgets/submit_button.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
   const LoginScreen({super.key});
@@ -118,7 +118,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with AttemptWait {
           onFieldSubmitted: (_) => _submit(),
         ),
         const SizedBox(height: AppSpacing.section),
-        SubmitButton(
+        AppButton.primary(
           label: 'Log in',
           loading: loading,
           onPressed: waiting ? null : _submit,
@@ -126,7 +126,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with AttemptWait {
         const SizedBox(height: AppSpacing.small),
         TextButton(
           onPressed: loading ? null : () => context.go(AppRoutes.register),
-          child: const Text("Don't have an account? Sign up"),
+          // Centred when it wraps at large text, like the title above it.
+          child: const Text(
+            "Don't have an account? Sign up",
+            textAlign: TextAlign.center,
+          ),
         ),
       ],
     );

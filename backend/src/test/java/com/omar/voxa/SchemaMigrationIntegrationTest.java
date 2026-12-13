@@ -26,11 +26,11 @@ class SchemaMigrationIntegrationTest extends PostgresIntegrationTestBase {
     private DataSource dataSource;
 
     @Test
-    void flywayAppliedV1ToV8Successfully() {
+    void flywayAppliedV1ToV9Successfully() {
         List<Map<String, Object>> rows = jdbc.queryForList(
                 "select version, success from flyway_schema_history where version is not null order by installed_rank");
 
-        assertThat(rows).extracting(row -> row.get("version")).containsExactly("1", "2", "3", "4", "5", "6", "7", "8");
+        assertThat(rows).extracting(row -> row.get("version")).containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9");
         assertThat(rows).extracting(row -> row.get("success")).containsOnly(true);
     }
 
@@ -43,6 +43,48 @@ class SchemaMigrationIntegrationTest extends PostgresIntegrationTestBase {
                 "insert into login_failures (email_hash, failures, window_start) values (?, 1, now())",
                 (Object) "a@b.co".getBytes(java.nio.charset.StandardCharsets.UTF_8)))
                 .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+    }
+
+    /**
+     * Stage 9 security review: V9 keys lockout rows on (email hash, source hash). A V8 row becomes the per-email row
+     * (empty source hash); a source hash is 32 bytes or empty, never a clear address.
+     */
+    @Test
+    void v9KeepsV8RowsAsPerEmailRowsAndHoldsOnlyHashedSources() {
+        String schema = "upgrade_" + UUID.randomUUID().toString().replace("-", "");
+        try {
+            Flyway.configure().dataSource(dataSource).schemas(schema).createSchemas(true)
+                    .locations("classpath:db/migration").target("8").load().migrate();
+            byte[] email = new byte[32];
+            email[0] = 7;
+            jdbc.update("insert into " + schema + ".login_failures (email_hash, failures, window_start, locked_until) "
+                    + "values (?, 5, now(), now() + interval '10 minutes')", (Object) email);
+
+            var result = Flyway.configure().dataSource(dataSource).schemas(schema)
+                    .locations("classpath:db/migration").load().migrate();
+
+            assertThat(result.success).isTrue();
+            String table = schema + ".login_failures";
+            assertThat(jdbc.queryForObject("select octet_length(source_hash) from " + table + " where email_hash = ?",
+                    Integer.class, (Object) email)).isZero();
+            byte[] source = new byte[32];
+            jdbc.update("insert into " + table + " (email_hash, source_hash, failures, window_start) "
+                    + "values (?, ?, 1, now())", email, source);
+            assertThat(jdbc.queryForObject("select count(*) from " + table, Integer.class)).isEqualTo(2);
+            assertThatThrownBy(() -> jdbc.update("insert into " + table + " (email_hash, source_hash, failures, "
+                    + "window_start) values (?, ?, 1, now())", email, "10.0.0.1".getBytes(
+                    java.nio.charset.StandardCharsets.UTF_8)))
+                    .isInstanceOf(DataIntegrityViolationException.class)
+                    .hasMessageContaining("ck_login_failures_source_hash");
+            // Known-good sources hold 32-byte keyed hashes only.
+            assertThatThrownBy(() -> jdbc.update("insert into " + schema + ".login_known_sources (email_hash, "
+                    + "source_hash, last_success_at) values (?, ?, now())", email, "10.0.0.1".getBytes(
+                    java.nio.charset.StandardCharsets.UTF_8)))
+                    .isInstanceOf(DataIntegrityViolationException.class)
+                    .hasMessageContaining("ck_login_known_sources_source_hash");
+        } finally {
+            jdbc.execute("drop schema if exists " + schema + " cascade");
+        }
     }
 
     @Test
@@ -247,7 +289,7 @@ class SchemaMigrationIntegrationTest extends PostgresIntegrationTestBase {
                     .locations("classpath:db/migration").load().migrate();
 
             assertThat(result.success).isTrue();
-            assertThat(result.targetSchemaVersion).isEqualTo("8");
+            assertThat(result.targetSchemaVersion).isEqualTo("9");
             assertThat(jdbc.queryForObject("select convalidated from pg_constraint c join pg_namespace n "
                     + "on n.oid = c.connamespace where n.nspname = ? and c.conname = 'ck_messages_image_url'",
                     Boolean.class, schema)).isTrue();
@@ -273,7 +315,7 @@ class SchemaMigrationIntegrationTest extends PostgresIntegrationTestBase {
                     .locations("classpath:db/migration").load().migrate();
 
             assertThat(result.success).isTrue();
-            assertThat(result.targetSchemaVersion).isEqualTo("8");
+            assertThat(result.targetSchemaVersion).isEqualTo("9");
             String table = schema + ".usage_counters";
             jdbc.update("insert into " + table + " (user_id, day) values (?, date '2026-12-05')", userId);
             assertThat(jdbc.queryForMap("select chat_count, image_count from " + table)).containsValues(0, 0);

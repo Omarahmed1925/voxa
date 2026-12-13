@@ -1,5 +1,6 @@
 package com.omar.voxa.user;
 
+import com.omar.voxa.auth.ClientIpResolver;
 import com.omar.voxa.common.error.ErrorResponse;
 import com.omar.voxa.config.OpenApiConfig;
 import com.omar.voxa.security.AuthenticatedUser;
@@ -9,6 +10,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -29,10 +31,13 @@ public class MeController {
 
     private final UserService userService;
     private final AccountDeletionService accountDeletionService;
+    private final ClientIpResolver clientIpResolver;
 
-    public MeController(UserService userService, AccountDeletionService accountDeletionService) {
+    public MeController(UserService userService, AccountDeletionService accountDeletionService,
+            ClientIpResolver clientIpResolver) {
         this.userService = userService;
         this.accountDeletionService = accountDeletionService;
+        this.clientIpResolver = clientIpResolver;
     }
 
     @GetMapping
@@ -63,7 +68,7 @@ public class MeController {
             + "wait Retry-After seconds",
             content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     public void delete(@AuthenticationPrincipal AuthenticatedUser principal,
-            @Valid @RequestBody DeleteAccountRequest request) {
-        accountDeletionService.delete(principal.id(), request.password());
+            @Valid @RequestBody DeleteAccountRequest request, HttpServletRequest http) {
+        accountDeletionService.delete(principal.id(), request.password(), clientIpResolver.resolve(http));
     }
 }

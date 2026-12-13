@@ -62,11 +62,11 @@ public class AccountDeletionService {
      * @throws com.omar.voxa.common.error.RateLimitedException the account is locked by failed attempts
      * @throws PasswordIncorrectException the password is wrong (nothing deleted)
      */
-    public void delete(UUID userId, String password) {
+    public void delete(UUID userId, String password, String clientIp) {
         User user = userRepository.findById(userId).orElseThrow(() -> new TokenInvalidException(TokenKind.ACCESS));
         String email = user.getEmail();
         // Reserved before the password is checked, so parallel guesses cannot outrun the lock.
-        try (LoginThrottle.Attempt attempt = throttle.begin(email)) {
+        try (LoginThrottle.Attempt attempt = throttle.begin(email, clientIp)) {
             // BCrypt reads only 72 bytes (Spring Security rejects more), so a longer password can never match.
             boolean tooLong = password.getBytes(StandardCharsets.UTF_8).length > AuthRules.PASSWORD_MAX_UTF8_BYTES;
             if (tooLong || !passwordEncoder.matches(password, user.getPasswordHash())) {
@@ -89,6 +89,8 @@ public class AccountDeletionService {
             return storageKeys;
         });
         activeUsers.forget(userId);
+        // The known-good login sources of the deleted account go too (the lockout counters expire on their own).
+        throttle.forgetAccount(email);
         int failed = deleteFiles(keys);
         log.info("Account {} deleted: {} image files removed, {} not removed", userId, keys.size() - failed, failed);
     }

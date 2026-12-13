@@ -73,10 +73,11 @@ class AuthThrottleCapacityIntegrationTest extends PostgresIntegrationTestBase {
         ApiTestClient api = new ApiTestClient(port, objectMapper);
         String victim = register(api, "victim");
         String fresh = register(api, "fresh");
+        String attacker = freshAddress();
         for (int i = 0; i < 5; i++) {
-            assertThat(login(api, victim, "wrong-pass-" + i).status()).isEqualTo(401);
+            assertThat(login(api, victim, "wrong-pass-" + i, attacker).status()).isEqualTo(401);
         }
-        assertThat(login(api, victim, PASSWORD).status()).isEqualTo(429);
+        assertThat(login(api, victim, PASSWORD, attacker).status()).isEqualTo(429);
 
         for (int i = 0; i < 60; i++) {
             Reply reply = login(api, "noise-" + i + "-" + UUID.randomUUID() + "@example.com", "wrong-pass");
@@ -84,7 +85,7 @@ class AuthThrottleCapacityIntegrationTest extends PostgresIntegrationTestBase {
         }
 
         // Still locked, even with the right password: the lock is a database row, nothing to evict.
-        Reply locked = login(api, victim, PASSWORD);
+        Reply locked = login(api, victim, PASSWORD, attacker);
         assertThat(locked.status()).isEqualTo(429);
         assertThat(locked.code()).isEqualTo("RATE_LIMITED");
         assertThat(Long.parseLong(locked.header("Retry-After"))).isBetween(600L, 900L);
@@ -107,8 +108,12 @@ class AuthThrottleCapacityIntegrationTest extends PostgresIntegrationTestBase {
         byte[] keyed = throttle.hash(email);
         assertThat(keyed).hasSize(32).isNotEqualTo(plain);
         // The row is stored under the keyed hash (security review LOW 4); nothing matches the plain digest.
-        assertThat(jdbc.queryForObject("SELECT failures FROM login_failures WHERE email_hash = ?", Integer.class,
-                (Object) keyed)).isEqualTo(1);
+        // Rows for the (email, source) and (email, network) pairs, the per-email total and the per-email networks
+        // row (empty source hash); the source and the network are keyed hashes too.
+        assertThat(jdbc.queryForList("SELECT failures FROM login_failures WHERE email_hash = ?", Integer.class,
+                (Object) keyed)).containsExactly(1, 1, 1, 1);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM login_failures WHERE email_hash = ? "
+                + "AND octet_length(source_hash) = 32", Integer.class, (Object) keyed)).isEqualTo(3);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM login_failures WHERE email_hash = ?", Integer.class,
                 (Object) plain)).isZero();
     }

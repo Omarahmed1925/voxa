@@ -83,10 +83,19 @@ voxa:
     image-per-day: ${LIMIT_IMAGE_PER_DAY:5}
     # Paid image calls of one user running at once; one more answers 429 IMAGE_IN_PROGRESS.
     max-concurrent-images-per-user: ${LIMIT_IMAGES_IN_FLIGHT_PER_USER:1}
+    # Days a usage counter row is kept after its day; deleted daily at 00:17 UTC.
+    retention-days: ${USAGE_RETENTION_DAYS:30}
   auth:
     # Login/register throttling (stage 8), in memory per instance. Locked emails answer 429 RATE_LIMITED.
     rate-limit:
+      # Per (email, client source): an IPv4 address or an IPv6 /64. Locks only that pair.
       max-failures: ${AUTH_MAX_FAILURES:5}
+      # Per (email, client network): an IPv4 /24 or an IPv6 /48. Locks that pair.
+      network-max-failures: ${AUTH_NETWORK_MAX_FAILURES:10}
+      # Per email: distinct networks with failures that lock the email for every source except known-good ones.
+      email-max-networks: ${AUTH_EMAIL_MAX_NETWORKS:4}
+      # Per email: failed attempts from all sources together (every attempt counts), same effect as the line above.
+      email-max-failures: ${AUTH_EMAIL_MAX_FAILURES:20}
       failure-window: ${AUTH_FAILURE_WINDOW:PT15M}
       lock-duration: ${AUTH_LOCK_DURATION:PT15M}
       ip-max-attempts: ${AUTH_IP_MAX_ATTEMPTS:20}

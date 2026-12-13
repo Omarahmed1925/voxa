@@ -31,6 +31,7 @@ jobs:
           cache: maven
           cache-dependency-path: backend/pom.xml
 
+      # Includes OpenApiSyncTest, which reads ../docs/openapi.yaml from this checkout.
       - name: Build and test (unit, web slice and Testcontainers integration tests)
         run: ./mvnw -B verify
 
@@ -42,6 +43,15 @@ jobs:
         working-directory: mobile
     steps:
       - uses: actions/checkout@v7
+
+      # Plain grep checks (about a second): before the Flutter setup so they fail fast.
+      - name: No Gemini key or host in mobile/
+        working-directory: .
+        run: bash .github/scripts/check-mobile-secrets.sh mobile
+
+      - name: README screenshots exist (at most 6 JPEGs, each under 250 KB)
+        working-directory: .
+        run: bash .github/scripts/check-readme-images.sh README.md
 
       - uses: subosito/flutter-action@v2
         with:
@@ -62,7 +72,7 @@ jobs:
         run: dart format --output=none --set-exit-if-changed lib test
 
       - name: Analyze
-        run: flutter analyze
+        run: flutter analyze --fatal-infos
 
       - name: Test
         run: flutter test

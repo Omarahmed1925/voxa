@@ -277,11 +277,14 @@ public class ChatStreamService {
             // A cancel(true) may leave the interrupt flag set; the give-back must still reach the database.
             Thread.interrupted();
             try {
-                if (state.get() == State.LEFT_BY_CLIENT && deltas > 0 && reservation != null) {
-                    // The client received part of a paid reply and left: the unit stays used (security review).
+                State end = state.get();
+                if ((end == State.LEFT_BY_CLIENT || end == State.CANCELLED) && deltas > 0 && reservation != null) {
+                    // Part of a paid reply reached the client, which then left, or the stream hit our deadline or the
+                    // SSE timeout: the unit stays used (security review 008), so a reply that outruns the deadline is
+                    // never free.
                     reservation.keep();
-                    log.info("Chat stream for conversation {} left by the client after {} deltas; the unit is kept",
-                            conversationId, deltas);
+                    log.info("Chat stream for conversation {} ended ({}) after {} deltas; the unit is kept",
+                            conversationId, end == State.CANCELLED ? "deadline" : "client left", deltas);
                 }
                 usageService.settle(reservation);
             } finally {
@@ -517,8 +520,11 @@ public class ChatStreamService {
             }
         }
 
+        /** On an io thread. Skipped while an event is being written: the stream is not idle then. */
         private void heartbeat() {
-            lock.lock();
+            if (!lock.tryLock()) {
+                return;
+            }
             try {
                 if (state.get() != State.STREAMING) {
                     return;

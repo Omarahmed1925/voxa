@@ -271,6 +271,31 @@ void main() {
       expect(tester.widget<FilledButton>(_logInButton).onPressed, isNotNull);
     });
 
+    testWidgets('a throttle without a wait after an ended wait still shows '
+        'its banner (008 code review)', (tester) async {
+      await pumpLogin(tester);
+      app.remote.onLogin = (_) async => throw const ServerException(
+        message: 'Too many attempts. Try again later.',
+        statusCode: 429,
+        code: 'RATE_LIMITED',
+        retryAfterSeconds: 2,
+      );
+      await _enter(tester, 'omar@example.com', 's3cretpass');
+      await _tapLogIn(tester);
+      for (var i = 0; i < 3; i++) {
+        await tester.pump(const Duration(seconds: 1));
+      }
+      expect(find.textContaining('Too many attempts'), findsNothing);
+
+      app.remote.onLogin = (_) async => throw const ServerException(
+        message: 'Too many attempts. Try again later.',
+        statusCode: 429,
+        code: 'RATE_LIMITED',
+      );
+      await _tapLogIn(tester);
+      expect(find.text('Too many attempts. Try again later.'), findsOneWidget);
+    });
+
     testWidgets('a long email wraps at 320dp and 200% text instead of being '
         'cut off', (tester) async {
       useWindow(tester, const Size(320, 640));
@@ -292,4 +317,25 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   });
+
+  // Stage 9: the submit is the shared AppButton; the form fits everywhere.
+  for (final size in overflowSizes) {
+    for (final scale in overflowScales) {
+      testWidgets('fits at $size, text x$scale', (tester) async {
+        useWindow(tester, size);
+        tester.platformDispatcher.textScaleFactorTestValue = scale;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        await pumpLogin(tester);
+        expect(tester.takeException(), isNull);
+        expect(find.widgetWithText(FilledButton, 'Log in'), findsOneWidget);
+        // The Sign up link stays centred when it wraps (009 self-check).
+        expect(
+          tester
+              .widget<Text>(find.text("Don't have an account? Sign up"))
+              .textAlign,
+          TextAlign.center,
+        );
+      });
+    }
+  }
 }

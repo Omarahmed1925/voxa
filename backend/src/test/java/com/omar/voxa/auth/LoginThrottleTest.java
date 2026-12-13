@@ -19,7 +19,7 @@ import org.junit.jupiter.api.Test;
 class LoginThrottleTest {
 
     static final AuthRateLimitProperties DEFAULTS = new AuthRateLimitProperties(5, Duration.ofMinutes(15),
-            Duration.ofMinutes(15), 20, Duration.ofMinutes(15), 10_000, 100);
+            Duration.ofMinutes(15), 20, Duration.ofMinutes(15), 10_000, 100, 4, 10, 20);
 
     private final MutableClock clock = new MutableClock(Instant.parse("2026-12-05T10:00:00Z"));
     private final IpRateLimiter limiter = new IpRateLimiter(DEFAULTS, clock);
@@ -46,10 +46,39 @@ class LoginThrottleTest {
                 .isNotEqualTo(LoginThrottle.emailKey("secret-two-secret-two-secret-two-0"));
     }
 
+    /** Stage 9: the lockout source is the finest bucket (an IPv4 address, or an IPv6 /64). */
+    @Test
+    void theLockoutSourceIsTheIpv4AddressOrTheIpv6Slash64() {
+        assertThat(IpRateLimiter.sourceKey("192.0.2.7")).isEqualTo("v4:192.0.2.7");
+        assertThat(IpRateLimiter.sourceKey("::ffff:192.0.2.7")).isEqualTo("v4:192.0.2.7");
+        assertThat(IpRateLimiter.sourceKey("2001:db8:1:2::1")).isEqualTo("v6/64:20010db800010002");
+        assertThat(IpRateLimiter.sourceKey("2001:db8:1:2:ffff::9")).isEqualTo("v6/64:20010db800010002");
+        assertThat(IpRateLimiter.sourceKey("2001:db8:1:3::1")).isNotEqualTo(IpRateLimiter.sourceKey("2001:db8:1:2::1"));
+        assertThat(IpRateLimiter.sourceKey(null)).isEqualTo("raw:null");
+    }
+
+    @Test
+    void theNetworkIsTheIpv4Slash24OrTheIpv6Slash48() {
+        assertThat(IpRateLimiter.networkKey("192.0.2.7")).isEqualTo("v4/24:192.0.2");
+        assertThat(IpRateLimiter.networkKey("::ffff:192.0.2.200")).isEqualTo("v4/24:192.0.2");
+        assertThat(IpRateLimiter.networkKey("192.0.3.7")).isNotEqualTo(IpRateLimiter.networkKey("192.0.2.7"));
+        assertThat(IpRateLimiter.networkKey("2001:db8:1:2::1")).isEqualTo("v6/48:20010db80001");
+        assertThat(IpRateLimiter.networkKey("2001:db8:1:ffff::1")).isEqualTo("v6/48:20010db80001");
+        assertThat(IpRateLimiter.networkKey("localhost")).isEqualTo("raw:localhost");
+    }
+
+    @Test
+    void theNetworkLimitMayNotBeBelowThePerSourceLimit() {
+        assertThatThrownBy(() -> new AuthRateLimitProperties(5, Duration.ofMinutes(15), Duration.ofMinutes(15), 20,
+                Duration.ofMinutes(15), 10_000, 100, 4, 4, 20)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new AuthRateLimitProperties(5, Duration.ofMinutes(15), Duration.ofMinutes(15), 20,
+                Duration.ofMinutes(15), 10_000, 100, 4, 10, 4)).isInstanceOf(IllegalArgumentException.class);
+    }
+
     @Test
     void anExpiredWindowIsEvictedBeforeALiveOneWhileTheFullPurgeIsThrottled() {
         IpRateLimiter three = new IpRateLimiter(new AuthRateLimitProperties(5, Duration.ofMinutes(15),
-                Duration.ofMinutes(15), 20, Duration.ofMinutes(15), 3, 100), clock);
+                Duration.ofMinutes(15), 20, Duration.ofMinutes(15), 3, 100, 4, 10, 20), clock);
         for (int i = 0; i < 3; i++) {
             three.attempt("10.0.0.1"); // A: 3 attempts, expires at 10:15
         }
@@ -152,7 +181,7 @@ class LoginThrottleTest {
     @Test
     void whenFullTheFewestAttemptsGoFirstNeverAWindowAtItsLimit() {
         IpRateLimiter small = new IpRateLimiter(new AuthRateLimitProperties(5, Duration.ofMinutes(15),
-                Duration.ofMinutes(15), 3, Duration.ofMinutes(15), 10, 100), clock);
+                Duration.ofMinutes(15), 3, Duration.ofMinutes(15), 10, 100, 4, 10, 20), clock);
         for (int i = 0; i < 3; i++) {
             small.attempt("10.0.0.1"); // at its limit
         }
@@ -168,7 +197,7 @@ class LoginThrottleTest {
     @Test
     void aBrandNewAddressIsNeverRefusedEvenWhenEveryWindowIsAtItsLimit() {
         IpRateLimiter small = new IpRateLimiter(new AuthRateLimitProperties(5, Duration.ofMinutes(15),
-                Duration.ofMinutes(15), 1, Duration.ofMinutes(15), 10, 100), clock);
+                Duration.ofMinutes(15), 1, Duration.ofMinutes(15), 10, 100, 4, 10, 20), clock);
         for (int i = 0; i < 10; i++) {
             small.attempt("10.0.0." + i); // each at its limit (1)
         }
@@ -181,7 +210,7 @@ class LoginThrottleTest {
     @Test
     void oneSlash48HoldsAtMost64Slash64WindowsAndARefusingSlash48CountsNothingElse() {
         IpRateLimiter limiter48 = new IpRateLimiter(new AuthRateLimitProperties(5, Duration.ofMinutes(15),
-                Duration.ofMinutes(15), 20, Duration.ofMinutes(15), 10_000, 100), clock);
+                Duration.ofMinutes(15), 20, Duration.ofMinutes(15), 10_000, 100, 4, 10, 20), clock);
         for (int net = 0; net < 90; net++) {
             limiter48.attempt("2001:db8:5:" + Integer.toHexString(net) + "::1");
         }

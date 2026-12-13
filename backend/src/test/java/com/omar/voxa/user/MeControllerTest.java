@@ -1,5 +1,7 @@
 package com.omar.voxa.user;
 
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -7,6 +9,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.omar.voxa.auth.ClientIpResolver;
 import com.omar.voxa.common.error.TokenInvalidException;
 import com.omar.voxa.common.error.TokenKind;
 import com.omar.voxa.security.JwtProperties;
@@ -31,7 +34,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
 @WebMvcTest(controllers = MeController.class, excludeAutoConfiguration = UserDetailsServiceAutoConfiguration.class)
-@Import(SecurityTestConfig.class)
+@Import({SecurityTestConfig.class, ClientIpResolver.class})
 @TestPropertySource(properties = TestSecrets.JWT_SECRET_PROPERTY)
 class MeControllerTest {
 
@@ -137,7 +140,7 @@ class MeControllerTest {
         deleteMe("{\"password\":\"s3cretpass\"}")
                 .andExpect(status().isNoContent())
                 .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.content().string(""));
-        org.mockito.Mockito.verify(accountDeletionService).delete(USER_ID, "s3cretpass");
+        org.mockito.Mockito.verify(accountDeletionService).delete(eq(USER_ID), eq("s3cretpass"), anyString());
     }
 
     @Test
@@ -148,7 +151,7 @@ class MeControllerTest {
         verifyNoInteractions(accountDeletionService);
 
         org.mockito.Mockito.doThrow(new com.omar.voxa.common.error.PasswordIncorrectException())
-                .when(accountDeletionService).delete(USER_ID, "wrong-pass");
+                .when(accountDeletionService).delete(eq(USER_ID), eq("wrong-pass"), anyString());
         deleteMe("{\"password\":\"wrong-pass\"}")
                 .andExpect(status().isForbidden())
                 .andExpect(header().doesNotExist(HttpHeaders.WWW_AUTHENTICATE))
@@ -156,7 +159,7 @@ class MeControllerTest {
                 .andExpect(jsonPath("$.message").value("The password is incorrect."));
 
         org.mockito.Mockito.doThrow(new com.omar.voxa.common.error.RateLimitedException(Duration.ofSeconds(899)))
-                .when(accountDeletionService).delete(USER_ID, "locked-pass");
+                .when(accountDeletionService).delete(eq(USER_ID), eq("locked-pass"), anyString());
         deleteMe("{\"password\":\"locked-pass\"}")
                 .andExpect(status().isTooManyRequests())
                 .andExpect(header().string(HttpHeaders.RETRY_AFTER, "899"))

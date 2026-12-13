@@ -48,6 +48,32 @@ void main() {
         });
       }
 
+      test('stream countdown (disabled Retry) uses muted ink, which passes; '
+          'the 38% disabled ink it replaced does not', () {
+        for (final surface in surfaces.values) {
+          expect(
+            contrast(s.onSurfaceVariant, surface),
+            greaterThanOrEqualTo(text),
+          );
+        }
+        final disabled = Color.alphaBlend(
+          s.onSurface.withValues(alpha: 0.38),
+          s.surface,
+        );
+        expect(contrast(disabled, s.surface), lessThan(text));
+      });
+
+      test('destructive confirm verb: a solid fill with readable text', () {
+        final (fill, ink) = name == 'dark'
+            ? (s.errorContainer, s.onErrorContainer)
+            : (s.error, s.onError);
+        expect(contrast(ink, fill), greaterThanOrEqualTo(text));
+        // Dark: the fill is the deep container, not the pale error role.
+        if (name == 'dark') {
+          expect(fill.computeLuminance(), lessThan(s.error.computeLuminance()));
+        }
+      });
+
       test('text on filled roles', () {
         expect(contrast(s.onPrimary, s.primary), greaterThanOrEqualTo(text));
         expect(

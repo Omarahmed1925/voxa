@@ -9,12 +9,12 @@ import 'package:voxa/core/router/app_routes.dart';
 import 'package:voxa/core/theme/app_spacing.dart';
 import 'package:voxa/core/validation/auth_validators.dart';
 import 'package:voxa/presentation/providers/register_view_model.dart';
+import 'package:voxa/widgets/app_button.dart';
 import 'package:voxa/widgets/app_text_field.dart';
 import 'package:voxa/widgets/auth_form_layout.dart';
 import 'package:voxa/widgets/auth_header.dart';
 import 'package:voxa/widgets/form_error_banner.dart';
 import 'package:voxa/widgets/password_field.dart';
-import 'package:voxa/widgets/submit_button.dart';
 
 class RegisterScreen extends ConsumerStatefulWidget {
   const RegisterScreen({super.key});
@@ -119,7 +119,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
           onFieldSubmitted: (_) => _submit(),
         ),
         const SizedBox(height: AppSpacing.section),
-        SubmitButton(
+        AppButton.primary(
           label: 'Create account',
           loading: loading,
           onPressed: waiting ? null : _submit,
@@ -127,7 +127,11 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
         const SizedBox(height: AppSpacing.small),
         TextButton(
           onPressed: loading ? null : () => context.go(AppRoutes.login),
-          child: const Text('Already have an account? Log in'),
+          // Centred when it wraps at large text, like the title above it.
+          child: const Text(
+            'Already have an account? Log in',
+            textAlign: TextAlign.center,
+          ),
         ),
       ],
     );
