@@ -1,192 +1,188 @@
-# Flutter coding style (as built and reviewed in Voxa)
+# Flutter coding style
 
-The conventions the Voxa mobile app (`mobile/`) follows, written as rules for the next Flutter project.
-Every rule here passed 10 rounds of code, performance, security and UI review. Each one points to
-a real file, so you can copy the pattern.
+These conventions are for production Flutter apps that talk to a backend API. They passed
+repeated code, performance, security, UX and UI reviews. Replace `app` with your package name.
 
-Stack: Flutter stable, Dart 3 (`sdk: ^3.14.0`), Riverpod 3 (`flutter_riverpod`), go_router, dio,
-`flutter_secure_storage`. Material comes from `package:material_ui/material_ui.dart`.
+Default stack: Flutter stable, Dart 3, Riverpod, go_router, dio, flutter_secure_storage.
 
 ---
 
-## 1. Project structure (Clean Architecture, MVVM)
+## 1. Structure: Clean Architecture + MVVM
 
 ```
 lib/
-  main.dart, app.dart        entry point (release-config guard) and MaterialApp.router
-  core/                      cross-cutting, no feature logic
-    auth/ config/ di/ error/ router/ storage/ theme/ util/ validation/
-  domain/                    pure Dart: no Flutter, no dio, no JSON
-    models/  repositories/ (abstract)  use_cases/  voice/ (ports)
-  data/                      talks to the outside world
-    api/ (dio, interceptors, endpoints, SSE parser)  data_sources/ (interface + _impl)
-    dto/  mappers/  repositories/ (_impl)  images/  voice/ (plugin adapters)
+  main.dart, app.dart     entry point (config guard) and MaterialApp.router
+  core/                   cross-cutting only: auth/ config/ di/ error/ router/ storage/ theme/ util/ validation/
+  domain/                 pure Dart (no Flutter, no dio, no JSON)
+    models/  repositories/ (abstract)  use_cases/  <ports for device services>
+  data/
+    api/ (dio factory, interceptors, endpoints, stream parsers)
+    data_sources/ (interface + _impl)  dto/  mappers/  repositories/ (_impl)  <plugin adapters>
   presentation/
-    providers/ (view models)  screens/  <feature>/ (screen-specific widgets)
-  widgets/                   every widget reused by 2+ screens (AppButton, AppToast, StateView...)
-  dev/                       specimen and demo entry points; never imported by main.dart (a test enforces it)
+    providers/ (view models)  screens/  <feature>/ (widgets used by one feature)
+  widgets/                every widget used by 2+ screens
+  dev/                    specimen and demo entry points; never imported by main.dart (test it)
 ```
 
-**Call chain:** Screen → ViewModel (Notifier) → UseCase → Repo (abstract, domain) → RepoImpl →
-RemoteDataSource (interface) → DataSourceImpl → `WebServices` (dio) → backend.
+**Call chain:** Screen → ViewModel → UseCase → Repo (abstract) → RepoImpl → RemoteDataSource
+(interface) → DataSourceImpl → API client → backend.
 
-- **Domain is pure.** Models are immutable classes with `const` constructors. Repositories are
-  `abstract class` with doc comments that say which `AppException` codes they throw
-  (`domain/repositories/conversation_repo.dart`).
-- **Each use case is one class with one `invoke` method** and named, required dependencies
-  (`domain/use_cases/agree_to_ai_use_case.dart`). Keep them even when they only delegate: they are
-  the seam the view models depend on.
-- **A data source always has an interface plus an `_impl` file.** Tests replace the interface with
-  a fake (`test/helpers/fakes.dart`), never with a mocking library.
-- **The app never talks to the AI provider directly.** Only the backend holds keys and model IDs.
-  `test/dev/no_ai_provider_test.dart` scans `lib/`, `android/`, `ios/` and `web/` for provider
-  hosts, model IDs and key patterns.
+- **Domain is pure:** immutable models with `const` constructors. Repositories are abstract classes
+  whose doc comments say which failures they throw.
+- **One use case = one class with one `invoke`** and named required dependencies. Keep it even when
+  it only delegates: it is the seam view models depend on and tests replace.
+- **Every data source has an interface and an `_impl`.** Tests swap in hand-written fakes.
+- **Plugins sit behind ports.** Speech, TTS, permissions and preferences get a domain interface
+  with an adapter in `data/`, so view models never import a plugin.
+- **The client never calls paid third-party APIs directly.** Keys and model IDs stay on the server,
+  and a test scans `lib/` and the native folders for provider hosts and key patterns.
 
 ## 2. Naming
 
-| Thing | Pattern | Example |
-|---|---|---|
-| Files | `snake_case.dart`, one public type per file | `conversation_repo_impl.dart` |
-| Repos | `XRepo` / `XRepoImpl` | `ChatRepo`, `ChatRepoImpl` |
-| Data sources | `XRemoteDataSource` / `XRemoteDataSourceImpl` | |
-| DTOs | `XDto`, `XRequestDto`, `XResponseDto` | `RenameConversationRequestDto` |
-| Mappers | `extension XMapper on XDto { X toX() }` | `ConversationMapper` |
-| Use cases | `VerbNounUseCase` with `invoke(...)` | `ListConversationsUseCase` |
-| View models | `XViewModel extends (Async)Notifier<XState>`, provider `xProvider` | `ConversationsViewModel` |
-| Providers | `lowerCamel` + `Provider` suffix, all declared in `core/di/providers.dart` | `chatRepoProvider` |
-| Shared widgets | `App` prefix | `AppButton`, `AppDialog`, `AppToast` |
-| Tokens | `abstract final class AppX` with `static const` | `AppSpacing.lg` |
-| Routes | constants plus path builders in `AppRoutes`; route strings appear only there | `AppRoutes.chatPath(id)` |
+| Thing | Pattern |
+|---|---|
+| Files | `snake_case.dart`, one public type per file |
+| Repos | `XRepo` / `XRepoImpl` |
+| Data sources | `XRemoteDataSource` / `XRemoteDataSourceImpl` |
+| DTOs | `XDto`, `XRequestDto`, `XResponseDto` |
+| Mappers | `extension XMapper on XDto { X toX() }` |
+| Use cases | `VerbNounUseCase` with `invoke(...)` |
+| View models | `XViewModel extends (Async)Notifier<XState>`, exposed as `xProvider` |
+| Providers | lowerCamel plus a `Provider` suffix, all in `core/di/providers.dart` |
+| Shared widgets | an app prefix: `AppButton`, `AppDialog`, `AppToast` |
+| Tokens | `abstract final class AppSpacing { static const double lg = 16; }` |
+| Routes | constants plus path builders in one `AppRoutes` class; route strings appear nowhere else |
 
-## 3. Lint and format (`analysis_options.yaml`)
+## 3. Lint and format
 
-`flutter_lints` plus: `always_use_package_imports`, `prefer_single_quotes`, `prefer_final_locals`,
-`prefer_const_constructors`, `unawaited_futures`.
+`analysis_options.yaml`: `flutter_lints` plus these rules:
 
-- The CI gate and pre-commit check is `dart format --set-exit-if-changed . && flutter analyze --fatal-infos && flutter test`.
-- Imports are always `package:voxa/...`, never relative (tests may import `../helpers/...`).
-- Use `unawaited(...)` explicitly for fire-and-forget calls. A future without `await` and without
-  `unawaited` fails analysis.
+```yaml
+linter:
+  rules:
+    always_use_package_imports: true
+    prefer_single_quotes: true
+    prefer_final_locals: true
+    prefer_const_constructors: true
+    unawaited_futures: true
+```
+
+- The gate, locally and in CI: `dart format --set-exit-if-changed . && flutter analyze --fatal-infos && flutter test`.
+- Use package imports everywhere in `lib/`; tests may import their own helpers relatively.
+- Fire-and-forget calls need an explicit `unawaited(...)`.
 
 ## 4. Dart style
 
-- **Sealed classes for closed sets of outcomes and failures,** handled with exhaustive `switch`
-  expressions. Examples: `sealed class AppException` (`core/error/app_exception.dart`) and
-  `sealed class MutationResult` with `MutationDone / Gone / Invalid / Failed / Skipped`
-  (`presentation/providers/conversations_view_model.dart`). The screen switches on the result and
-  picks a toast or a field error.
-- **Hand-written immutable state:** `final` fields, a `const` constructor, and a `copyWith`.
-  Derived values are getters (`bool get pagedThrough`). No code generation (no freezed, no
-  json_serializable).
-- **DTOs have nullable fields. Mappers validate** and throw `ServerException.invalidResponse()`
-  when a required field is missing or a date doesn't parse. Domain models are non-null.
-- **Collection literals with `for` / `if`** for merges and dedupe:
-  `[...s.items, for (final c in page.items) if (known.add(c.id)) c]`.
-- **Short members use the arrow syntax.** Delegating methods are one-liners.
-- **Doc comments (`///`) explain *why* and the contract** (what is thrown, what is never logged,
-  which spec item it implements), not what the code obviously does. Reference spec ids
-  (`spec 010 AC5`) and design sections (`ui-system.md §4A`) where they explain a choice.
+- **Use sealed classes for closed sets** (failures, mutation outcomes, stream events) and handle
+  them with exhaustive `switch` expressions. A view-model method returns a sealed result
+  (`Done / Gone / Invalid / Failed / Skipped`), and the screen maps it to a toast or a field error.
+- **Hand-write immutable state:** final fields, a const constructor, `copyWith`, and getters for
+  derived values. Avoid code generation unless the model count justifies it.
+- **DTO fields are nullable; mappers validate.** A missing field or a bad date throws an
+  `invalidResponse` failure. Domain models are non-null.
+- **Merge and dedupe with collection `for` / `if`:**
+  `[...old, for (final x in page) if (seen.add(x.id)) x]`.
+- **Use arrow syntax for one-line members and delegations.**
+- **Doc comments (`///`) explain the contract and the why:** what is thrown, what must never be
+  logged, which requirement a choice serves. Don't narrate the obvious.
 
 ## 5. Errors
 
-- **Translate once, below the repositories.** `apiCall()` (`data/api/api_call.dart`) wraps every
-  dio call, and `ErrorInterceptor` maps a `DioException` into an `AppException`. Layers above only
-  ever see `AppException` subtypes: `ServerException`, `NetworkException`, and so on.
-- **`message` is always safe to show** (human copy, never "Error 500" or "backend").
-  **`toString()` never includes `message`:** it reaches device logs through dio's `LogInterceptor`,
-  and a backend message may echo user input.
-- **Branch on the backend error `code`, never on message text** (`ApiErrorCodes`). Structured extras
-  live on the exception: `retryAfterSeconds`, `resetsAt`, `limitKind`.
+- **Translate once, below the repositories.** One `apiCall()` wrapper plus an error interceptor
+  map transport errors into a sealed `AppException` hierarchy (`ServerException`,
+  `NetworkException`, …). Nothing above the data layer sees dio types.
+- **`message` is always human and safe to display.** Never show status codes or "backend".
+- **`toString()` never includes `message`.** HTTP log interceptors print exceptions, and server
+  messages can echo user input. Print the type and status only.
+- **Branch on a server error `code`, never on message text.** Structured extras (retry-after,
+  reset time, limit kind) are typed fields on the exception.
 
-## 6. State management (Riverpod 3)
+## 6. State (Riverpod)
 
-- **One `AsyncNotifier` per screen-level feature.** `build()` loads the first data. Mutations are
-  methods that return a typed result for the screen to present.
-- **Guard every async continuation** with `if (!ref.mounted) return;`, plus a generation counter
-  when a refresh can overlap with an older request (`_generation` in `ConversationsViewModel`).
-  A stale page must never be appended to fresh data.
-- **Optimistic updates roll back on failure**, and a duplicate in-flight action returns `Skipped`
+- **One `AsyncNotifier` per screen-level feature.** `build()` loads the first data; mutations are
+  methods returning typed results.
+- **Guard every await** with `if (!ref.mounted) return;`. When refreshes can overlap, add a
+  generation counter so a stale response never overwrites or appends to newer data.
+- **Make updates optimistic with rollback.** A duplicate in-flight action returns `Skipped`
   instead of firing twice.
-- **Refresh keeps the data on screen.** Pull-to-refresh keeps the rows and returns `false` on
-  failure (the screen shows a toast). Only "Retry" after a full-screen error goes back to the
-  skeleton.
-- **Watch narrowly.** High-frequency state (speech partials, streams, timers) is read with
-  `ref.watch(p.select((v) => (v.phase, v.unavailable)))`. Job 005 was reworked because a whole
-  screen rebuilt on every partial transcript. Put animated pieces in their own widget with a
-  `RepaintBoundary`.
-- **DI lives only in `core/di/providers.dart`.** Plain `Provider`s wire data source → repo → use
-  case with `ref.watch`. Time comes from `clockProvider`, so tests fix the clock.
+- **Refresh keeps the data visible:** pull-to-refresh failure leaves the rows and shows a toast.
+  Only a full-screen error's Retry goes back to the skeleton.
+- **Watch narrowly.** High-frequency state (stream chunks, partial speech results, timers) is
+  watched with `select` on the fields a widget needs, never whole. Isolate animated pieces in their
+  own widget with a `RepaintBoundary`.
+- **All wiring lives in one DI file.** Inject time through a `clockProvider` so tests can fix it.
 
-## 7. Networking
+## 7. Networking and storage
 
-- `dio` with interceptors: `AuthInterceptor` (bearer token, single-flight refresh through a separate
-  `refreshDio`, session-expired event), `ErrorInterceptor`, and `StreamErrorBodyInterceptor`
-  (reads error bodies of streamed responses).
-- **Streaming uses SSE** through `data/api/sse_parser.dart`, which emits typed `ChatStreamEvent`s.
-  Each send carries a `clientMessageId` (`core/util/client_message_id.dart`), so retries are idempotent.
-- **Tokens:** `flutter_secure_storage` behind a `TokenStorage` interface, plus an in-memory cache
-  (`CachedTokenStorage`). The Android backup rules exclude them.
-- **Release config guard:** `core/config/release_config.dart` checks the `--dart-define` URLs.
-  Release builds refuse non-https URLs and show `ReleaseConfigErrorApp` instead of starting.
-  `tool/check_manifest.dart` asserts the release manifest.
+- **dio interceptors:**
+  - **auth:** adds the bearer token and does a single-flight refresh on a separate client;
+    refresh failure emits a session-expired event;
+  - **error mapping;**
+  - **error bodies on streamed responses.**
+- **Streaming (SSE or chunked)** goes through a small parser that emits typed events. Every send
+  carries a client-generated id so retries are idempotent.
+- **Tokens** live in secure storage behind an interface, with an in-memory cache. Exclude secure
+  storage from platform backups.
+- **Release config guard:** base URLs come from `--dart-define`. A release build refuses non-https
+  or missing URLs and shows a config-error screen instead of starting. A tool or test asserts the
+  release manifest (permissions, cleartext, queries).
 
 ## 8. Widgets and screens
 
-- **Use widget classes, not helper methods that return widgets.** Split a screen into private
-  `_Section` widgets in the same file. Anything used by 2+ screens moves to `lib/widgets/`.
-- **No literals in widgets:** colors come from `Theme.of(context).colorScheme` or the
-  `StatusColors`/`ToastColors` extensions; text styles from `TextTheme` roles (variants via
-  `copyWith(color:)`); sizes from `AppSpacing`/`AppRadius`/`AppSizes`/`AppElevation`; durations and
-  curves from `AppMotion`. Reviewers treat a hard-coded value as a blocking finding.
-- **One state switcher:** `AsyncStateSwitcher` shows nothing for 200 ms, then a skeleton, then data,
-  `StateView.empty` or `StateView.error`. There are no page-level spinners and no raw `SnackBar`s:
-  feedback goes through `AppToast`.
-- **Accessibility is part of the widget:** `Semantics` labels, custom semantics actions for
-  row menus, announcements (polite for success, assertive for errors), 48dp targets,
-  `AppMotion.reduced(context)` respected.
-- **Responsive by constraints:** `WidthClass` breakpoints (compact < 600, medium < 840, expanded),
-  content capped at 680 (forms at 480), `MediaQuery.sizeOf`/`textScalerOf` rather than `.of`.
-- **Navigation** uses `context.go/push(AppRoutes.x)` only. Redirects (auth, AI consent) live in
-  `core/router/app_router.dart`.
+- **Use widget classes, not methods that return widgets.** Split screens into private widgets in
+  the same file, and promote anything used twice to `lib/widgets/`.
+- **No literals in widgets:**
+  - colors from `colorScheme` or `ThemeExtension`s;
+  - text from `TextTheme` roles (`copyWith(color:)` for variants);
+  - spacing, radius, sizes and elevation from token classes;
+  - durations and curves from a motion extension.
+
+  Treat a hard-coded value as a defect.
+- **One async state switcher per screen:** a short delay, then a skeleton, then the data, the empty
+  state or the error state. No page-level spinners and no raw SnackBars; feedback goes through one
+  toast component.
+- **Accessibility lives in the widget:**
+  - semantics labels, plus custom semantics actions for gesture-only actions;
+  - live-region announcements (polite for success, assertive for errors);
+  - targets of at least 48dp;
+  - reduced motion respected.
+- **Lay out by constraints, not devices.** Use width classes (compact < 600, medium < 840,
+  expanded), cap content width on large screens, and use `MediaQuery.sizeOf`/`textScalerOf`
+  instead of `MediaQuery.of`.
+- **Navigation goes through `AppRoutes` only.** Guards (auth, consent, onboarding) are redirects in
+  the router.
 
 ## 9. Testing
 
-- **Layout mirrors `lib/`:** `test/core`, `test/data`, `test/domain`, `test/presentation`,
-  `test/widgets`, plus `test/logging`, `test/release` and `test/dev` for cross-cutting guards.
-- **Fakes, not mocks:** `test/helpers/fakes.dart` and `*_fakes.dart` implement the data-source
-  interfaces with in-memory behaviour and failure switches. Harnesses (`app_harness.dart`,
-  `widget_harness.dart`) pump real view models with `ProviderContainer(overrides: [...])`.
-- **Pump helpers take a test matrix:** `pumpHome(tester, textScale: 2.0, dark: true,
-  reduceMotion: true)`. Overflow tests run at 320 and 1280 dp, text 1.0 and 2.0, light and dark.
-- **Guard tests encode the rules:**
-  - palette contrast (`app_palette_contrast_test.dart`);
-  - the app never names the AI provider;
-  - `main.dart` never imports `dev/`;
+- **Mirror `lib/`** under `test/`, plus folders for cross-cutting guards (`logging/`, `release/`, `dev/`).
+- **Use fakes, not mocks.** Hand-written fakes implement the data-source interfaces, with
+  in-memory behaviour and failure switches. Harnesses pump real view models with
+  `ProviderContainer(overrides: [...])`.
+- **Pump helpers take a matrix:** `pumpScreen(tester, textScale: 2.0, dark: true, reduceMotion: true)`.
+  Overflow tests cover 320 and 1280 dp, text 1.0 and 2.0, light and dark.
+- **Encode rules as guard tests:**
+  - theme contrast (AA) in both themes;
+  - no third-party provider keys or hosts in the client;
+  - dev entry points not imported by `main.dart`;
   - release config and manifest;
-  - log capture (`test/logging/*`), which plants sentinel strings and asserts they never appear in
-    the debug logs.
-- **Each test proves the behaviour, not the mock.** A test that would still pass without the fix
-  is a defect: jobs 004 and 007 were reworked for exactly that.
+  - log capture: plant sentinel strings and assert they never appear in debug logs.
+- **A test must fail without the fix.** If it passes against a mock that skips the real path, it
+  proves nothing.
 
-## 10. Packages policy
+## 10. Packages
 
-- Prefer the SDK and flutter.dev packages. Every added package is justified in `DESIGN_SYSTEM.md`
-  §10 or the pubspec comment: why it's needed, its publisher, its transitive dependencies and its
-  permissions.
-- Fonts are bundled assets with their OFL licence registered in `LicenseRegistry`, not
-  `google_fonts` at runtime.
-- Pin with `^` and commit `pubspec.lock`. Re-check plugin versions that raise `compileSdk`
-  (`permission_handler` 13 needs 37) before a release.
+- Prefer the SDK and first-party (flutter.dev / dart.dev) packages. Justify every addition: why it's
+  needed, its publisher, its transitive dependencies and its permissions.
+- Bundle fonts as assets and register their licences with `LicenseRegistry`; don't fetch fonts at
+  runtime.
+- Use `^` constraints and commit the lockfile. Before a release, re-check plugins that raise
+  `compileSdk` or the minimum OS.
 
-## 11. Backend companion conventions (Spring Boot, `backend/`)
+## 11. Backend contract the app relies on
 
-The Flutter app is only as safe as its API. These held across all jobs:
-
-- **Package by feature** (`auth`, `conversation`, `message`, `image`, `usage`, `report`, `consent`,
-  ...) plus `common`, `config` and `security`.
-- **Flyway migrations** `V<n>__name.sql` are never edited after merge, because checksums are
-  checked. Every table is tested on real Postgres (Testcontainers) from the first migration.
-- **One error body shape** `{code, message}`, and the client branches on `code`. Foreign ids get
-  404, not 403.
-- **No content, PII, tokens or keys in logs,** proven by real-stack log-capture tests.
-- **`docs/openapi.yaml` is kept in sync** by `OpenApiSyncTest` against the live `/v3/api-docs`.
+- One error body shape, `{code, message}`; the client branches on `code`.
+- Return 404 (not 403) for resources owned by someone else.
+- Cursor or page pagination with `hasNext`; the client dedupes by id.
+- Idempotency keys on writes the client may retry.
+- No content, PII, tokens or keys in logs, proven by real-stack log-capture tests.
+- An OpenAPI document kept in sync by a test against the live spec.

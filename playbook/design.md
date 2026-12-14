@@ -1,113 +1,29 @@
-# Design playbook: how Voxa's UI was designed and verified
+# Design playbook
 
-This file has two parts. The design system Voxa shipped (the source of truth stays
-`mobile/DESIGN_SYSTEM.md`, which the owner approved on 2026-12-06), and the design *process* lessons
-from 10 jobs, for the next app. Method references: `.claude/skills/flutter/ui-system.md` and
-`visual-review.md`.
-
----
-
-## Part A: the Voxa design system in one page
-
-### Identity: "spoken ink"
-The app turns speech into words you can come back to, so it reads like a well-set transcript page.
-It uses warm paper, near-black ink, and **one ultramarine accent** that marks only what you can act on.
-- **Typography carries the personality.** An editorial serif (Instrument Serif) for screen titles,
-  dialog titles and empty-state lines only, never below 24. A clean grotesk (Instrument Sans) for
-  everything that works: rows, labels, buttons, body text.
-- **Tone, not decoration.** No card per row, no gradients, no decorative icons. Borders only on input
-  fields. A shadow only on surfaces that float (toast, menu, FAB). Rows are separated by space.
-- **Calm states.** Skeletons for loading. Empty and error states have one icon, one serif line and
-  one next step. Copy is in sentence case, with no exclamation marks and no "we".
-
-### Color
-| Role | Light | Dark |
-|---|---|---|
-| surface (paper / graphite) | `#F8F6F1` | `#141311` |
-| onSurface (ink) | `#1B1A17` | `#ECE8E1` |
-| onSurfaceVariant (secondary text) | `#59554E` | `#B7B1A7` |
-| primary (accent) / onPrimary | `#2B35C8` / `#FFFFFF` | `#B4B9FF` / `#151A63` |
-| primaryContainer (selection) | `#E1E2FB` | `#2C34A6` |
-| error / errorContainer | `#B3261E` / `#F9DEDA` | `#FFB4AB` / `#93000A` |
-
-- Layered surfaces use the M3 `surfaceContainer*` roles. Never use ad-hoc greys.
-- **The dark theme is designed, not inverted:** graphite instead of inverted paper, a lighter
-  periwinkle accent with dark text on it, and lower-chroma containers.
-- `StatusColors` (success, info, warning, danger) each have color, onColor, container and onContainer.
-  `ToastColors` style the "ink" toast on `inverseSurface`.
-- **Contrast is enforced by a test:** AA (4.5:1) for every text pair, 3:1 for icons and field borders,
-  in both themes and on both toast surfaces.
-
-### Type scale (TextTheme roles only)
-- Display 56/44/36 and headline 32/28/24 use the serif at 400. The app-bar title is headlineSmall.
-- Title 20/16/14 at 600, body 16/14/12 at 400, and label 14/12/11 at 600/500/500 use the sans.
-- No light weights. A variant is `role.copyWith(color: …)`, never a new `TextStyle`.
-
-### Space, shape, elevation, motion
-- **Spacing** on a 4dp grid: 4, 8, 12, 16, 24, 32, 48. Screen inset is 16 on lists and 24 on forms.
-- **Radius:** 8 for small pieces, **12 for buttons, fields, toasts and menus**, 16 for dialogs and the
-  FAB, 28 for sheets. Rows have no radius.
-- **Elevation:** 0 / 1 (FAB) / 3 (toasts, menus) / 6. Dialogs are flat on `surfaceContainerHigh`
-  over a 32% scrim. No surface tint.
-- **Sizes:** touch target ≥ 48, button 48 high, row ≥ 56, content max width 680, form max 480,
-  toast max 480 and min 56.
-- **Motion:** 150 / 250 / 400 ms with M3 easing. A 200 ms loading delay, a 1.6 s shimmer, and a
-  toast dwell of 4 s (7 s with an action). One shared-axis page transition, one fade for state
-  changes, no staggered entrances. Haptics only on destructive confirm. With reduced motion,
-  everything resolves to zero or a plain fade.
-- **Icons:** Material Outlined only, 24dp (20 in buttons), never decorative. The empty-state mark
-  is a waveform (`graphic_eq_outlined`).
-
-### Components (`lib/widgets/`)
-- **`AppButton`** has primary (filled accent), secondary (neutral tonal), tertiary (text) and
-  destructive variants. While loading it keeps its width and shows a spinner inside.
-- **`AppToast`**:
-  - one neutral ink toast at the top, below the safe area;
-  - status shows only by icon color, and errors get a tinted surface;
-  - the same height with or without an action, and only one toast at a time;
-  - swipe up to dismiss;
-  - at 1.3× text and above, the action moves under the message.
-- **`AppDialog`** (confirm, destructive, input) uses a serif title and one message. "Cancel" is
-  leading, and the trailing action is a specific verb ("Delete", not "OK"). Input dialogs validate
-  on submit, then live.
-- **`AppListRow`** is a one-line title with muted meta on the trailing side and an optional
-  "More options". At ≥ 1.3× text the meta stacks under the title.
-- **Skeletons** (`AppSkeleton`) have the same anatomy as the real rows.
-- **`StateView.empty/.error`, `AsyncStateSwitcher`, `PaginatedListFooter`** design every
-  non-happy path.
-- **Voice:** `MicButton` shares the composer's 56dp action slot with Send (the mic while the field
-  is empty, Send once there is text). A ring pulses to 68dp while listening. `VoiceStatusPanel`
-  shows the live transcript (4 lines, then it scrolls).
-
-### Navigation
-- Home is one list with an extended "New chat" FAB that shrinks on scroll. While the list is empty,
-  the FAB is hidden and the empty state's filled "New chat" is the only action, so there is never
-  a duplicate.
-- Account actions live in the app bar's account menu.
-- Row actions are reachable three ways: touch-and-hold, a visible "More options" button and
-  semantics actions. Swipe is only a shortcut that opens the delete confirmation.
+A reusable method for designing and verifying mobile app UI. Each project defines its own
+*identity* in a per-app `DESIGN_SYSTEM.md`. This file covers the structure that document needs,
+the rules every app follows, and the process that keeps design rework near zero.
 
 ---
 
-## Part B: design process lessons (use these on the next app)
+## 1. Process
 
-### 1. Gate the direction before building screens (job 003)
-Job 003 started as "use the existing theme" and was re-specced mid-build into a design-foundation job.
-What then worked:
-1. A **design-researcher** collects references: comparable apps, platform guidance, patterns.
-2. A **direction document** with 2–3 options: accent, type pairing, toast style, empty-state approach.
-   **The owner picks.** Record the decisions at the top of `DESIGN_SYSTEM.md`.
-3. A **specimen screen** (`lib/dev/main_specimen.dart`, a separate entry point that is never
-   routed) shows every component in every state, light and dark, at 1× and 2× text. The owner
-   reviews it before any feature screen is built.
-4. Only then are feature screens built on the tokens. After this gate, no later job (004–010)
-   needed design rework.
+### 1.1 Gate the direction before building screens
+1. **Research:** comparable apps, platform guidance (Material 3, HIG) and patterns for the app's
+   core task.
+2. **Direction document:** 2–3 options covering accent color, type pairing, feedback (toast) style,
+   empty-state approach and density. **The owner picks.** Record the decisions, with the date, at
+   the top of `DESIGN_SYSTEM.md`.
+3. **Specimen screen:** a separate development entry point, never routed in the real app, showing
+   every component in every state, in light and dark, at 1× and 2× text. The owner reviews it
+   before any feature screen is built.
+4. **Build feature screens only on the tokens.**
 
-Changes to `DESIGN_SYSTEM.md` after approval go back to the owner. Builders write *proposals*
-instead of editing the file. Jobs 005–010 queued proposals for the mic, the voice panel, the
-streaming caret and report states.
+Skipping this gate leads to mid-build re-specs. With it in place, later feature jobs needed no
+design rework. After approval, builders don't change `DESIGN_SYSTEM.md` themselves: they write
+*proposals*, and the owner approves them.
 
-### 2. Every screen answers the 6 questions
+### 1.2 Every screen answers six questions
 1. What is the purpose of this screen?
 2. What should the user notice first?
 3. What is the primary action?
@@ -115,59 +31,141 @@ streaming caret and report states.
 5. Can the user finish the task with minimal friction?
 6. What happens when something goes wrong?
 
-The builder writes the answers in `evidence/README.md`, and reviewers check them against the
-screenshots.
+Write the answers next to the screenshots; reviewers check them.
 
-### 3. Verify with real pixels: the visual loop
-- **Required shots per changed screen:** light, dark and 200% text, plus every state (loading,
-  empty, error, partial, success) and compact vs expanded width where layout changes.
-- **An independent reviewer-ui scores** out of 100: hierarchy, typography, color, spacing,
-  components, usability, accessibility, responsiveness, originality and polish, 10 points each.
-  PASS needs ≥ 85 in development and ≥ 90 for release. Voxa scored 88–93, and 91–92 at release.
-- **These force CHANGES whatever the score:** an AA contrast failure, overflow, a missing state, a
-  page-level spinner, a raw SnackBar, a hard-coded value, or no screenshots.
-- **What the loop caught that code review didn't:**
-  - an error footer showing where loading should be;
-  - the FAB covering centered content at expanded width;
-  - a dialog inset shrinking at 200% text;
-  - icons not scaling;
-  - a 200% text wrap on Create account (job 010).
-- **Each screenshot must show the state its filename claims.** Recapture shots that predate a fix.
-  Stale shots survived into review in job 003.
+### 1.3 Verify with real pixels (the visual loop)
+- **Shots per changed screen:**
+  - light, dark and 200% text;
+  - every state: loading, empty, error, partial, success;
+  - compact and expanded width when the layout changes.
+- **An independent reviewer scores** the shots (rubric below), then the builder fixes, recaptures
+  and repeats, up to 4 iterations. UI is never approved from source code alone.
+- **Each shot must show what its filename claims.** Recapture anything that predates a fix.
 
-### 4. Recurring design defects to design out up front
-| Defect | Jobs | Rule |
-|---|---|---|
-| FAB or banner covering list content | 003, 008 | List bottom padding = FAB or banner height + margin, at every width and text scale |
-| Top toast covering content at 200% text | 005 | Toast max height and position checked in the text-200 shot |
-| Low-contrast secondary text (countdowns, meta) | 006 | Secondary text still needs 4.5:1. The contrast test covers it |
-| Motion literals (`Curves.easeOutCubic`, `Duration(...)`) | 004 | Only `AppMotion` tokens; grep for literals in `presentation/` |
-| Pre-system widgets left behind (`SubmitButton`, `TextStyle` literal) | 002, 003 | Migrate when touched; list the leftovers in `DESIGN_SYSTEM.md` |
-| Long emails and titles overflowing | 008 | Breakable text helper (`breakable_email.dart`); test at 320dp and 2× text |
-| Developer copy in errors ("Check that the backend is running") | 002 | Human copy, one next step, never status codes |
+### 1.4 Scoring rubric (out of 100, 10 points per area)
+Visual hierarchy · Typography · Color consistency · Spacing and alignment · Component quality ·
+Usability · Accessibility · Responsiveness · Visual originality · Overall polish.
 
-### 5. The owner's anti-generic rules
-**Avoid:** excessive gradients, random colors, rounded cards everywhere, cards in cards, unnecessary
-borders and shadows, random spacing, mixed typography, generic dashboard layouts, pill overload,
-decorative icons, excessive animation, misalignment, filler text, placeholder content, clutter.
+- PASS needs ≥ 85 during development and ≥ 90 at release. A development pass below 90 lists what
+  would reach 90.
+- **Any of these forces CHANGES regardless of score:**
+  - an AA contrast failure;
+  - overflow or clipped text;
+  - a missing designed state;
+  - a page-level spinner;
+  - a raw default SnackBar;
+  - a hard-coded color, size or duration;
+  - no real screenshots.
+- Justify each score with evidence (a screenshot name or `file:line`). Never inflate a score to
+  finish.
+
+## 2. Principles
+
+1. **Tokens, not values.** Every color, text style, space, radius, elevation and duration comes
+   from the theme.
+2. **Every state is designed.** Loading, empty, error, partial and success each have a deliberate
+   look.
+3. **One primary action per screen,** obvious within one second.
+4. **Feedback for every action:** pressed, in progress, success, failure, recovery.
+5. **Motion explains, never decorates.** It is short and consistent, never blocks input, and is
+   reduced on request.
+6. **Accessible by construction:** 48dp targets, semantics, AA contrast, 200% text, a designed dark
+   theme.
+7. **Verified with real pixels.**
+
+### Anti-generic rules
+**Avoid:** excessive gradients, random colors, rounded cards everywhere, cards inside cards,
+unnecessary borders and shadows, random spacing, inconsistent typography, generic dashboard layouts,
+pill overload, decorative icons, excessive animation, misalignment, filler text, placeholder
+content, clutter.
 
 **Prioritize:** strong hierarchy, intentional whitespace, professional typography, consistent
-alignment, purposeful color, clear information architecture, a distinctive identity, the right
+alignment, purposeful color, clear information architecture, a distinctive identity, appropriate
 density, natural interactions, polished micro-interactions.
 
-Minimal does not mean empty. Don't copy another app; give each app its own identity document.
+Minimal does not mean empty. Don't copy another app: derive the identity from what the app *does*.
 
-### 6. Accessibility is a design input, not a QA pass
-- 48dp targets, AA contrast in both themes (asserted by a test), and 200% text without overflow
-  (widget tests at 320 and 1280 dp, text 1.0 and 2.0, light and dark).
-- Status is never shown by color alone: every status has an icon and text.
-- Announcements: polite for success, assertive for errors. Reduced motion honored everywhere.
-- Every row action has a visible button and a semantics action, not only a gesture.
+## 3. What a `DESIGN_SYSTEM.md` must define
 
-### 7. Store-facing design items (release job 010)
-- A **persistent in-app privacy-policy link** (Profile and Create account), not only on a one-time
-  consent screen. This was the release's only HIGH finding.
-- An **AI consent screen** that names the provider and says what is sent, shown before any AI
-  request.
-- A **Report** action on AI-generated content that also hides it, with a quiet "reported" notice.
-- A release-config error screen styled like the app (theming it is a follow-up).
+| Section | Contents |
+|---|---|
+| Identity | A 2–4 word concept tied to the product's job, the personality, and what typography, color and surfaces each do |
+| Color | Every M3 scheme role for light **and** dark (dark designed separately, not inverted), status colors (success, info, warning, danger with container variants), feedback surface colors. A contrast test asserts AA for all text pairs and 3:1 for icons and borders |
+| Typography | Families (bundled, licences registered), and size/line/weight per M3 role. Rules for where the display face may appear and its minimum size |
+| Space | A 4dp scale (4, 8, 12, 16, 24, 32, 48) and screen insets for lists vs forms |
+| Shape | A radius scale and which components use each step |
+| Elevation | Which surfaces float (only those get shadows) and the dialog scrim |
+| Sizes | Touch target ≥ 48, button height, row minimum height, max content width (~680), max form width (~480) |
+| Breakpoints | compact < 600, medium 600–839, expanded ≥ 840 |
+| Icons | One family, one style, sizes, "never decorative" |
+| Motion | Short/medium/long durations, enter/exit/standard curves, loading delay, shimmer cycle, toast dwell, reduced-motion behaviour |
+| Components | Each shared widget: look, states, behaviour at large text, accessibility, specimen shot names |
+| Navigation | Primary navigation pattern, where the main action lives, how row actions are reached |
+| Accessibility | The app's specific commitments, and the tests that enforce them |
+| Packages | Each UI package: why it's needed, its publisher, its transitive dependencies |
+| Owner decisions | Dated, with the option chosen |
+
+## 4. Component rules that held up
+
+- **Buttons:** primary (filled accent), secondary (tonal neutral), tertiary (text), destructive
+  (error). Loading keeps the width and shows an in-button spinner that reads "In progress" to
+  screen readers.
+- **Toast:** one custom component; there is never a default SnackBar.
+  - only one toast at a time; a new one replaces the current one;
+  - the same height with or without an action; status shows by icon color, not by the surface;
+  - swipe to dismiss; longer dwell when it has an action;
+  - announced to screen readers;
+  - at large text, the action stacks under the message.
+- **Dialogs:**
+  - the title states the decision;
+  - one message;
+  - a leading "Cancel" and a trailing specific verb ("Delete", never "OK");
+  - input dialogs validate on submit, then live.
+- **List rows:** no card per row and no dividers by default; spacing separates rows. Trailing meta
+  stacks under the title at large text. Every row action is reachable by a visible button and a
+  semantics action, not only by a gesture.
+- **Loading:** skeletons with the same anatomy as the real content, after a short delay (about
+  200 ms) so fast loads never flash.
+- **Empty and error states:** one icon, one line, one next action (Retry for errors). The copy is
+  human: no status codes, no "backend".
+- **Pagination footer:** loading shows skeleton rows, an error shows a muted line plus Retry, and
+  the end shows nothing or a quiet marker.
+- **Primary action placement:** never two of the same action on screen. If the empty state has a
+  "Create" button, hide the FAB.
+
+## 5. Recurring defects to design out up front
+
+| Defect | Rule |
+|---|---|
+| A FAB, banner or composer covering list content | Bottom padding = overlay height + margin, at every width and text scale |
+| A top toast covering content at large text | Check the toast's height and position in the 200%-text shot |
+| Low-contrast secondary text (timestamps, countdowns, hints) | Secondary text still needs 4.5:1; the contrast test covers it |
+| Motion literals (`Curves.x`, `Duration(...)`) in screens | Only motion tokens; grep for literals in the presentation layer |
+| Widgets from before the design system lingering | Migrate them when touched, and list the leftovers in `DESIGN_SYSTEM.md` |
+| Long emails, titles and names overflowing | Breakable text plus tests at 320dp and 2× text |
+| Developer copy in errors | Human copy with one next step |
+| A dialog inset collapsing at large text | Fixed min/max dialog widths; test at 2× text |
+| An overlay at expanded widths not following centered content | Position overlays relative to the content column |
+
+## 6. Accessibility checklist
+
+- Targets of at least 48dp. AA contrast in both themes, asserted by a test.
+- 200% text without overflow, covered by widget tests at 320 and 1280 dp, text 1.0 and 2.0, light
+  and dark.
+- Never color alone: every status has an icon and text.
+- Announcements: polite for success, assertive for errors.
+- Reduced motion: durations go to zero, shimmer becomes a solid tone, and transitions become a fade.
+- Every gesture has a visible or semantics alternative.
+
+## 7. Store-facing design items (before the first release)
+
+- A **persistent privacy-policy link** in the app (settings or profile, and the sign-up screen),
+  not only on a one-time screen.
+- **Account deletion** reachable in the app whenever accounts exist.
+- A **consent screen** before the first use of AI or other third-party data processing. It names
+  the provider and says what is sent.
+- A **Report** action on AI-generated or user-generated content that also hides it, with a quiet
+  "reported" notice.
+- A **permission rationale** before every system permission prompt, and a path to Settings when
+  the permission is permanently denied.
+- A **config-error screen** styled like the app, for builds with missing configuration.
