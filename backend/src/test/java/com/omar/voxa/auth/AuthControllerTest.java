@@ -52,12 +52,16 @@ import org.springframework.test.web.servlet.ResultActions;
 @TestPropertySource(properties = TestSecrets.JWT_SECRET_PROPERTY)
 class AuthControllerTest {
 
+    /** The AI consent gate's interceptor is part of the MVC slice; allowed by default (a void mock). */
+    @MockitoBean
+    private com.omar.voxa.user.AiConsentService aiConsentService;
+
     private static final String PASSWORD = "s3cretpass";
     private static final UUID USER_ID = UUID.fromString("0b6f7c3e-5d0a-4c1e-9a52-3f0f3b9e2a11");
     private static final String TIMESTAMP = "2026-12-05T21:30:00.123Z";
     private static final String REALM_ONLY = "Bearer realm=\"voxa\"";
     private static final AuthResponse AUTH_RESPONSE = new AuthResponse("access.jwt.value", "refresh-token-43",
-            new UserResponse(USER_ID, "omar@example.com", "Omar", Instant.parse("2026-12-06T10:00:00Z")));
+            new UserResponse(USER_ID, "omar@example.com", "Omar", Instant.parse("2026-12-06T10:00:00Z"), false));
 
     @Autowired
     private MockMvc mockMvc;

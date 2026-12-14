@@ -33,7 +33,12 @@ public enum ErrorCode {
     // Login, register or account deletion throttling. Same body for known and unknown emails.
     RATE_LIMITED(HttpStatus.TOO_MANY_REQUESTS, "Too many attempts. Try again later."),
     // DELETE /me with a wrong password. Not 401: the session itself is fine.
-    PASSWORD_INCORRECT(HttpStatus.FORBIDDEN, "The password is incorrect.");
+    PASSWORD_INCORRECT(HttpStatus.FORBIDDEN, "The password is incorrect."),
+    // Release (spec 010): the user has not agreed (to the current consent version) that their content goes to the AI
+    // provider. No AI call was made; the app shows its consent screen and POSTs /api/v1/me/ai-consent.
+    AI_CONSENT_REQUIRED(HttpStatus.FORBIDDEN, "Please review and accept how Voxa uses AI first."),
+    // Reports: no such assistant message for this user (unknown, other users' and user messages look the same).
+    MESSAGE_NOT_FOUND(HttpStatus.NOT_FOUND, "Message not found.");
 
     private final HttpStatus status;
     private final String defaultMessage;

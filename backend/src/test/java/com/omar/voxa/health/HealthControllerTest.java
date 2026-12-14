@@ -14,6 +14,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.security.servlet.UserDetailsServiceAutoConfiguration;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
@@ -22,6 +23,10 @@ import org.springframework.test.web.servlet.MockMvc;
 @Import(SecurityTestConfig.class)
 @TestPropertySource(properties = TestSecrets.JWT_SECRET_PROPERTY)
 class HealthControllerTest {
+
+    /** The AI consent gate's interceptor is part of the MVC slice; allowed by default (a void mock). */
+    @MockitoBean
+    private com.omar.voxa.user.AiConsentService aiConsentService;
 
     @Autowired
     private MockMvc mockMvc;

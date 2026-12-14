@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/semantics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -13,7 +14,10 @@ import 'package:voxa/core/theme/app_radius.dart';
 import 'package:voxa/core/theme/app_sizes.dart';
 import 'package:voxa/core/theme/app_spacing.dart';
 import 'package:voxa/domain/models/gallery_image.dart';
+import 'package:voxa/domain/models/content_report.dart';
 import 'package:voxa/presentation/images/image_viewer.dart';
+import 'package:voxa/presentation/report/report_button.dart';
+import 'package:voxa/presentation/report/report_sheet.dart';
 import 'package:voxa/presentation/providers/feature_flags_view_model.dart';
 import 'package:voxa/presentation/providers/gallery_view_model.dart';
 import 'package:voxa/widgets/api_image.dart';
@@ -45,6 +49,10 @@ class GalleryScreen extends ConsumerStatefulWidget {
   static const String refreshFailed = "Couldn't refresh the Gallery";
   static const String endLabel = 'No more images';
   static const String startChatFailed = "Couldn't create a chat.";
+  static const String hiddenTile = 'Reported';
+  static const String hiddenTileLabel = 'Reported image, hidden';
+  static const String showHiddenHint = 'Show the image';
+  static const String hiddenTileTap = 'Tap to view';
 
   @override
   ConsumerState<GalleryScreen> createState() => _GalleryScreenState();
@@ -119,8 +127,19 @@ class _GalleryScreenState extends ConsumerState<GalleryScreen> {
         heroTag: imageHeroTag('gallery', image.url),
         onOpenConversation: () =>
             unawaited(context.push(AppRoutes.chatPath(image.conversationId))),
+        onReport: image.reported
+            ? null
+            : (viewerContext) => _reportFrom(viewerContext, image),
       ),
     );
+  }
+
+  /// The report flow (spec 010) from a tile or the viewer; the tile is hidden
+  /// once the server has the report.
+  Future<bool> _reportFrom(BuildContext from, GalleryImage image) async {
+    final reported = await reportContent(from, ReportedImage(image.id));
+    if (reported && mounted) _vm.markReported(image.id);
+    return reported;
   }
 
   @override
@@ -175,6 +194,7 @@ class _GalleryScreenState extends ConsumerState<GalleryScreen> {
               state: data,
               controller: _scroll,
               onOpen: _openImage,
+              onReport: (image) => unawaited(_reportFrom(context, image)),
               onRetryLoadMore: () => unawaited(_vm.retryLoadMore()),
             ),
           ),
@@ -198,12 +218,14 @@ class _Grid extends StatelessWidget {
     required this.state,
     required this.controller,
     required this.onOpen,
+    required this.onReport,
     required this.onRetryLoadMore,
   });
 
   final GalleryState state;
   final ScrollController controller;
   final ValueChanged<GalleryImage> onOpen;
+  final ValueChanged<GalleryImage> onReport;
   final VoidCallback onRetryLoadMore;
 
   @override
@@ -229,6 +251,7 @@ class _Grid extends StatelessWidget {
                 key: ValueKey(image.id),
                 image: image,
                 onTap: () => onOpen(image),
+                onReport: image.reported ? null : () => onReport(image),
               );
             },
           ),
@@ -261,18 +284,37 @@ class _Grid extends StatelessWidget {
 /// One image: square, rounded, decoded at the tile's pixel width. Screen
 /// readers hear the prompt (one button per tile).
 class _Tile extends StatelessWidget {
-  const _Tile({super.key, required this.image, required this.onTap});
+  const _Tile({
+    super.key,
+    required this.image,
+    required this.onTap,
+    this.onReport,
+  });
 
   final GalleryImage image;
   final VoidCallback onTap;
+
+  /// Touch and hold, or the screen reader's "Report image" action.
+  final VoidCallback? onReport;
 
   @override
   Widget build(BuildContext context) {
     final tag = imageHeroTag('gallery', image.url);
     final shape = BorderRadius.circular(AppRadius.md);
+    final onReport = this.onReport;
+    final scheme = Theme.of(context).colorScheme;
     return Semantics(
       button: true,
-      label: generatedImageLabel(image.prompt),
+      label: image.reported
+          ? GalleryScreen.hiddenTileLabel
+          : generatedImageLabel(image.prompt),
+      onTapHint: image.reported ? GalleryScreen.showHiddenHint : null,
+      customSemanticsActions: onReport == null
+          ? null
+          : {
+              const CustomSemanticsAction(label: ReportButton.reportImage):
+                  onReport,
+            },
       excludeSemantics: true,
       // A hairline edge so light images keep their tile shape.
       child: DecoratedBox(
@@ -291,25 +333,30 @@ class _Tile extends StatelessWidget {
               type: MaterialType.transparency,
               child: InkWell(
                 onTap: onTap,
-                child: HeroMode(
-                  enabled: !AppMotion.reduced(context),
-                  child: Hero(
-                    tag: tag,
-                    // Generated art is content, not chrome: transparent parts
-                    // sit on the light paper in both themes, as in the chat
-                    // bubble, instead of a dark fill (007 UI review).
-                    child: ColoredBox(
-                      color: AppPalette.light.surface,
-                      child: ApiImage(
-                        path: image.url,
-                        cacheWidth:
-                            (constraints.maxWidth *
-                                    MediaQuery.devicePixelRatioOf(context))
-                                .round(),
+                onLongPress: onReport,
+                child: image.reported
+                    ? _HiddenTile(scheme: scheme)
+                    : HeroMode(
+                        enabled: !AppMotion.reduced(context),
+                        child: Hero(
+                          tag: tag,
+                          // Generated art is content, not chrome: transparent parts
+                          // sit on the light paper in both themes, as in the chat
+                          // bubble, instead of a dark fill (007 UI review).
+                          child: ColoredBox(
+                            color: AppPalette.light.surface,
+                            child: ApiImage(
+                              path: image.url,
+                              cacheWidth:
+                                  (constraints.maxWidth *
+                                          MediaQuery.devicePixelRatioOf(
+                                            context,
+                                          ))
+                                      .round(),
+                            ),
+                          ),
+                        ),
                       ),
-                    ),
-                  ),
-                ),
               ),
             ),
           ),
@@ -362,6 +409,57 @@ class _SkeletonTiles extends StatelessWidget {
                   borderRadius: BorderRadius.circular(AppRadius.md),
                 ),
               ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A reported image's tile (spec 010): the picture stays hidden behind a
+/// quiet mark; tapping it opens the viewer for a user who wants to see it.
+class _HiddenTile extends StatelessWidget {
+  const _HiddenTile({required this.scheme});
+
+  final ColorScheme scheme;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    return ColoredBox(
+      color: scheme.surfaceContainerHigh,
+      child: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpacing.sm),
+          // Scales down rather than clipping in a small tile at 200% text.
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  Icons.visibility_off_outlined,
+                  size: AppSizes.iconMd,
+                  color: scheme.onSurfaceVariant,
+                ),
+                const SizedBox(height: AppSpacing.xs),
+                Text(
+                  GalleryScreen.hiddenTile,
+                  textAlign: TextAlign.center,
+                  style: text.labelMedium?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+                // Round-2 UX review: say that a tap still shows the image.
+                Text(
+                  GalleryScreen.hiddenTileTap,
+                  textAlign: TextAlign.center,
+                  style: text.labelSmall?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
             ),
           ),
         ),

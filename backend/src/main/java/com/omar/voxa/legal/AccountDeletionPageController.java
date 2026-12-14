@@ -3,12 +3,10 @@ package com.omar.voxa.legal;
 import java.util.Arrays;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.env.Environment;
-import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.util.HtmlUtils;
 
 /**
  * {@code GET /account-deletion} (spec 008 AC24): the public page the Google Play "Delete account URL" points to.
@@ -33,52 +31,39 @@ public class AccountDeletionPageController {
 
     @GetMapping(path = PATH, produces = MediaType.TEXT_HTML_VALUE)
     public ResponseEntity<String> page() {
-        return ResponseEntity.ok()
-                .contentType(new MediaType(MediaType.TEXT_HTML, java.nio.charset.StandardCharsets.UTF_8))
-                .header(HttpHeaders.CACHE_CONTROL, "public, max-age=300")
-                .header("X-Content-Type-Options", "nosniff")
-                .header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'")
-                .body(html);
+        return LegalPages.respond(html);
     }
 
     static String page(String supportEmail) {
-        String contact = supportEmail.isEmpty()
-                ? "the support address shown in the app's store listing"
-                : "<a href=\"mailto:" + HtmlUtils.htmlEscape(supportEmail) + "\">" + HtmlUtils.htmlEscape(supportEmail)
-                        + "</a>";
-        return """
-                <!DOCTYPE html>
-                <html lang="en">
-                <head>
-                <meta charset="utf-8">
-                <meta name="viewport" content="width=device-width, initial-scale=1">
-                <title>Voxa: delete your account</title>
-                <style>body{font-family:system-ui,sans-serif;max-width:40rem;margin:2rem auto;padding:0 1rem;\
-                line-height:1.5;color:#1b1b1f}h1{font-size:1.5rem}</style>
-                </head>
-                <body>
+        // Keep in step with /privacy (PrivacyPolicyPageController) and docs/privacy-policy.md: LegalTextConsistencyTest
+        // checks the shared phrases in all three.
+        return LegalPages.document("Voxa: delete your account", """
                 <h1>Delete your Voxa account</h1>
                 <p>Voxa is an AI assistant app. You can delete your account and all its data yourself, at any time.</p>
                 <h2>In the app</h2>
                 <ol>
                 <li>Open Voxa and sign in.</li>
-                <li>Tap <strong>Profile</strong> (the person icon at the top of the home screen).</li>
-                <li>Tap <strong>Delete account</strong>, enter your password and confirm.</li>
+                <li>Open Profile (the person icon at the top of the home screen).</li>
+                <li>Tap Delete account, enter your password and confirm.</li>
                 </ol>
                 <h2>What is deleted</h2>
-                <p>Immediately and permanently: your account (email, display name, password hash), all conversations \
-                and messages, all generated images and their files, your daily usage counts and every sign-in \
-                session on every device.</p>
+                <p>Immediately and permanently: your account (email address, display name, password hash), all \
+                conversations and messages, all generated images and their files, Daily usage counts, Reports you \
+                sent, your AI consent record and every sign-in session on every device.</p>
+                <p>Voxa sends the text of your messages and image prompts to Google Gemini to create replies and \
+                images, only after you agree on the AI consent screen. On the free Gemini API tier, Google may use \
+                this content to improve its products and human reviewers may read it. Voxa never receives or \
+                stores voice recordings: your phone's speech recognition turns speech into text.</p>
                 <h2>What is kept</h2>
                 <p>Nothing linked to your content. Server logs may keep an internal account id and technical events \
                 (never your messages, prompts, images, email or password). The server keeps a fixed amount of log \
                 (50 MB), and the oldest entries are overwritten by new ones; once the account is deleted, that id \
-                no longer leads to any data.</p>
+                no longer leads to any data. Database backups are kept only as long as the hosting provider's \
+                backup period; deleted data leaves them when they expire.</p>
                 <h2>Cannot sign in?</h2>
                 <p>Write to %s from the email address of your account. We reply to that address to confirm the \
-                request, then delete the account and all its data within 30 days of the request.</p>
-                </body>
-                </html>
-                """.formatted(contact);
+                request, and your account and all its data are deleted within 30 days of the request.</p>
+                <p>More: <a href="/privacy">Voxa privacy policy</a>.</p>
+                """.formatted(LegalPages.contact(supportEmail)));
     }
 }

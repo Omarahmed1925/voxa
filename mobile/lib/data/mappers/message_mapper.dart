@@ -43,6 +43,7 @@ extension MessageMapper on MessageDto {
       createdAt: created,
       type: type,
       imageUrl: imageUrl,
+      reported: reported ?? false,
     );
   }
 }

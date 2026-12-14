@@ -24,13 +24,20 @@ final User testUser = User(
   email: 'omar@example.com',
   displayName: 'Omar',
   createdAt: DateTime.utc(2026, 12, 6, 10),
+  // An existing user who already agreed to the AI consent (spec 010); tests of
+  // the consent flow use [testUserWithoutConsent].
+  aiConsent: true,
 );
+
+/// A signed-in user who has not agreed to the AI consent yet.
+final User testUserWithoutConsent = testUser.copyWith(aiConsent: false);
 
 Map<String, dynamic> userJson() => {
   'id': testUser.id,
   'email': testUser.email,
   'displayName': testUser.displayName,
   'createdAt': '2026-12-06T10:00:00Z',
+  'aiConsent': true,
 };
 
 Map<String, dynamic> authJson({

@@ -51,6 +51,35 @@ class ChatStreamWorkersTest {
     }
 
     @Test
+    void aCancelledDeadlineNeverRunsEvenWhenItWasWaitingForAFreeThread() throws Exception {
+        // 4 io threads busy and the 8 queue slots full: the next deadline is re-dispatched every 50 ms.
+        CountDownLatch busy = new CountDownLatch(12);
+        for (int i = 0; i < 12; i++) {
+            workers.after(Duration.ZERO, () -> {
+                busy.countDown();
+                await(unblock);
+            });
+        }
+        Thread.sleep(150);
+        AtomicInteger fired = new AtomicInteger();
+        var deadline = workers.after(Duration.ZERO, fired::incrementAndGet);
+        Thread.sleep(150); // its first dispatch was rejected; a retry is scheduled
+        deadline.cancel(false); // the stream finished
+
+        unblock.countDown();
+        assertThat(busy.await(2, TimeUnit.SECONDS)).isTrue();
+        Thread.sleep(300); // several retry periods
+        assertThat(fired.get()).isZero();
+        assertThat(deadline.isCancelled()).isTrue();
+
+        // Control: an uncancelled deadline does run.
+        AtomicInteger control = new AtomicInteger();
+        workers.after(Duration.ZERO, control::incrementAndGet);
+        Thread.sleep(200);
+        assertThat(control.get()).isEqualTo(1);
+    }
+
+    @Test
     void aStuckPeriodicTaskHasAtMostOneRunPending() throws Exception {
         AtomicInteger runs = new AtomicInteger();
         workers.every(Duration.ofMillis(10), () -> {

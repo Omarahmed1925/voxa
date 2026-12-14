@@ -19,4 +19,12 @@ class AppRoutes {
 
   static String chatPath(String conversationId) =>
       '/chat/${Uri.encodeComponent(conversationId)}';
+
+  /// The first-use AI consent (spec 010), shown instead of a chat until the
+  /// user agrees. `next` is the chat to open after "Agree".
+  static const String aiConsent = '/ai-consent';
+
+  static String aiConsentPath({String? next}) => next == null
+      ? aiConsent
+      : '$aiConsent?next=${Uri.encodeQueryComponent(next)}';
 }

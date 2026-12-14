@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:voxa/core/error/api_error_codes.dart';
 import 'package:voxa/core/error/app_exception.dart';
+import 'package:voxa/presentation/legal/privacy_link.dart';
 import 'package:voxa/presentation/auth/attempt_wait.dart';
 import 'package:voxa/core/router/app_routes.dart';
 import 'package:voxa/core/theme/app_spacing.dart';
@@ -20,6 +23,8 @@ class RegisterScreen extends ConsumerStatefulWidget {
   const RegisterScreen({super.key});
 
   static const String headline = 'Create your account';
+  static const String haveAccount = 'Already have an account?';
+  static const String logIn = 'Log in';
 
   @override
   ConsumerState<RegisterScreen> createState() => _RegisterScreenState();
@@ -125,12 +130,29 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
           onPressed: waiting ? null : _submit,
         ),
         const SizedBox(height: AppSpacing.small),
-        TextButton(
-          onPressed: loading ? null : () => context.go(AppRoutes.login),
-          // Centred when it wraps at large text, like the title above it.
-          child: const Text(
-            'Already have an account? Log in',
-            textAlign: TextAlign.center,
+        // As on Login (round-2 self-check): the question, then a "Log in"
+        // button that wraps whole at 200% text, never leaving "in" alone.
+        Wrap(
+          alignment: WrapAlignment.center,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Text(
+              RegisterScreen.haveAccount,
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.bodyMedium,
+            ),
+            TextButton(
+              onPressed: loading ? null : () => context.go(AppRoutes.login),
+              child: const Text(RegisterScreen.logIn),
+            ),
+          ],
+        ),
+        // Spec 010 round 2: the policy is readable before an account exists.
+        Center(
+          child: TextButton.icon(
+            onPressed: () => unawaited(PrivacyLink.open(context, ref)),
+            icon: const Icon(Icons.open_in_new),
+            label: const Text(PrivacyLink.label),
           ),
         ),
       ],

@@ -1,0 +1,10 @@
+# Spec 010 AC14: the permissions the merged RELEASE manifest may declare (one per line, exact name).
+# tool/check_manifest.dart fails on anything else, so a plugin update that adds a permission is
+# noticed and declared (docs/store-listing.md Data safety, privacy policy) before release.
+# INTERNET: calls to the Voxa backend (normal permission, no prompt).
+android.permission.INTERNET
+# RECORD_AUDIO: voice input, asked in context after the in-app rationale (stage 5).
+android.permission.RECORD_AUDIO
+# Added by AndroidX (core) to every app at targetSdk 33+: a signature permission that keeps
+# unexported dynamic broadcast receivers private to the app. Not user-visible.
+com.omar.voxa.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION

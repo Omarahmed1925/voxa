@@ -21,6 +21,11 @@ class ApiErrorCodes {
   static const String rateLimited = 'RATE_LIMITED';
   static const String passwordIncorrect = 'PASSWORD_INCORRECT';
 
+  // Release (spec 010).
+  static const String aiConsentRequired = 'AI_CONSENT_REQUIRED';
+  static const String messageNotFound = 'MESSAGE_NOT_FOUND';
+  static const String imageNotFound = 'IMAGE_NOT_FOUND';
+
   /// The `kind` of a [dailyLimitReached] error.
   static const String limitChat = 'CHAT';
   static const String limitImage = 'IMAGE';
@@ -64,6 +69,9 @@ class ApiErrorCodes {
     imageInProgress: 'An image is still being created. Try again in a moment.',
     rateLimited: rateLimitedMessage,
     passwordIncorrect: 'The password is incorrect.',
+    aiConsentRequired: 'Review how Voxa uses AI to continue.',
+    messageNotFound: 'This reply no longer exists.',
+    imageNotFound: 'This image no longer exists.',
   };
 
   /// The app's own text for [code], or `null` when the code has none.

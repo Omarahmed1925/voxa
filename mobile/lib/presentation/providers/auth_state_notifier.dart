@@ -53,6 +53,15 @@ class AuthStateNotifier extends Notifier<AuthState> {
 
   void setUnauthenticated() => state = const Unauthenticated();
 
+  /// The server refused an AI request with AI_CONSENT_REQUIRED (for example
+  /// the consent text changed): the user is asked again. The router moves an
+  /// open chat to the consent screen.
+  void aiConsentRequired() {
+    if (state case Authenticated(:final user) when user.aiConsent) {
+      state = Authenticated(user.copyWith(aiConsent: false));
+    }
+  }
+
   /// Login has shown the "session ended" notice; it is shown only once.
   void sessionEndedNoticeShown() {
     if (state case Unauthenticated(sessionEnded: true)) {

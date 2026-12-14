@@ -7,6 +7,7 @@ class MessageDto {
   final String? content;
   final String? imageUrl;
   final String? createdAt;
+  final bool? reported;
 
   const MessageDto({
     this.id,
@@ -15,6 +16,7 @@ class MessageDto {
     this.content,
     this.imageUrl,
     this.createdAt,
+    this.reported,
   });
 
   factory MessageDto.fromJson(Map<String, dynamic> json) => MessageDto(
@@ -24,6 +26,7 @@ class MessageDto {
     content: _string(json['content']),
     imageUrl: _string(json['imageUrl']),
     createdAt: _string(json['createdAt']),
+    reported: json['reported'] is bool ? json['reported'] as bool : null,
   );
 
   static String? _string(Object? value) => value is String ? value : null;

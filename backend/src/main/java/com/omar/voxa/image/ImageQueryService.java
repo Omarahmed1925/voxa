@@ -4,9 +4,11 @@ import com.omar.voxa.common.error.ImageNotFoundException;
 import com.omar.voxa.common.error.InvalidCursorException;
 import com.omar.voxa.image.dto.ImageItemResponse;
 import com.omar.voxa.image.dto.ImagePageResponse;
+import com.omar.voxa.report.ReportedContent;
 import com.omar.voxa.storage.StorageService;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.core.io.Resource;
 import org.springframework.data.domain.PageRequest;
@@ -22,10 +24,13 @@ public class ImageQueryService {
 
     private final ImageRepository imageRepository;
     private final StorageService storageService;
+    private final ReportedContent reportedContent;
 
-    public ImageQueryService(ImageRepository imageRepository, StorageService storageService) {
+    public ImageQueryService(ImageRepository imageRepository, StorageService storageService,
+            ReportedContent reportedContent) {
         this.imageRepository = imageRepository;
         this.storageService = storageService;
+        this.reportedContent = reportedContent;
     }
 
     /** The bytes to serve: the stored file, its stored Content-Type and a strong ETag (images never change). */
@@ -43,8 +48,10 @@ public class ImageQueryService {
             rows = imageRepository.findBefore(userId, cursor.getCreatedAt(), cursor.getId(), limit);
         }
         boolean hasMore = rows.size() > size;
-        return new ImagePageResponse(rows.subList(0, Math.min(size, rows.size())).stream()
-                .map(ImageItemResponse::from).toList(), hasMore);
+        List<ImageRow> page = rows.subList(0, Math.min(size, rows.size()));
+        Set<UUID> reported = reportedContent.reportedImages(userId, page.stream().map(ImageRow::id).toList());
+        return new ImagePageResponse(page.stream()
+                .map(row -> ImageItemResponse.from(row, reported.contains(row.id()))).toList(), hasMore);
     }
 
     /**

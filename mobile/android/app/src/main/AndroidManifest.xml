@@ -10,12 +10,14 @@
     <!-- Backup (stage 9): Auto Backup is off (flutter_secure_storage README), and the rules
          keep the secure-storage tokens and their wrapped key out of any backup or device
          transfer that still happens (res/xml/backup_rules.xml for API <= 30,
-         data_extraction_rules.xml for API 31+ device transfer). -->
+         data_extraction_rules.xml for API 31+ device transfer).
+         Network (spec 010): HTTPS only; only the debug manifest allows plain HTTP, to the local backend. -->
     <application
         android:label="Voxa"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher"
         android:allowBackup="false"
+        android:usesCleartextTraffic="false"
         android:fullBackupContent="@xml/backup_rules"
         android:dataExtractionRules="@xml/data_extraction_rules">
         <activity

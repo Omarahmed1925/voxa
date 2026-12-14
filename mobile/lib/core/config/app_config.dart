@@ -12,4 +12,12 @@ class AppConfig {
     'API_BASE_URL',
     defaultValue: 'http://10.0.2.2:8080',
   );
+
+  /// The public privacy policy, opened from the AI consent screen. Defaults to
+  /// the page the backend serves (`GET /privacy`); a release build passes the
+  /// hosted HTTPS address: `--dart-define=PRIVACY_POLICY_URL=https://…`.
+  static const String privacyPolicyUrl = String.fromEnvironment(
+    'PRIVACY_POLICY_URL',
+    defaultValue: '$apiBaseUrl/privacy',
+  );
 }

@@ -26,11 +26,12 @@ class SchemaMigrationIntegrationTest extends PostgresIntegrationTestBase {
     private DataSource dataSource;
 
     @Test
-    void flywayAppliedV1ToV9Successfully() {
+    void flywayAppliedV1ToV10Successfully() {
         List<Map<String, Object>> rows = jdbc.queryForList(
                 "select version, success from flyway_schema_history where version is not null order by installed_rank");
 
-        assertThat(rows).extracting(row -> row.get("version")).containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9");
+        assertThat(rows).extracting(row -> row.get("version")).containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9",
+                "10");
         assertThat(rows).extracting(row -> row.get("success")).containsOnly(true);
     }
 
@@ -82,6 +83,78 @@ class SchemaMigrationIntegrationTest extends PostgresIntegrationTestBase {
                     java.nio.charset.StandardCharsets.UTF_8)))
                     .isInstanceOf(DataIntegrityViolationException.class)
                     .hasMessageContaining("ck_login_known_sources_source_hash");
+        } finally {
+            jdbc.execute("drop schema if exists " + schema + " cascade");
+        }
+    }
+
+    /**
+     * Spec 010 AC1, AC6: V10 applies on top of V9 data (existing users have no consent), and content_reports keeps
+     * references only: a message or image delete nulls them, a user delete removes the reports, one row per (user,
+     * message), and kind, reason, status and note length are checked.
+     */
+    @Test
+    void v10AddsConsentColumnsAndContentReports() {
+        String schema = "upgrade_" + UUID.randomUUID().toString().replace("-", "");
+        try {
+            Flyway.configure().dataSource(dataSource).schemas(schema).createSchemas(true)
+                    .locations("classpath:db/migration").target("9").load().migrate();
+            UUID userId = UUID.randomUUID();
+            jdbc.update("insert into " + schema + ".users (id, email, password_hash, display_name) "
+                    + "values (?, ?, 'x', 'Al')", userId, "v10-" + userId + "@example.com");
+
+            assertThat(Flyway.configure().dataSource(dataSource).schemas(schema)
+                    .locations("classpath:db/migration").load().migrate().success).isTrue();
+            assertThat(jdbc.queryForMap("select ai_consent_at, ai_consent_version from " + schema
+                    + ".users where id = ?", userId)).containsEntry("ai_consent_at", null)
+                    .containsEntry("ai_consent_version", null);
+            // Both consent columns are set together, with a version of at least 1.
+            assertThatThrownBy(() -> jdbc.update("update " + schema + ".users set ai_consent_version = 1 where id = ?",
+                    userId)).isInstanceOf(DataIntegrityViolationException.class)
+                    .hasMessageContaining("ck_users_ai_consent");
+            assertThatThrownBy(() -> jdbc.update("update " + schema + ".users set ai_consent_version = 0, "
+                    + "ai_consent_at = now() where id = ?", userId))
+                    .isInstanceOf(DataIntegrityViolationException.class);
+
+            UUID conversationId = UUID.randomUUID();
+            jdbc.update("insert into " + schema + ".conversations (id, user_id, title) values (?, ?, 'T')",
+                    conversationId, userId);
+            UUID messageId = UUID.randomUUID();
+            jdbc.update("insert into " + schema + ".messages (id, conversation_id, role, content, type, image_url, "
+                    + "created_at) values (?, ?, 'ASSISTANT', 'p', 'IMAGE', '/x', now())", messageId, conversationId);
+            UUID imageId = UUID.randomUUID();
+            jdbc.update("insert into " + schema + ".images (id, user_id, conversation_id, message_id, mime_type, "
+                    + "byte_size, storage_key, created_at) values (?, ?, ?, ?, 'image/png', 10, ?, now())", imageId,
+                    userId, conversationId, messageId, imageId + ".png");
+            String reports = schema + ".content_reports";
+            String insert = "insert into " + reports + " (id, user_id, message_id, image_id, kind, reason, note, "
+                    + "created_at) values (?, ?, ?, ?, ?, ?, ?, now())";
+            jdbc.update(insert, UUID.randomUUID(), userId, messageId, imageId, "IMAGE", "SEXUAL", null);
+            assertThat(jdbc.queryForObject("select status from " + reports, String.class)).isEqualTo("OPEN");
+            assertThatThrownBy(() -> jdbc.update(insert, UUID.randomUUID(), userId, messageId, null, "REPLY", "OTHER",
+                    null)).isInstanceOf(DataIntegrityViolationException.class)
+                    .hasMessageContaining("ux_content_reports_user_message");
+            for (Object[] bad : List.<Object[]>of(new Object[] {"TEXT", "OTHER", null},
+                    new Object[] {"REPLY", "RUDE", null}, new Object[] {"REPLY", "OTHER", "x".repeat(501)},
+                    new Object[] {"REPLY", "OTHER", ""})) {
+                assertThatThrownBy(() -> jdbc.update(insert, UUID.randomUUID(), userId, null, null, bad[0], bad[1],
+                        bad[2])).isInstanceOf(DataIntegrityViolationException.class);
+            }
+            // An image reference needs kind IMAGE.
+            assertThatThrownBy(() -> jdbc.update(insert, UUID.randomUUID(), userId, null, imageId, "REPLY", "OTHER",
+                    null)).isInstanceOf(DataIntegrityViolationException.class)
+                    .hasMessageContaining("ck_content_reports_image_kind");
+
+            // Deleting the conversation (messages, images) keeps the report without references.
+            jdbc.update("delete from " + schema + ".conversations where id = ?", conversationId);
+            assertThat(jdbc.queryForMap("select message_id, image_id from " + reports))
+                    .containsEntry("message_id", null).containsEntry("image_id", null);
+            // Deleting the user removes the reports.
+            jdbc.update("delete from " + schema + ".users where id = ?", userId);
+            assertThat(jdbc.queryForObject("select count(*) from " + reports, Integer.class)).isZero();
+            assertThat(jdbc.queryForList("select indexname from pg_indexes where schemaname = ? and tablename = "
+                    + "'content_reports'", String.class, schema)).contains("ux_content_reports_user_message",
+                    "ix_content_reports_message_id", "ix_content_reports_image_id", "ix_content_reports_open");
         } finally {
             jdbc.execute("drop schema if exists " + schema + " cascade");
         }
@@ -289,7 +362,7 @@ class SchemaMigrationIntegrationTest extends PostgresIntegrationTestBase {
                     .locations("classpath:db/migration").load().migrate();
 
             assertThat(result.success).isTrue();
-            assertThat(result.targetSchemaVersion).isEqualTo("9");
+            assertThat(result.targetSchemaVersion).isEqualTo("10");
             assertThat(jdbc.queryForObject("select convalidated from pg_constraint c join pg_namespace n "
                     + "on n.oid = c.connamespace where n.nspname = ? and c.conname = 'ck_messages_image_url'",
                     Boolean.class, schema)).isTrue();
@@ -315,7 +388,7 @@ class SchemaMigrationIntegrationTest extends PostgresIntegrationTestBase {
                     .locations("classpath:db/migration").load().migrate();
 
             assertThat(result.success).isTrue();
-            assertThat(result.targetSchemaVersion).isEqualTo("9");
+            assertThat(result.targetSchemaVersion).isEqualTo("10");
             String table = schema + ".usage_counters";
             jdbc.update("insert into " + table + " (user_id, day) values (?, date '2026-12-05')", userId);
             assertThat(jdbc.queryForMap("select chat_count, image_count from " + table)).containsValues(0, 0);

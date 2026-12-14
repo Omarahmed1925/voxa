@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:voxa/core/theme/app_motion.dart';
 import 'package:voxa/core/theme/app_sizes.dart';
 import 'package:voxa/core/theme/app_spacing.dart';
 import 'package:voxa/core/theme/app_theme.dart';
+import 'package:voxa/presentation/report/report_button.dart';
 import 'package:voxa/widgets/api_image.dart';
 
 /// The semantic label of a generated image everywhere it shows.
@@ -24,6 +27,7 @@ class ImageViewer extends StatefulWidget {
     required this.prompt,
     required this.heroTag,
     this.onOpenConversation,
+    this.onReport,
   });
 
   final String path;
@@ -32,6 +36,10 @@ class ImageViewer extends StatefulWidget {
 
   /// Shown as "Go to conversation" when set; the viewer closes first.
   final VoidCallback? onOpenConversation;
+
+  /// Shows the report button (spec 010). Runs the report flow from the
+  /// viewer; `true` (reported) closes the viewer, so the hidden tile shows.
+  final Future<bool> Function(BuildContext context)? onReport;
 
   static const String closeLabel = 'Close';
   static const String openConversationLabel = 'Go to conversation';
@@ -44,6 +52,7 @@ class ImageViewer extends StatefulWidget {
     required String prompt,
     required Object heroTag,
     VoidCallback? onOpenConversation,
+    Future<bool> Function(BuildContext context)? onReport,
   }) {
     final duration = AppMotion.resolve(context, AppMotion.of(context).medium);
     return Navigator.of(context).push(
@@ -56,6 +65,7 @@ class ImageViewer extends StatefulWidget {
           prompt: prompt,
           heroTag: heroTag,
           onOpenConversation: onOpenConversation,
+          onReport: onReport,
         ),
         transitionsBuilder: (context, animation, _, child) =>
             FadeTransition(opacity: animation, child: child),
@@ -78,9 +88,15 @@ class _ImageViewerState extends State<ImageViewer> {
 
   void _close() => Navigator.of(context).maybePop();
 
+  Future<void> _report(Future<bool> Function(BuildContext) report) async {
+    final reported = await report(context);
+    if (reported && mounted) _close();
+  }
+
   @override
   Widget build(BuildContext context) {
     final onOpenConversation = widget.onOpenConversation;
+    final onReport = widget.onReport;
     return Theme(
       data: AppTheme.dark,
       child: Builder(
@@ -123,6 +139,18 @@ class _ImageViewerState extends State<ImageViewer> {
                             icon: const Icon(Icons.close),
                           ),
                           const Spacer(),
+                          if (onReport != null)
+                            IconButton(
+                              tooltip: ReportButton.reportImage,
+                              iconSize: AppSizes.iconMd,
+                              color: scheme.onSurface,
+                              constraints: const BoxConstraints(
+                                minWidth: AppSizes.minTouchTarget,
+                                minHeight: AppSizes.minTouchTarget,
+                              ),
+                              onPressed: () => unawaited(_report(onReport)),
+                              icon: const Icon(Icons.outlined_flag),
+                            ),
                           if (onOpenConversation != null)
                             Flexible(
                               child: TextButton.icon(

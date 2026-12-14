@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:ui' as ui;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -9,7 +10,11 @@ import 'package:voxa/core/di/providers.dart';
 import 'package:voxa/core/router/app_router.dart';
 import 'package:voxa/core/router/app_routes.dart';
 import 'package:voxa/core/theme/app_motion.dart';
+import 'package:voxa/core/theme/app_sizes.dart';
+import 'package:voxa/domain/models/content_report.dart';
 import 'package:voxa/domain/models/gallery_image.dart';
+import 'package:voxa/presentation/report/report_button.dart';
+import 'package:voxa/presentation/report/report_sheet.dart';
 import 'package:voxa/presentation/images/image_viewer.dart';
 import 'package:voxa/presentation/providers/auth_state_notifier.dart';
 import 'package:voxa/presentation/providers/feature_flags_view_model.dart';
@@ -22,6 +27,7 @@ import 'package:voxa/widgets/state_view.dart';
 
 import '../helpers/fakes.dart';
 import '../helpers/image_fakes.dart';
+import '../helpers/report_fakes.dart';
 import '../helpers/widget_harness.dart';
 
 late FakeImageRemoteDataSource remote;
@@ -44,6 +50,7 @@ Future<void> pumpGallery(
   bool dark = false,
   bool settle = true,
   void Function(FakeImageRemoteDataSource remote)? setUp,
+  List<Override> overrides = const [],
 }) async {
   remote = FakeImageRemoteDataSource(images: items ?? _many(4));
   setUp?.call(remote);
@@ -51,6 +58,7 @@ Future<void> pumpGallery(
   images = FakeImages(image: image);
   final container = ProviderContainer(
     overrides: [
+      ...overrides,
       ...remote.overrides,
       conversationRemoteDataSourceProvider.overrideWithValue(conversations),
       tokenStorageProvider.overrideWithValue(InMemoryTokenStorage()),
@@ -150,6 +158,97 @@ void main() {
     await _settle(tester);
     expect(find.byType(ImageViewer), findsNothing);
     expect(find.text('chat c1'), findsOneWidget);
+  });
+
+  group('spec 010 reports', () {
+    late FakeReportRepo reports;
+
+    Future<void> pumpWithReports(
+      WidgetTester tester, {
+      List<GalleryImage>? items,
+    }) async {
+      reports = FakeReportRepo();
+      await pumpGallery(
+        tester,
+        image: solid,
+        items: items,
+        overrides: [reportRepoProvider.overrideWithValue(reports)],
+      );
+    }
+
+    Future<void> sendReport(WidgetTester tester, ReportReason reason) async {
+      await tester.ensureVisible(find.text(reason.label));
+      await tester.tap(find.text(reason.label));
+      await tester.pump();
+      await tester.ensureVisible(find.text(ReportSheet.send));
+      await tester.tap(find.text(ReportSheet.send));
+      await _settle(tester);
+    }
+
+    testWidgets('a reported image is a hidden tile; tapping it still opens '
+        'the viewer, without a second report button', (tester) async {
+      await pumpWithReports(
+        tester,
+        items: [galleryImage(0).copyWith(reported: true), galleryImage(1)],
+      );
+      expect(find.text(GalleryScreen.hiddenTile), findsOne);
+      expect(find.text(GalleryScreen.hiddenTileTap), findsOne);
+      expect(find.bySemanticsLabel(GalleryScreen.hiddenTileLabel), findsOne);
+      expect(find.byType(ApiImage), findsOne);
+
+      await tester.tap(find.text(GalleryScreen.hiddenTile));
+      await _settle(tester);
+      expect(find.byType(ImageViewer), findsOne);
+      expect(find.byTooltip(ReportButton.reportImage), findsNothing);
+    });
+
+    testWidgets('touch and hold a tile: report sheet, then the tile hides', (
+      tester,
+    ) async {
+      await pumpWithReports(tester);
+      await tester.longPress(find.byType(ApiImage).first);
+      await _settle(tester);
+      expect(find.text(ReportSheet.title(const ReportedImage('x'))), findsOne);
+
+      await sendReport(tester, ReportReason.sexual);
+      final call = reports.calls.single;
+      expect(call.target, isA<ReportedImage>());
+      expect(call.target.id, galleryImage(0).id);
+      expect(call.reason, ReportReason.sexual);
+      expect(find.text(GalleryScreen.hiddenTile), findsOne);
+    });
+
+    testWidgets('the viewer\'s "Report image" reports, closes the viewer and '
+        'the tile hides', (tester) async {
+      await pumpWithReports(tester);
+      await tester.tap(find.byType(ApiImage).first);
+      await _settle(tester);
+      final button = find.byTooltip(ReportButton.reportImage);
+      expect(button, findsOne);
+      expect(
+        tester.getSize(button).width,
+        greaterThanOrEqualTo(AppSizes.minTouchTarget),
+      );
+      await tester.tap(button);
+      await _settle(tester);
+
+      await sendReport(tester, ReportReason.offensive);
+      expect(reports.calls, hasLength(1));
+      expect(find.byType(ImageViewer), findsNothing);
+      expect(find.text(GalleryScreen.hiddenTile), findsOne);
+    });
+
+    testWidgets('screen readers get a "Report image" action on each tile', (
+      tester,
+    ) async {
+      final handle = tester.ensureSemantics();
+      await pumpWithReports(tester);
+      final node = tester.getSemantics(
+        find.bySemanticsLabel(RegExp(galleryImage(0).prompt)).first,
+      );
+      expect(node.getSemanticsData().customSemanticsActionIds, isNotEmpty);
+      handle.dispose();
+    });
   });
 
   testWidgets('empty with the flag on: "No images yet" and "Start a chat" '

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:voxa/core/router/app_routes.dart';
 import 'package:voxa/presentation/providers/auth_state_notifier.dart';
+import 'package:voxa/presentation/screens/ai_consent_screen.dart';
 import 'package:voxa/presentation/screens/assistant_screen.dart';
 import 'package:voxa/presentation/screens/gallery_screen.dart';
 import 'package:voxa/presentation/screens/profile_screen.dart';
@@ -22,17 +23,29 @@ String? authRedirect(AuthState auth, String location) {
               location == AppRoutes.home ||
               location == AppRoutes.gallery ||
               location == AppRoutes.profile ||
+              location == AppRoutes.aiConsent ||
               location.startsWith('/chat/')
           ? AppRoutes.login
           : null;
-    case Authenticated():
-      return location == AppRoutes.splash ||
-              location == AppRoutes.login ||
-              location == AppRoutes.register
-          ? AppRoutes.home
-          : null;
+    case Authenticated(:final user):
+      if (location == AppRoutes.splash ||
+          location == AppRoutes.login ||
+          location == AppRoutes.register) {
+        return AppRoutes.home;
+      }
+      // Every AI request starts in a chat (typed, voice and images), so the
+      // chat is where consent is asked (Apple 5.1.2(i)). The server refuses
+      // AI requests without it too.
+      if (!user.aiConsent && location.startsWith('/chat/')) {
+        return AppRoutes.aiConsentPath(next: location);
+      }
+      return null;
   }
 }
+
+/// Only an in-app chat path is followed after consent, never another URL.
+String? _safeNext(String? next) =>
+    next != null && RegExp(r'^/chat/[^/?#]+$').hasMatch(next) ? next : null;
 
 /// Pokes the router to re-run [authRedirect] when the auth state changes.
 class _AuthRefreshListenable extends ChangeNotifier {
@@ -75,6 +88,11 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: AppRoutes.gallery,
         builder: (context, state) => const GalleryScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.aiConsent,
+        builder: (context, state) =>
+            AiConsentScreen(next: _safeNext(state.uri.queryParameters['next'])),
       ),
       GoRoute(
         path: AppRoutes.chat,

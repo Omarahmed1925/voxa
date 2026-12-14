@@ -64,6 +64,8 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/v1/health").permitAll()
                         // The public account-deletion page for the Google Play listing (spec 008 AC24).
                         .requestMatchers(HttpMethod.GET, "/account-deletion").permitAll()
+                        // The public privacy policy (spec 010 AC16), linked from the stores and the consent screen.
+                        .requestMatchers(HttpMethod.GET, "/privacy").permitAll()
                         .requestMatchers(SWAGGER_PATHS).permitAll()
                         // Container error forwards must not be turned into 401s.
                         .requestMatchers("/error").permitAll()

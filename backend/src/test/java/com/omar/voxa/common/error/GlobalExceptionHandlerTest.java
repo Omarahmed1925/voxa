@@ -20,6 +20,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.security.servlet.UserDetailsServiceAutoConfiguration;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.TestPropertySource;
@@ -34,6 +35,10 @@ import org.springframework.web.bind.annotation.RestController;
 @Import({SecurityTestConfig.class, GlobalExceptionHandlerTest.ThrowingController.class})
 @TestPropertySource(properties = TestSecrets.JWT_SECRET_PROPERTY)
 class GlobalExceptionHandlerTest {
+
+    /** The AI consent gate's interceptor is part of the MVC slice; allowed by default (a void mock). */
+    @MockitoBean
+    private com.omar.voxa.user.AiConsentService aiConsentService;
 
     private static final String FIXED_TIMESTAMP = "2026-12-05T21:30:00.123Z";
 

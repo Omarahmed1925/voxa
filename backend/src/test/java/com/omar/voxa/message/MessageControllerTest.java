@@ -51,6 +51,10 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 @TestPropertySource(properties = TestSecrets.JWT_SECRET_PROPERTY)
 class MessageControllerTest {
 
+    /** The AI consent gate's interceptor is part of the MVC slice; allowed by default (a void mock). */
+    @MockitoBean
+    private com.omar.voxa.user.AiConsentService aiConsentService;
+
     private static final UUID USER_ID = UUID.fromString("0b6f7c3e-5d0a-4c1e-9a52-3f0f3b9e2a11");
     private static final UUID CONVERSATION_ID = UUID.fromString("6a1f0c4e-2b7d-4f3a-9c55-0e8d1b2a3c4d");
     private static final String SENTINEL = "SENTINEL-CONTENT-5d1";
@@ -79,7 +83,7 @@ class MessageControllerTest {
     }
 
     private static MessageResponse message(MessageRole role, String content) {
-        return new MessageResponse(UUID.randomUUID(), role, MessageType.TEXT, content, null, T);
+        return new MessageResponse(UUID.randomUUID(), role, MessageType.TEXT, content, null, T, false);
     }
 
     @Test

@@ -44,7 +44,8 @@ class ActiveUserCacheRaceIntegrationTest extends PostgresIntegrationTestBase {
     @Test
     void aLookupThatReadTheUserBeforeTheDeletionIsNotCachedAsActive() throws Exception {
         ApiTestClient api = new ApiTestClient(port, objectMapper);
-        Account ann = api.register("race", PASSWORD);
+        // No consent call: the first authenticated request must be the one held below.
+        Account ann = api.registerWithoutConsent("race-" + UUID.randomUUID() + "@example.com", "race", PASSWORD);
         AtomicReference<UUID> blockFor = new AtomicReference<>(ann.id());
         CountDownLatch readDone = new CountDownLatch(1);
         CountDownLatch proceed = new CountDownLatch(1);

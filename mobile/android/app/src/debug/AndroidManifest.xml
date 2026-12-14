@@ -5,7 +5,9 @@
     -->
     <uses-permission android:name="android.permission.INTERNET"/>
 
-    <!-- Debug builds only: the local backend (http://10.0.2.2:8080) is plain HTTP.
-         Release and profile builds keep the platform default (cleartext blocked). -->
-    <application android:usesCleartextTraffic="true"/>
+    <!-- Debug builds only: plain HTTP to the local backend (http://10.0.2.2:8080, or localhost through
+         `adb reverse`) and nowhere else (res/xml/network_security_config.xml in src/debug). Release and profile
+         builds keep cleartext off (main manifest). From API 24 (minSdk) the network security config takes
+         precedence over the main manifest's usesCleartextTraffic="false". -->
+    <application android:networkSecurityConfig="@xml/network_security_config"/>
 </manifest>

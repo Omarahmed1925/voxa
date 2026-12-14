@@ -103,6 +103,18 @@ class GalleryViewModel extends AsyncNotifier<GalleryState> {
 
   Future<void> retryLoadMore() => loadMore(force: true);
 
+  /// The user reported this image (spec 010): its tile is hidden from now on.
+  void markReported(String imageId) {
+    _update(
+      (s) => s.copyWith(
+        items: [
+          for (final image in s.items)
+            image.id == imageId ? image.copyWith(reported: true) : image,
+        ],
+      ),
+    );
+  }
+
   void _update(GalleryState Function(GalleryState) change) {
     final current = state.value;
     if (current != null) state = AsyncData(change(current));

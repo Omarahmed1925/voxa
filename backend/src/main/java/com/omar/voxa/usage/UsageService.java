@@ -34,6 +34,12 @@ public class UsageService {
 
     private static final Logger log = LoggerFactory.getLogger(UsageService.class);
 
+    /** Rows per retention delete statement. */
+    static final int RETENTION_BATCH = 5_000;
+
+    /** The default retention schedule (00:17 UTC), overridable as {@code voxa.limits.retention-cron}. */
+    static final String RETENTION_CRON = "0 17 0 * * *";
+
     private final UsageCounterRepository repository;
     private final UsageLimitsProperties limits;
     private final Clock clock;
@@ -149,7 +155,7 @@ public class UsageService {
      * Retention (stage 9): deletes counter rows older than {@code retentionDays}. Daily at 00:17 UTC, after the reset;
      * any instance may run it (the delete is idempotent).
      */
-    @Scheduled(cron = "${voxa.limits.retention-cron:0 17 0 * * *}", zone = "UTC")
+    @Scheduled(cron = "${voxa.limits.retention-cron:" + RETENTION_CRON + "}", zone = "UTC")
     public int deleteOldCounters() {
         LocalDate cutoff = day(clock.instant()).minusDays(limits.retentionDays());
         int deleted = repository.deleteBefore(cutoff, RETENTION_BATCH);
@@ -158,9 +164,6 @@ public class UsageService {
         }
         return deleted;
     }
-
-    /** Rows per retention delete statement. */
-    static final int RETENTION_BATCH = 5_000;
 
     public Today today(UUID userId) {
         LocalDate day = day(clock.instant());

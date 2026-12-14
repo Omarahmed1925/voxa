@@ -4,6 +4,8 @@ import jakarta.annotation.PreDestroy;
 import java.time.Duration;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Delayed;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
@@ -11,6 +13,7 @@ import java.util.concurrent.SynchronousQueue;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
@@ -108,18 +111,81 @@ public class ChatStreamWorkers {
         }, millis, millis, TimeUnit.MILLISECONDS);
     }
 
-    /** Runs {@code task} once after {@code delay} on an {@code io} thread (retried shortly while all are busy). */
+    /**
+     * Runs {@code task} once after {@code delay} on an {@code io} thread (retried shortly while all are busy). Cancelling
+     * the returned future also stops a retry that is already scheduled and a dispatched run that has not started (009
+     * carry-forward: the stream is done, so its deadline must not fire late).
+     */
     ScheduledFuture<?> after(Duration delay, Runnable task) {
-        return timers.schedule(() -> dispatch(task), delay.toMillis(), TimeUnit.MILLISECONDS);
+        AtomicBoolean cancelled = new AtomicBoolean();
+        Runnable unlessCancelled = () -> {
+            if (!cancelled.get()) {
+                task.run();
+            }
+        };
+        ScheduledFuture<?> first = timers.schedule(() -> dispatch(unlessCancelled, cancelled), delay.toMillis(),
+                TimeUnit.MILLISECONDS);
+        return new CancelAllFuture(first, cancelled);
     }
 
-    private void dispatch(Runnable task) {
+    private void dispatch(Runnable task, AtomicBoolean cancelled) {
+        if (cancelled.get()) {
+            return;
+        }
         try {
             io.execute(task);
         } catch (RejectedExecutionException ex) {
             if (!timers.isShutdown()) {
-                timers.schedule(() -> dispatch(task), REDISPATCH_DELAY.toMillis(), TimeUnit.MILLISECONDS);
+                timers.schedule(() -> dispatch(task, cancelled), REDISPATCH_DELAY.toMillis(), TimeUnit.MILLISECONDS);
             }
+        }
+    }
+
+    /** The first scheduled dispatch; {@link #cancel} also marks every later retry of it as cancelled. */
+    private static final class CancelAllFuture implements ScheduledFuture<Object> {
+        private final ScheduledFuture<?> first;
+        private final AtomicBoolean cancelled;
+
+        CancelAllFuture(ScheduledFuture<?> first, AtomicBoolean cancelled) {
+            this.first = first;
+            this.cancelled = cancelled;
+        }
+
+        @Override
+        public boolean cancel(boolean mayInterruptIfRunning) {
+            cancelled.set(true);
+            return first.cancel(mayInterruptIfRunning);
+        }
+
+        @Override
+        public boolean isCancelled() {
+            return cancelled.get();
+        }
+
+        @Override
+        public boolean isDone() {
+            return cancelled.get() || first.isDone();
+        }
+
+        @Override
+        public Object get() throws InterruptedException, ExecutionException {
+            return first.get();
+        }
+
+        @Override
+        public Object get(long timeout, TimeUnit unit) throws InterruptedException, ExecutionException,
+                TimeoutException {
+            return first.get(timeout, unit);
+        }
+
+        @Override
+        public long getDelay(TimeUnit unit) {
+            return first.getDelay(unit);
+        }
+
+        @Override
+        public int compareTo(Delayed other) {
+            return first.compareTo(other);
         }
     }
 

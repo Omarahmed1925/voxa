@@ -31,6 +31,14 @@ public class User {
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
+    /** When the user agreed to the AI consent text (V10); written only by {@link AiConsentService}. */
+    @Column(name = "ai_consent_at", insertable = false, updatable = false)
+    private Instant aiConsentAt;
+
+    /** The consent text version agreed to, or {@code null}; written only by {@link AiConsentService}. */
+    @Column(name = "ai_consent_version", insertable = false, updatable = false)
+    private Integer aiConsentVersion;
+
     protected User() {
         // for JPA
     }
@@ -61,6 +69,14 @@ public class User {
 
     public Instant getCreatedAt() {
         return createdAt;
+    }
+
+    public Instant getAiConsentAt() {
+        return aiConsentAt;
+    }
+
+    public Integer getAiConsentVersion() {
+        return aiConsentVersion;
     }
 
     @Override

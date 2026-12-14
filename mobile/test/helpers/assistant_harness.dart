@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -49,6 +50,7 @@ Future<void> pumpAssistant(
   bool? imagesEnabled = false,
   FakeImages? testImages,
   Usage? usage,
+  List<Override> overrides = const [],
 }) async {
   images = testImages ?? FakeImages();
   remote = FakeChatRemoteDataSource(sampleMessages(messages));
@@ -57,6 +59,7 @@ Future<void> pumpAssistant(
   setUpVoice?.call(voice);
   final container = ProviderContainer(
     overrides: [
+      ...overrides,
       chatRemoteDataSourceProvider.overrideWithValue(remote),
       tokenStorageProvider.overrideWithValue(InMemoryTokenStorage()),
       ...voice.overrides,

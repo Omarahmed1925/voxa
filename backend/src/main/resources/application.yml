@@ -144,7 +144,7 @@ logging:
     io.netty.handler.logging: INFO
 
 springdoc:
-  # Explicitly on in every profile for now (also prod); revisit before a public deployment.
+  # On for dev and tests (docs/openapi.yaml is generated from it); the prod profile below turns both off.
   api-docs:
     enabled: true
   swagger-ui:
@@ -175,3 +175,11 @@ spring:
     url: jdbc:postgresql://${DB_HOST}:${DB_PORT}/${DB_NAME}
     username: ${DB_USERNAME}
     password: ${DB_PASSWORD}
+# Spec 010: no API explorer in production (the contract is docs/openapi.yaml). The dev-fake-ai provider is excluded
+# by its own @Profile("dev-fake-ai & !prod"); the support address is required (AccountDeletionPageController). Serve
+# the backend only behind an HTTPS reverse proxy (docs/release.md); the app's release build uses an https:// URL.
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false

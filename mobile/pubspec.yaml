@@ -31,6 +31,10 @@ dependencies:
   shared_preferences: ^2.5.6
   cached_network_image: ^4.1.1
   flutter_cache_manager: ^3.6.0
+  # Release (spec 010): opens the privacy policy from the AI consent screen in
+  # the browser (https only). flutter.dev publisher; no permissions, no
+  # required-reason APIs (its own PrivacyInfo.xcprivacy).
+  url_launcher: ^6.3.3
 
 dev_dependencies:
   flutter_test:

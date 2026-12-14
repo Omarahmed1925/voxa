@@ -36,7 +36,7 @@ jobs:
         run: ./mvnw -B verify
 
   mobile:
-    name: Mobile (format, analyze, test)
+    name: Mobile (format, analyze, test, release manifest)
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -76,3 +76,16 @@ jobs:
 
       - name: Test
         run: flutter test
+
+      # Spec 010 AC15: permissions of the MERGED release manifest (plugins included) against
+      # tool/manifest_allowlist.txt, HTTPS-only release, RecognitionService query, and the iOS usage keys.
+      # Debug-signed here (no key.properties in CI); bundleRelease refuses that (build.gradle.kts).
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Release manifest check
+        run: |
+          flutter build apk --release
+          dart run tool/check_manifest.dart

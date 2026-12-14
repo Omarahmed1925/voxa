@@ -304,6 +304,45 @@ class AuthThrottleIntegrationTest extends PostgresIntegrationTestBase {
     }
 
     /**
+     * 009 carry-forward pin: a network that fails, then logs in, then fails again counts ONCE toward the
+     * distinct-network ceiling (4), so a fourth network still gets its password checked.
+     */
+    @Test
+    void aNetworkThatFailsSucceedsAndFailsAgainCountsOnceTowardTheCeiling() throws Exception {
+        Account ann = register("recount");
+        assertThat(loginFrom("198.20.1.1", ann.email(), "wrong-pass-a").status()).isEqualTo(401);
+        assertThat(loginFrom("198.20.1.2", ann.email(), PASSWORD).status()).isEqualTo(200);
+        assertThat(loginFrom("198.20.1.3", ann.email(), "wrong-pass-b").status()).isEqualTo(401);
+        assertThat(loginFrom("198.20.2.1", ann.email(), "wrong-pass-c").status()).isEqualTo(401);
+        assertThat(loginFrom("198.20.3.1", ann.email(), "wrong-pass-d").status()).isEqualTo(401);
+
+        // Three distinct networks so far: the fourth is checked (and, with a wrong password, reaches the ceiling).
+        assertThat(loginFrom("198.20.4.1", ann.email(), "wrong-pass-e").status()).isEqualTo(401);
+        assertThat(loginFrom("198.20.5.1", ann.email(), PASSWORD).status()).isEqualTo(429);
+    }
+
+    /**
+     * 009 carry-forward pin of the strict "clean source" rule: a known-good source passes the per-email lock only with
+     * no failure of its own in the window; one wrong password from it (even before the lock) removes the bypass.
+     */
+    @Test
+    void aKnownSourceWithAnEarlierFailureOfItsOwnDoesNotPassTheLock() throws Exception {
+        Account ann = register("strict");
+        String usual = "100.64.9.9";
+        assertThat(loginFrom(usual, ann.email(), PASSWORD).status()).isEqualTo(200);
+        assertThat(loginFrom(usual, ann.email(), "wrong-pass-own").status()).isEqualTo(401);
+        // Its own network is the first of the four that lock the email for new sources.
+        for (int net = 120; net < 123; net++) {
+            assertThat(loginFrom("198.19." + net + ".9", ann.email(), "wrong-pass-" + net).status()).isEqualTo(401);
+        }
+        assertThat(loginFrom("198.19.130.9", ann.email(), PASSWORD).status()).isEqualTo(429);
+
+        assertThat(loginFrom(usual, ann.email(), PASSWORD).status()).isEqualTo(429);
+        CLOCK.advance(Duration.ofMinutes(15).plusSeconds(1));
+        assertThat(loginFrom(usual, ann.email(), PASSWORD).status()).isEqualTo(200);
+    }
+
+    /**
      * The total cap: 20 failures spread over 20 IPv6 /64s of 3 /48s stay under the per-source, per-network (10) and
      * distinct-network (4) limits, but every attempt counts on the per-email total (20), which then locks the email for
      * every new source. The owner's known-good source still logs in.

@@ -18,6 +18,7 @@ import com.omar.voxa.ai.AiProviderBusyException;
 import com.omar.voxa.ai.AiProviderErrorException;
 import com.omar.voxa.ai.GeneratedImage;
 import com.omar.voxa.support.SseTestClient;
+import com.omar.voxa.support.TestConsent;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.net.URI;
@@ -132,8 +133,9 @@ class ImageFlowIntegrationTest extends PostgresIntegrationTestBase {
 
     private String register(String name) throws Exception {
         String email = name + "-" + UUID.randomUUID() + "@example.com";
-        return send("POST", "/api/v1/auth/register", "{\"email\":\"" + email + "\",\"password\":\"" + PASSWORD
-                + "\",\"displayName\":\"" + name + "\"}", null).body().get("accessToken").asText();
+        return TestConsent.grant(port, send("POST", "/api/v1/auth/register", "{\"email\":\"" + email
+                + "\",\"password\":\"" + PASSWORD + "\",\"displayName\":\"" + name + "\"}", null).body()
+                .get("accessToken").asText());
     }
 
     private String conversation(String token) throws Exception {

@@ -15,6 +15,10 @@ class Message {
   final MessageType type;
   final String? imageUrl;
 
+  /// The user reported this assistant message (spec 010): the chat hides it
+  /// behind a notice until the user chooses to show it.
+  final bool reported;
+
   const Message({
     required this.id,
     required this.role,
@@ -22,7 +26,18 @@ class Message {
     required this.createdAt,
     this.type = MessageType.text,
     this.imageUrl,
+    this.reported = false,
   });
+
+  Message copyWith({bool? reported}) => Message(
+    id: id,
+    role: role,
+    content: content,
+    createdAt: createdAt,
+    type: type,
+    imageUrl: imageUrl,
+    reported: reported ?? this.reported,
+  );
 
   bool get isUser => role == MessageRole.user;
 
@@ -36,10 +51,12 @@ class Message {
       other.content == content &&
       other.createdAt == createdAt &&
       other.type == type &&
-      other.imageUrl == imageUrl;
+      other.imageUrl == imageUrl &&
+      other.reported == reported;
 
   @override
-  int get hashCode => Object.hash(id, role, content, createdAt, type, imageUrl);
+  int get hashCode =>
+      Object.hash(id, role, content, createdAt, type, imageUrl, reported);
 
   /// No content: it is user data and must not reach logs.
   @override

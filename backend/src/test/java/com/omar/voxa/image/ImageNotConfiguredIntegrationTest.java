@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.omar.voxa.PostgresIntegrationTestBase;
+import com.omar.voxa.support.TestConsent;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -57,6 +58,7 @@ class ImageNotConfiguredIntegrationTest extends PostgresIntegrationTestBase {
         String token = post("/api/v1/auth/register", "{\"email\":\"nc-" + UUID.randomUUID()
                 + "@example.com\",\"password\":\"not-conf-pass-7\",\"displayName\":\"Nc\"}", null, 201)
                 .get("accessToken").asText();
+        TestConsent.grant(port, token);
         String id = post("/api/v1/conversations", null, token, 201).get("id").asText();
 
         JsonNode error = post("/api/v1/conversations/" + id + "/image", "{\"prompt\":\"a fox\"}", token, 502);

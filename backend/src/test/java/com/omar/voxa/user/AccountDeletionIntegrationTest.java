@@ -35,6 +35,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -379,6 +380,59 @@ class AccountDeletionIntegrationTest extends PostgresIntegrationTestBase {
         // Static: the same page whatever is asked, so it reveals nothing about any account.
         assertThat(api.send("GET", "/account-deletion?email=someone@example.com", null, null).raw())
                 .isEqualTo(page.raw());
+    }
+
+    /** Spec 010 AC16: the phrases the privacy policy and both public pages must share, word for word. */
+    private static final List<String> SHARED_LEGAL_PHRASES = List.of(
+            "email address, display name",
+            "generated images",
+            "Daily usage counts",
+            "Reports you sent",
+            "AI consent",
+            "Google Gemini",
+            "On the free Gemini API tier, Google may use this content to improve its products and human reviewers "
+                    + "may read it",
+            "Voxa never receives or stores voice recordings",
+            "a fixed amount of log (50 MB)",
+            "Database backups are kept only as long as the hosting provider's backup period",
+            "Profile",
+            "Delete account",
+            "deleted within 30 days of the request",
+            "support address");
+
+    @Test
+    void legalPagesAgreeWithThePrivacyPolicyDoc() throws Exception {
+        Path doc = Path.of("..", "docs", "privacy-policy.md");
+        // The doc sits outside backend/: present in a checkout and in the documented docker run (repo mounted).
+        if (!Files.exists(doc)) {
+            assertThat(System.getenv("CI")).as("docs/privacy-policy.md must exist in CI").isNull();
+            Assumptions.abort("docs/privacy-policy.md is not visible from " + Path.of("").toAbsolutePath());
+        }
+        Reply privacy = api.send("GET", "/privacy", null, null);
+        assertThat(privacy.status()).isEqualTo(200);
+        assertThat(privacy.header("Content-Type")).startsWith("text/html");
+        assertThat(privacy.header("X-Content-Type-Options")).isEqualTo("nosniff");
+        assertThat(privacy.header("Set-Cookie")).isNull();
+        assertThat(privacy.raw()).contains("mailto:privacy@voxa.test").doesNotContainIgnoringCase("<script")
+                .contains("deleted 30 days after its day");
+        Reply deletion = api.send("GET", "/account-deletion", null, null);
+
+        String docText = plain(Files.readString(doc));
+        String privacyText = plain(privacy.raw());
+        String deletionText = plain(deletion.raw());
+        for (String phrase : SHARED_LEGAL_PHRASES) {
+            assertThat(docText).as("docs/privacy-policy.md").contains(phrase);
+            assertThat(privacyText).as("/privacy").contains(phrase);
+            assertThat(deletionText).as("/account-deletion").contains(phrase);
+        }
+        // Negative control: a phrase that is in none of them is not found by the same normalisation.
+        assertThat(docText + privacyText + deletionText).doesNotContain("Voxa sells your data");
+    }
+
+    /** Text without HTML tags and markdown markup, whitespace collapsed (line wraps differ between the three). */
+    private static String plain(String text) {
+        return text.replaceAll("<[^>]+>", " ").replace("&#39;", "'").replace("`", "").replace("*", "")
+                .replaceAll("\\s+", " ");
     }
 
     private void assertNoSecretsLogged(CapturedOutput output) {

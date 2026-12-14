@@ -113,6 +113,23 @@ abstract final class AppTheme {
         helperMaxLines: 2,
         errorMaxLines: 3,
       ),
+      // The report sheet (spec 010): like a dialog (same layer, scrim and no
+      // elevation), anchored to the bottom with the xl sheet radius.
+      bottomSheetTheme: BottomSheetThemeData(
+        backgroundColor: scheme.surfaceContainerHigh,
+        modalBackgroundColor: scheme.surfaceContainerHigh,
+        modalBarrierColor: scheme.scrim.withValues(alpha: 0.32),
+        elevation: AppElevation.level0,
+        modalElevation: AppElevation.level0,
+        showDragHandle: true,
+        dragHandleColor: scheme.onSurfaceVariant,
+        constraints: const BoxConstraints(maxWidth: AppSizes.formMaxWidth),
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(
+            top: Radius.circular(AppRadius.xl),
+          ),
+        ),
+      ),
       dialogTheme: DialogThemeData(
         backgroundColor: scheme.surfaceContainerHigh,
         // M3 scrim opacity (32%): the page stays legible behind the dialog.

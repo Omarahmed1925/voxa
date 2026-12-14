@@ -1,7 +1,29 @@
+import java.io.FileInputStream
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
+}
+
+// Release signing (spec 010 AC13, docs/release.md): the upload key is read from android/key.properties
+// (storeFile, storePassword, keyAlias, keyPassword), which is never committed (.gitignore, checked by
+// `git check-ignore`). Without it a local release build falls back to the debug key with a warning, so
+// `flutter run --release` still works; a CI bundle (CI set) without it fails instead of shipping a debug-signed
+// bundle.
+val keystoreProperties = Properties()
+val keystorePropertiesFile = rootProject.file("key.properties")
+val hasUploadKey = keystorePropertiesFile.exists()
+if (hasUploadKey) {
+    FileInputStream(keystorePropertiesFile).use { keystoreProperties.load(it) }
+}
+val buildingBundle = gradle.startParameter.taskNames.any { it.contains("bundle", ignoreCase = true) }
+if (!hasUploadKey && buildingBundle && System.getenv("CI") != null) {
+    throw GradleException(
+        "android/key.properties is missing: a release bundle must be signed with the upload key " +
+            "(docs/release.md). It is never debug-signed in CI.",
+    )
 }
 
 android {
@@ -27,11 +49,32 @@ android {
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        if (hasUploadKey) {
+            create("upload") {
+                fun required(name: String): String = keystoreProperties.getProperty(name)?.takeIf { it.isNotBlank() }
+                    ?: throw GradleException("android/key.properties has no $name (docs/release.md)")
+                storeFile = rootProject.file(required("storeFile"))
+                storePassword = required("storePassword")
+                keyAlias = required("keyAlias")
+                keyPassword = required("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            if (hasUploadKey) {
+                signingConfig = signingConfigs.getByName("upload")
+            } else {
+                logger.warn(
+                    "WARNING: android/key.properties not found: this release build is signed with the DEBUG key. " +
+                        "It runs locally but cannot be uploaded to Google Play (docs/release.md).",
+                )
+                signingConfig = signingConfigs.getByName("debug")
+            }
+            // R8 (code shrinking and obfuscation) stays on, as the Flutter Gradle plugin sets it for release
+            // builds; no keep rules are needed by the current plugins (smoke-tested on the emulator, spec 010).
         }
     }
 }

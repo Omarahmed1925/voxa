@@ -67,12 +67,76 @@ void main() {
     for (final type in [
       'EmailAddress',
       'Name',
+      'UserID',
       'OtherUserContent',
+      'ProductInteraction',
       'AudioData',
     ]) {
       expect(plist, contains('NSPrivacyCollectedDataType$type'));
     }
     final project = read('ios/Runner.xcodeproj/project.pbxproj');
     expect(project, contains('PrivacyInfo.xcprivacy in Resources */,'));
+  });
+  test('spec 010: iOS export compliance answered; no ATS exceptions (HTTPS '
+      'only); only the two usage descriptions Voxa needs', () {
+    final info = read('ios/Runner/Info.plist');
+    expect(
+      RegExp(r'<key>ITSAppUsesNonExemptEncryption</key>\s*<false/>')
+          .hasMatch(info),
+      isTrue,
+    );
+    expect(info, isNot(contains('NSAppTransportSecurity')));
+    final usage = RegExp(r'<key>(NS\w+UsageDescription)</key>')
+        .allMatches(info)
+        .map((m) => m[1])
+        .toSet();
+    expect(usage, {
+      'NSMicrophoneUsageDescription',
+      'NSSpeechRecognitionUsageDescription',
+    });
+  });
+
+  test('spec 010: Android release is HTTPS only; plain HTTP only in debug, '
+      'only to the local backend', () {
+    expect(
+      read('android/app/src/main/AndroidManifest.xml'),
+      contains('android:usesCleartextTraffic="false"'),
+    );
+    expect(
+      read('android/app/src/main/AndroidManifest.xml'),
+      contains('android.speech.RecognitionService'),
+    );
+    final debugConfig = read(
+      'android/app/src/debug/res/xml/network_security_config.xml',
+    );
+    expect(
+      debugConfig,
+      contains('<base-config cleartextTrafficPermitted="false" />'),
+    );
+    final hosts = RegExp(r'<domain [^>]*>([^<]+)</domain>')
+        .allMatches(debugConfig)
+        .map((m) => m[1])
+        .toSet();
+    expect(hosts, {'10.0.2.2', 'localhost', '127.0.0.1'});
+    expect(
+      Directory('android/app/src/main/res/xml')
+          .listSync()
+          .map((f) => f.uri.pathSegments.last)
+          .where((name) => name.contains('network_security')),
+      isEmpty,
+    );
+  });
+
+  test('spec 010: release signing reads key.properties; the key files are '
+      'git-ignored', () {
+    final gradle = read('android/app/build.gradle.kts');
+    expect(gradle, contains('rootProject.file("key.properties")'));
+    expect(gradle, contains('signingConfigs.getByName("upload")'));
+    expect(gradle, contains('System.getenv("CI")'));
+    expect(gradle, contains('targetSdk = 36'));
+    final ignore = read('android/.gitignore');
+    for (final pattern in ['key.properties', '**/*.keystore', '**/*.jks']) {
+      expect(ignore.split('\n'), contains(pattern));
+    }
   });
 }

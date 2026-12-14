@@ -30,7 +30,7 @@ void main() {
   Future<void> pumpRegister(WidgetTester tester) async {
     app = AppHarness();
     await app.pump(tester);
-    await tester.tap(find.text("Don't have an account? Sign up"));
+    await tester.tap(find.text('Sign up'));
     await AppHarness.settle(tester);
     expect(find.widgetWithText(FilledButton, 'Create account'), findsOneWidget);
   }
@@ -201,7 +201,7 @@ void main() {
         addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
         app = AppHarness();
         await app.pump(tester);
-        final signUp = find.text("Don't have an account? Sign up");
+        final signUp = find.text('Sign up');
         await tester.ensureVisible(signUp);
         await tester.tap(signUp);
         await AppHarness.settle(tester);

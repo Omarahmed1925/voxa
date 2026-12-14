@@ -7,6 +7,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.omar.voxa.PostgresIntegrationTestBase;
 import com.omar.voxa.support.SseTestClient;
+import com.omar.voxa.support.TestConsent;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
@@ -192,9 +193,9 @@ class ImageLoggingIntegrationTest extends PostgresIntegrationTestBase {
     }
 
     private String register() throws Exception {
-        return json(send("POST", "/api/v1/auth/register", "{\"email\":\"ilog-" + UUID.randomUUID()
-                + "@example.com\",\"password\":\"" + PASSWORD + "\",\"displayName\":\"Il\"}", null))
-                .get("accessToken").asText();
+        return TestConsent.grant(port, json(send("POST", "/api/v1/auth/register", "{\"email\":\"ilog-"
+                + UUID.randomUUID() + "@example.com\",\"password\":\"" + PASSWORD + "\",\"displayName\":\"Il\"}",
+                null)).get("accessToken").asText());
     }
 
     @Test

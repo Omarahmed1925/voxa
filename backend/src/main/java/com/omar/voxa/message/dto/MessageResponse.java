@@ -17,11 +17,18 @@ public record MessageResponse(
         @Schema(description = "IMAGE messages only: relative path of the image (GET it with the access token); null "
                 + "for TEXT", nullable = true, example = "/api/v1/images/3f1c9a52-7d0e-4b6a-9c21-5e8f0a1b2c3d")
         String imageUrl,
-        Instant createdAt) {
+        Instant createdAt,
+        @Schema(description = "True when the signed-in user reported this assistant message: the app hides it behind "
+                + "a notice, and it is left out of the AI's context", example = "false")
+        boolean reported) {
 
     public static MessageResponse from(Message message) {
+        return from(message, false);
+    }
+
+    public static MessageResponse from(Message message, boolean reported) {
         return new MessageResponse(message.getId(), message.getRole(), message.getType(), message.getContent(),
-                message.getImageUrl(), message.getCreatedAt());
+                message.getImageUrl(), message.getCreatedAt(), reported);
     }
 
     @Override

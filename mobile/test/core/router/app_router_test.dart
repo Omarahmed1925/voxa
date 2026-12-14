@@ -47,6 +47,28 @@ void main() {
       expect(authRedirect(const Unauthenticated(), chat), AppRoutes.login);
       expect(authRedirect(const AuthUnknown(), chat), AppRoutes.splash);
     });
+
+    test('spec 010: a chat without AI consent goes to the consent screen', () {
+      final noConsent = Authenticated(testUserWithoutConsent);
+      final chat = AppRoutes.chatPath('c1');
+      expect(
+        authRedirect(noConsent, chat),
+        '${AppRoutes.aiConsent}?next=%2Fchat%2Fc1',
+      );
+      // The rest of the app works without consent.
+      for (final at in [
+        AppRoutes.home,
+        AppRoutes.gallery,
+        AppRoutes.profile,
+        AppRoutes.aiConsent,
+      ]) {
+        expect(authRedirect(noConsent, at), isNull, reason: at);
+      }
+      expect(
+        authRedirect(const Unauthenticated(), AppRoutes.aiConsent),
+        AppRoutes.login,
+      );
+    });
   });
 
   testWidgets('unauthenticated navigation to /home lands on Login', (
@@ -95,9 +117,9 @@ void main() {
     );
 
     // Shown once: Register and back to Login, and it is gone.
-    await tester.tap(find.text("Don't have an account? Sign up"));
+    await tester.tap(find.text('Sign up'));
     await AppHarness.settle(tester);
-    await tester.tap(find.text('Already have an account? Log in'));
+    await tester.tap(find.widgetWithText(TextButton, 'Log in'));
     await AppHarness.settle(tester);
     expect(
       find.text('Your session has ended. Please log in again.'),

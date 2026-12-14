@@ -74,7 +74,7 @@ class ChatServiceTest {
     @BeforeEach
     void setUp() {
         service = new ChatService(conversations, messages, ai, com.omar.voxa.support.UsageFakes.allowing(),
-                com.omar.voxa.support.UsageFakes.inFlight(),
+                com.omar.voxa.support.UsageFakes.inFlight(), mock(com.omar.voxa.report.ReportedContent.class),
                 Clock.fixed(T, ZoneOffset.UTC), tx);
         Conversation conversation = new Conversation(USER, ConversationRules.DEFAULT_TITLE, T);
         when(conversations.findByIdAndUserId(CONVERSATION, USER)).thenReturn(Optional.of(conversation));

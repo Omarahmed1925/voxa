@@ -2,6 +2,7 @@ package com.omar.voxa.message;
 
 import com.omar.voxa.common.error.ErrorResponse;
 import com.omar.voxa.config.OpenApiConfig;
+import com.omar.voxa.consent.RequiresAiConsent;
 import com.omar.voxa.message.dto.ChatRequest;
 import com.omar.voxa.message.dto.ChatResponse;
 import com.omar.voxa.message.dto.MessagePageResponse;
@@ -95,6 +96,9 @@ public class MessageController {
     @ApiResponse(responseCode = "503", description = "AI_PROVIDER_BUSY: try again after Retry-After seconds",
             headers = @Header(name = "Retry-After", description = "Seconds", schema = @Schema(type = "integer")),
             content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+    @ApiResponse(responseCode = "403", description = RequiresAiConsent.DOC_403,
+            content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+    @RequiresAiConsent
     public ChatResponse chat(
             @AuthenticationPrincipal AuthenticatedUser principal,
             @PathVariable UUID id,
@@ -120,6 +124,10 @@ public class MessageController {
             headers = @Header(name = "Retry-After", description = "Seconds", schema = @Schema(type = "integer")),
             content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
                     schema = @Schema(implementation = ErrorResponse.class)))
+    @ApiResponse(responseCode = "403", description = RequiresAiConsent.DOC_403,
+            content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+                    schema = @Schema(implementation = ErrorResponse.class)))
+    @RequiresAiConsent
     public ResponseEntity<SseEmitter> stream(
             @AuthenticationPrincipal AuthenticatedUser principal,
             @PathVariable UUID id,

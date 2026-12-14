@@ -14,6 +14,7 @@ import 'package:voxa/domain/models/message_page.dart';
 import 'package:voxa/domain/models/usage.dart';
 import 'package:voxa/presentation/providers/conversations_view_model.dart'
     show LoadMoreStatus;
+import 'package:voxa/presentation/providers/auth_state_notifier.dart';
 import 'package:voxa/presentation/providers/feature_flags_view_model.dart';
 import 'package:voxa/presentation/providers/usage_view_model.dart';
 
@@ -331,6 +332,19 @@ class ChatViewModel extends AsyncNotifier<ChatState> {
     await _deliver(again);
   }
 
+  /// The user reported this assistant message (spec 010): it is hidden from
+  /// now on, as the server will say on the next load.
+  void markReported(String messageId) {
+    _update(
+      (s) => s.copyWith(
+        messages: [
+          for (final m in s.messages)
+            m.id == messageId ? m.copyWith(reported: true) : m,
+        ],
+      ),
+    );
+  }
+
   /// Drops a failed message and its partial reply (neither was stored).
   void discard(String localId) {
     _update(
@@ -470,6 +484,13 @@ class ChatViewModel extends AsyncNotifier<ChatState> {
       return;
     }
     final code = error is ServerException ? error.code : null;
+    if (code == ApiErrorCodes.aiConsentRequired) {
+      // Asked again (e.g. a new consent text): the open chat is replaced by
+      // the consent screen (AssistantScreen listens), which reopens it after
+      // "Agree". The failed message was never stored, so it is gone then and
+      // is typed again.
+      ref.read(authStateProvider.notifier).aiConsentRequired();
+    }
     final busy =
         code == ApiErrorCodes.aiProviderBusy ||
         code == ApiErrorCodes.tooManyStreams ||

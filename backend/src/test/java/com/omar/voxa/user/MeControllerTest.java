@@ -38,6 +38,10 @@ import org.springframework.test.web.servlet.ResultActions;
 @TestPropertySource(properties = TestSecrets.JWT_SECRET_PROPERTY)
 class MeControllerTest {
 
+    /** The AI consent gate's interceptor is part of the MVC slice; allowed by default (a void mock). */
+    @MockitoBean
+    private com.omar.voxa.user.AiConsentService aiConsentService;
+
     private static final UUID USER_ID = UUID.fromString("0b6f7c3e-5d0a-4c1e-9a52-3f0f3b9e2a11");
     private static final String REALM_ONLY = "Bearer realm=\"voxa\"";
     private static final String EXPIRED_CHALLENGE =
@@ -83,7 +87,7 @@ class MeControllerTest {
     @Test
     void validAccessTokenReturnsTheCurrentUser() throws Exception {
         when(userService.getCurrentUser(USER_ID)).thenReturn(
-                new UserResponse(USER_ID, "omar@example.com", "Omar", Instant.parse("2026-12-06T10:00:00Z")));
+                new UserResponse(USER_ID, "omar@example.com", "Omar", Instant.parse("2026-12-06T10:00:00Z"), false));
 
         getMe("Bearer " + jwtService.issueAccessToken(USER_ID))
                 .andExpect(status().isOk())

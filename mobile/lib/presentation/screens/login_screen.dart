@@ -22,6 +22,8 @@ class LoginScreen extends ConsumerStatefulWidget {
 
   static const String headline = 'Log in to your account';
   static const String accountDeleted = 'Your account was deleted';
+  static const String noAccount = "Don't have an account?";
+  static const String signUp = 'Sign up';
 
   @override
   ConsumerState<LoginScreen> createState() => _LoginScreenState();
@@ -124,13 +126,23 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with AttemptWait {
           onPressed: waiting ? null : _submit,
         ),
         const SizedBox(height: AppSpacing.small),
-        TextButton(
-          onPressed: loading ? null : () => context.go(AppRoutes.register),
-          // Centred when it wraps at large text, like the title above it.
-          child: const Text(
-            "Don't have an account? Sign up",
-            textAlign: TextAlign.center,
-          ),
+        // Plain question plus a "Sign up" button (009 carry-forward): at 200%
+        // text the button moves to its own line whole, never leaving "up"
+        // alone.
+        Wrap(
+          alignment: WrapAlignment.center,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Text(
+              LoginScreen.noAccount,
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.bodyMedium,
+            ),
+            TextButton(
+              onPressed: loading ? null : () => context.go(AppRoutes.register),
+              child: const Text(LoginScreen.signUp),
+            ),
+          ],
         ),
       ],
     );

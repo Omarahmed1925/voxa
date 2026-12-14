@@ -11,6 +11,8 @@ import 'package:voxa/core/storage/token_storage.dart';
 import 'package:voxa/core/util/client_message_id.dart';
 import 'package:voxa/data/api/dio_factory.dart';
 import 'package:voxa/data/api/web_services.dart';
+import 'package:voxa/data/data_sources/ai_consent_remote_data_source.dart';
+import 'package:voxa/data/data_sources/ai_consent_remote_data_source_impl.dart';
 import 'package:voxa/data/data_sources/auth_remote_data_source.dart';
 import 'package:voxa/data/data_sources/auth_remote_data_source_impl.dart';
 import 'package:voxa/data/data_sources/chat_remote_data_source.dart';
@@ -21,40 +23,48 @@ import 'package:voxa/data/data_sources/health_remote_data_source.dart';
 import 'package:voxa/data/data_sources/health_remote_data_source_impl.dart';
 import 'package:voxa/data/data_sources/image_remote_data_source.dart';
 import 'package:voxa/data/data_sources/image_remote_data_source_impl.dart';
+import 'package:voxa/data/data_sources/report_remote_data_source.dart';
+import 'package:voxa/data/data_sources/report_remote_data_source_impl.dart';
 import 'package:voxa/data/data_sources/usage_remote_data_source.dart';
 import 'package:voxa/data/data_sources/usage_remote_data_source_impl.dart';
 import 'package:voxa/data/images/app_image_cache_manager.dart';
 import 'package:voxa/data/images/dio_image_file_service.dart';
+import 'package:voxa/data/repositories/ai_consent_repo_impl.dart';
 import 'package:voxa/data/repositories/auth_repo_impl.dart';
 import 'package:voxa/data/repositories/chat_repo_impl.dart';
 import 'package:voxa/data/repositories/conversation_repo_impl.dart';
 import 'package:voxa/data/repositories/health_repo_impl.dart';
 import 'package:voxa/data/repositories/image_repo_impl.dart';
+import 'package:voxa/data/repositories/report_repo_impl.dart';
 import 'package:voxa/data/repositories/usage_repo_impl.dart';
 import 'package:voxa/data/voice/flutter_tts_output.dart';
 import 'package:voxa/data/voice/permission_handler_settings_opener.dart';
 import 'package:voxa/data/voice/shared_prefs_tts_preference_store.dart';
 import 'package:voxa/data/voice/speech_to_text_input.dart';
+import 'package:voxa/domain/repositories/ai_consent_repo.dart';
 import 'package:voxa/domain/repositories/auth_repo.dart';
 import 'package:voxa/domain/repositories/chat_repo.dart';
 import 'package:voxa/domain/repositories/conversation_repo.dart';
 import 'package:voxa/domain/repositories/health_repo.dart';
 import 'package:voxa/domain/repositories/image_repo.dart';
+import 'package:voxa/domain/repositories/report_repo.dart';
 import 'package:voxa/domain/repositories/usage_repo.dart';
+import 'package:voxa/domain/use_cases/agree_to_ai_use_case.dart';
 import 'package:voxa/domain/use_cases/check_backend_health_use_case.dart';
 import 'package:voxa/domain/use_cases/create_conversation_use_case.dart';
+import 'package:voxa/domain/use_cases/delete_account_use_case.dart';
 import 'package:voxa/domain/use_cases/delete_conversation_use_case.dart';
 import 'package:voxa/domain/use_cases/get_current_user_use_case.dart';
-import 'package:voxa/domain/use_cases/get_usage_use_case.dart';
-import 'package:voxa/domain/use_cases/delete_account_use_case.dart';
-import 'package:voxa/domain/use_cases/has_stored_session_use_case.dart';
 import 'package:voxa/domain/use_cases/get_messages_use_case.dart';
+import 'package:voxa/domain/use_cases/get_usage_use_case.dart';
+import 'package:voxa/domain/use_cases/has_stored_session_use_case.dart';
 import 'package:voxa/domain/use_cases/list_conversations_use_case.dart';
 import 'package:voxa/domain/use_cases/list_images_use_case.dart';
 import 'package:voxa/domain/use_cases/login_use_case.dart';
 import 'package:voxa/domain/use_cases/logout_use_case.dart';
 import 'package:voxa/domain/use_cases/register_use_case.dart';
 import 'package:voxa/domain/use_cases/rename_conversation_use_case.dart';
+import 'package:voxa/domain/use_cases/report_content_use_case.dart';
 import 'package:voxa/domain/use_cases/send_message_use_case.dart';
 import 'package:voxa/domain/use_cases/stream_message_use_case.dart';
 import 'package:voxa/domain/voice/app_settings_opener.dart';
@@ -239,6 +249,39 @@ final imageRemoteDataSourceProvider = Provider<ImageRemoteDataSource>(
 final imageRepoProvider = Provider<ImageRepo>(
   (ref) =>
       ImageRepoImpl(remoteDataSource: ref.watch(imageRemoteDataSourceProvider)),
+);
+
+// ---- reports and AI consent (release, spec 010) ----
+
+final reportRemoteDataSourceProvider = Provider<ReportRemoteDataSource>(
+  (ref) =>
+      ReportRemoteDataSourceImpl(webServices: ref.watch(webServicesProvider)),
+);
+
+final reportRepoProvider = Provider<ReportRepo>(
+  (ref) => ReportRepoImpl(
+    remoteDataSource: ref.watch(reportRemoteDataSourceProvider),
+  ),
+);
+
+final reportContentUseCaseProvider = Provider<ReportContentUseCase>(
+  (ref) => ReportContentUseCase(reportRepo: ref.watch(reportRepoProvider)),
+);
+
+final aiConsentRemoteDataSourceProvider = Provider<AiConsentRemoteDataSource>(
+  (ref) => AiConsentRemoteDataSourceImpl(
+    webServices: ref.watch(webServicesProvider),
+  ),
+);
+
+final aiConsentRepoProvider = Provider<AiConsentRepo>(
+  (ref) => AiConsentRepoImpl(
+    remoteDataSource: ref.watch(aiConsentRemoteDataSourceProvider),
+  ),
+);
+
+final agreeToAiUseCaseProvider = Provider<AgreeToAiUseCase>(
+  (ref) => AgreeToAiUseCase(aiConsentRepo: ref.watch(aiConsentRepoProvider)),
 );
 
 // ---- usage and flags (stage 8) ----

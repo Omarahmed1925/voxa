@@ -46,7 +46,8 @@ The app only knows the backend URL. Every AI call, key, limit and stored file is
 | 6 | Streaming chat via SSE | Done |
 | 7 | Image generation (feature-flagged) + `/assist` intent routing + Gallery | Done |
 | 8 | Daily limits, login throttling, stream cap, Profile usage screen, account deletion | Done |
-| 9 | Tests, CI, README, polish | Done when job 009 merges |
+| 9 | Tests, CI, README, polish | Done |
+| Release | Report action, AI consent, store config, privacy policy, store answers (job 010) | Done when job 010 merges; owner steps in [`docs/release.md`](docs/release.md) |
 
 ## Screenshots
 
@@ -129,20 +130,21 @@ To see every voice state without a microphone: `flutter run -t lib/dev/main_voic
 
 ## API summary
 
-All endpoints are under `/api/v1` except `/account-deletion`. Swagger UI documents every request, response and error code; the
+All endpoints are under `/api/v1` except the public pages `/privacy` and `/account-deletion`. Swagger UI documents every request, response and error code; the
 contract file is [`docs/openapi.yaml`](docs/openapi.yaml). Errors are JSON `{code, message, ...}`; 429 and 503 carry `Retry-After`.
 
 | Area | Endpoints |
 |---|---|
 | Health | `GET /health` (public) |
-| Auth | `POST /auth/register`, `/auth/login`, `/auth/refresh`, `/auth/logout` (public); `GET` and `DELETE /me`, `GET /me/usage` |
+| Auth | `POST /auth/register`, `/auth/login`, `/auth/refresh`, `/auth/logout` (public); `GET` and `DELETE /me`, `GET /me/usage`, `POST /me/ai-consent` `{version}` |
 | Conversations | `GET`, `POST /conversations`; `PATCH`, `DELETE /conversations/{id}`; `GET /conversations/{id}/messages?before=&size=` |
 | Chat | `POST /conversations/{id}/chat` and `/chat/stream` (SSE) `{content, clientMessageId}` |
 | Assist | `POST /conversations/{id}/assist` and `/assist/stream`: the server decides text or image |
 | Images | `POST /conversations/{id}/image` `{prompt, clientMessageId}`; `GET /images?before=&size=` (Gallery); `GET /images/{id}` (bytes, owner only) |
-| Store page | `GET /account-deletion` (public HTML for the Play Console) |
+| Reports | `POST /messages/{id}/report` and `POST /images/{id}/report` `{reason, note?}` (201 new, 200 repeat; 20 per hour) |
+| Store pages | `GET /privacy` (privacy policy) and `GET /account-deletion` (public HTML for the store consoles) |
 
-Common errors: 400 `VALIDATION_ERROR`; 401 `UNAUTHORIZED` / `TOKEN_EXPIRED` / `TOKEN_INVALID`; 404 `CONVERSATION_NOT_FOUND` / `IMAGE_NOT_FOUND`
+Common errors: 400 `VALIDATION_ERROR`; 401 `UNAUTHORIZED` / `TOKEN_EXPIRED` / `TOKEN_INVALID`; 403 `AI_CONSENT_REQUIRED` (chat, assist, image and their streams before `POST /me/ai-consent`); 404 `CONVERSATION_NOT_FOUND` / `IMAGE_NOT_FOUND` / `MESSAGE_NOT_FOUND`
 (also for another user's ids); 429 `DAILY_LIMIT_REACHED` / `TOO_MANY_STREAMS` / `IMAGE_IN_PROGRESS` / `RATE_LIMITED`; 502 `AI_PROVIDER_ERROR`;
 503 `AI_PROVIDER_BUSY` / `IMAGE_GENERATION_DISABLED`.
 
@@ -326,29 +328,18 @@ The backend refuses to start when `JWT_SECRET` or a database variable is missing
 
 ## Pending before release
 
-- Privacy: conversation titles and message content are stored on our server, and messages are sent to Google Gemini for processing (data shared with a third party). Cover this in the privacy policy, the Play Data Safety form and the App Store App Privacy labels.
-- AI-generated content (Google Play AI-content policy, Apple 1.2): add an in-app way to report or flag an assistant reply **and a generated image**, and a consent / notice that messages and image prompts are processed by an AI provider (Google Gemini), before release. Not built yet. Image moderation relies on Gemini's safety filters; blocked results are shown as "couldn't create" errors. Declare generative AI text and image output in the content rating.
-- Generated images are stored on our server (`uploads` volume) for as long as their conversation. Deleting a conversation deletes its images; account deletion deletes the image files too (after the database commit, best effort; a file that cannot be removed is logged without its path). Declare user-generated images in the Play Data Safety form. A sweep for orphaned files is not built.
+The code, config and documents are ready (job 010): report action and hide/filter, AI consent naming Google Gemini,
+HTTPS-only release builds, `tool/check_manifest.dart`, the privacy policy ([`docs/privacy-policy.md`](docs/privacy-policy.md), served at
+`/privacy`), the store answers ([`docs/store-listing.md`](docs/store-listing.md)) and the release steps ([`docs/release.md`](docs/release.md)).
+Only owner steps remain:
 
-- Voice (stage 5), owner decisions before release:
-  - Speech recognition is done by the platform, not by Voxa. On Android the app asks for the on-device recognizer (Android 12+, when the device has one for the language) and otherwise uses the default recognizer, which Android documents as "likely to stream audio to remote servers" (Google on most devices). On iOS the app uses Apple's standard recognizer (`SFSpeechRecognizer`), which may send audio to Apple; on-device-only is not requested because the plugin cannot check support before listening. The iOS permission text says so.
-  - The resulting text is sent to the Voxa backend as a normal message (already declared as user content).
-  - Replies are spoken by the system text-to-speech engine. No source found says where engines synthesize, so make no on-device claim.
-  - Play Data safety: Google's form does not say whether audio streamed by an OS speech service counts as "collected" by the app ("Voice or sound recordings"). Decide and declare it, and cover it in the privacy policy and App Store privacy labels.
-  - iOS voice is configured (usage strings, permissions) but not built or tested: there is no macOS host. flutter_tts is CocoaPods-only (no Swift package), so the iOS build falls back to CocoaPods for it.
-- Account deletion is in the app (Profile, Delete account). For the Play Console "delete account" URL use `https://<backend host>/account-deletion` and set `VOXA_SUPPORT_EMAIL`.
-- Privacy policy and the Play Data Safety / App Store App Privacy declarations (email and display name are collected).
-- Cleanup job for expired and revoked refresh tokens (and the race between a refresh and "revoke all sessions"): a database design item.
-- Limits are per account: someone who creates many accounts gets many allowances. Sign-up has only the per-address limit (no email confirmation or CAPTCHA); revisit before a public launch.
-- App Review demo account (a working login for Apple and Google reviewers, provided in the store submission notes).
-- Release signing with an upload key (Play App Signing); release builds are currently signed with the debug key from the Flutter template.
-- HTTPS for release builds; require `SPRING_PROFILES_ACTIVE=prod` explicitly (the default `dev` profile accepts the placeholder secret).
-- Managed Postgres: set `log_error_verbosity = terse` in the server parameters, as `docker-compose.yml` does. The default verbosity writes the DETAIL line of constraint errors (for example the email of a duplicate account) to the database log.
-- iOS (no macOS host so far): the deployment target (15.0), `ios/Podfile` (platform 15.0, `permission_handler` limited to the microphone and
-  speech recognition) and `ios/Runner/PrivacyInfo.xcprivacy` are a skeleton written in stage 9. On a Mac: `pod install`, build, run on a
-  device, and check the Xcode privacy report against the plugins' own manifests and the App Privacy answers.
-- Android release: check the merged **release** manifest (backup is off and the secure-storage files are excluded since stage 9; only
-  `INTERNET` and `RECORD_AUDIO` are requested) and the target API level required by Google Play at submission time.
-- In-app consent before the first message is sent to Google Gemini, and "Report this reply / image" (needs a backend report endpoint and a
-  decision on where reports go).
-- Conversations are offset-paged (rows can be skipped while others change); keyset paging needs an API change.
+- [ ] Upload keystore and `mobile/android/key.properties`; enrol in Play App Signing.
+- [ ] Play Console: Data safety, content rating, target audience, AI-content declaration, privacy and delete-account URLs, listing.
+- [ ] App Store Connect: App Privacy, age rating, review notes and demo account; on a Mac: `pod install`, signing, build, Xcode privacy report.
+- [ ] Hosting with HTTPS and `SPRING_PROFILES_ACTIVE=prod`; public `https://<host>/privacy` and `/account-deletion`.
+- [ ] Production `VOXA_SUPPORT_EMAIL`, `JWT_SECRET`, a paid-tier Gemini key and a valid `GEMINI_CHAT_MODEL`; the database backup retention figure in the privacy texts.
+- [ ] Physical-device check of speech recognition and spoken replies (Android and iOS).
+- [ ] Approve the `mobile/DESIGN_SYSTEM.md` proposals; commit to reviewing OPEN reports within 7 days.
+
+Known later work (not release blockers): keyset paging for conversations, a refresh-token cleanup job, sign-up abuse
+controls (email confirmation or CAPTCHA), an orphaned-image-file sweep, and an admin view for reports.

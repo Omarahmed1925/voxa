@@ -21,6 +21,8 @@ extension UserMapper on UserDto {
       email: email,
       displayName: displayName,
       createdAt: parsedCreatedAt,
+      // Missing (an older server): not agreed, so the app asks (fail closed).
+      aiConsent: aiConsent ?? false,
     );
   }
 }

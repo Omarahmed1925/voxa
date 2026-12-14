@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:voxa/app.dart';
@@ -29,9 +30,13 @@ class AppHarness {
   final FakeImageRemoteDataSource imageRemote = FakeImageRemoteDataSource();
   late final ProviderContainer container;
 
-  Future<void> pump(WidgetTester tester) async {
+  Future<void> pump(
+    WidgetTester tester, {
+    List<Override> overrides = const [],
+  }) async {
     container = ProviderContainer(
       overrides: [
+        ...overrides,
         healthRepoProvider.overrideWithValue(health),
         tokenStorageProvider.overrideWithValue(storage),
         authRemoteDataSourceProvider.overrideWithValue(remote),

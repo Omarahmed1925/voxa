@@ -20,6 +20,7 @@ import com.omar.voxa.ai.AiProvider;
 import com.omar.voxa.ai.AiProviderBusyException;
 import com.omar.voxa.ai.AiProviderErrorException;
 import com.omar.voxa.support.SseTestClient;
+import com.omar.voxa.support.TestConsent;
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -123,8 +124,9 @@ class ChatStreamIntegrationTest extends PostgresIntegrationTestBase {
 
     private String register(String name) throws IOException, InterruptedException {
         String email = name + "-" + UUID.randomUUID() + "@example.com";
-        return send("POST", "/api/v1/auth/register", "{\"email\":\"" + email + "\",\"password\":\"" + PASSWORD
-                + "\",\"displayName\":\"" + name + "\"}", null).body().get("accessToken").asText();
+        return TestConsent.grant(port, send("POST", "/api/v1/auth/register", "{\"email\":\"" + email
+                + "\",\"password\":\"" + PASSWORD + "\",\"displayName\":\"" + name + "\"}", null).body()
+                .get("accessToken").asText());
     }
 
     private String conversation(String token) throws IOException, InterruptedException {

@@ -12,6 +12,7 @@ import com.omar.voxa.conversation.dto.ConversationResponse;
 import com.omar.voxa.message.dto.ChatResponse;
 import com.omar.voxa.message.dto.MessagePageResponse;
 import com.omar.voxa.message.dto.MessageResponse;
+import com.omar.voxa.report.ReportedContent;
 import com.omar.voxa.usage.InFlightLimits;
 import com.omar.voxa.usage.UsageKind;
 import com.omar.voxa.usage.UsageService;
@@ -21,6 +22,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -58,18 +60,20 @@ public class ChatService {
     private final AiProvider aiProvider;
     private final UsageService usageService;
     private final InFlightLimits inFlightLimits;
+    private final ReportedContent reportedContent;
     private final Clock clock;
     private final TransactionTemplate readTx;
     private final TransactionTemplate writeTx;
 
     public ChatService(ConversationRepository conversationRepository, MessageRepository messageRepository,
-            AiProvider aiProvider, UsageService usageService, InFlightLimits inFlightLimits, Clock clock,
-            PlatformTransactionManager transactionManager) {
+            AiProvider aiProvider, UsageService usageService, InFlightLimits inFlightLimits,
+            ReportedContent reportedContent, Clock clock, PlatformTransactionManager transactionManager) {
         this.conversationRepository = conversationRepository;
         this.messageRepository = messageRepository;
         this.aiProvider = aiProvider;
         this.usageService = usageService;
         this.inFlightLimits = inFlightLimits;
+        this.reportedContent = reportedContent;
         this.clock = clock;
         this.readTx = new TransactionTemplate(transactionManager);
         this.readTx.setReadOnly(true);
@@ -90,8 +94,10 @@ public class ChatService {
                 rows = messageRepository.findBefore(conversationId, cursor.getCreatedAt(), cursor.getId(), limit);
             }
             boolean hasMore = rows.size() > size;
-            List<MessageResponse> items = new ArrayList<>(rows.subList(0, Math.min(size, rows.size())).stream()
-                    .map(MessageResponse::from).toList());
+            List<Message> page = rows.subList(0, Math.min(size, rows.size()));
+            Set<UUID> reported = reportedContent.reportedMessages(userId, assistantIds(page));
+            List<MessageResponse> items = new ArrayList<>(page.stream()
+                    .map(message -> MessageResponse.from(message, reported.contains(message.getId()))).toList());
             Collections.reverse(items);
             return new MessagePageResponse(items, size, hasMore);
         });
@@ -191,7 +197,8 @@ public class ChatService {
             }
             List<Message> latest = messageRepository.findLatest(conversationId,
                     PageRequest.of(0, MessageRules.CONTEXT_WINDOW - 1));
-            return new Turn(contextWindow(latest, content), null);
+            Set<UUID> reported = reportedContent.reportedMessages(userId, assistantIds(latest));
+            return new Turn(contextWindow(latest, reported, content), null);
         });
     }
 
@@ -293,11 +300,20 @@ public class ChatService {
      * becomes the text {@code [image: <prompt>]}: image bytes are never sent as context (spec 007 AC16).
      */
     static List<AiMessage> contextWindow(List<Message> latestNewestFirst, String newUserText) {
+        return contextWindow(latestNewestFirst, Set.of(), newUserText);
+    }
+
+    /**
+     * As {@link #contextWindow(List, String)}; an assistant message the user reported (spec 010) is replaced by
+     * {@link #REPORTED_CONTEXT}, so its content never steers a later answer while the turn order stays intact.
+     */
+    static List<AiMessage> contextWindow(List<Message> latestNewestFirst, Set<UUID> reported, String newUserText) {
         List<AiMessage> window = new ArrayList<>();
         for (int i = latestNewestFirst.size() - 1; i >= 0; i--) {
             Message message = latestNewestFirst.get(i);
             AiMessage.Role role = message.getRole() == MessageRole.USER ? AiMessage.Role.USER : AiMessage.Role.ASSISTANT;
-            String text = message.getType() == MessageType.IMAGE ? imageContext(message.getContent())
+            String text = message.getId() != null && reported.contains(message.getId()) ? REPORTED_CONTEXT
+                    : message.getType() == MessageType.IMAGE ? imageContext(message.getContent())
                     : message.getContent();
             window.add(new AiMessage(role, text));
         }
@@ -309,6 +325,15 @@ public class ChatService {
             window.remove(0);
         }
         return List.copyOf(window);
+    }
+
+    /** What the AI sees instead of a reply the user reported. */
+    static final String REPORTED_CONTEXT = "[This earlier reply was reported by the user as inappropriate and is "
+            + "hidden. Do not repeat or build on it.]";
+
+    private static List<UUID> assistantIds(List<Message> messages) {
+        return messages.stream().filter(message -> message.getRole() == MessageRole.ASSISTANT).map(Message::getId)
+                .toList();
     }
 
     static String imageContext(String prompt) {

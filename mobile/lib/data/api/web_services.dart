@@ -16,6 +16,7 @@ import 'package:voxa/data/dto/message_page_dto.dart';
 import 'package:voxa/data/dto/refresh_token_request_dto.dart';
 import 'package:voxa/data/dto/register_request_dto.dart';
 import 'package:voxa/data/dto/rename_conversation_request_dto.dart';
+import 'package:voxa/data/dto/report_request_dto.dart';
 import 'package:voxa/data/dto/usage_dto.dart';
 import 'package:voxa/data/dto/user_dto.dart';
 
@@ -86,6 +87,34 @@ class WebServices {
         },
       ),
     );
+  }
+
+  /// Idempotent on the server (agreeing again keeps the first time).
+  Future<UserDto> agreeToAi(int version) async {
+    final response = await dio.post<Object?>(
+      ApiEndpoints.aiConsent,
+      data: {'version': version},
+      options: _authenticated(),
+    );
+    return UserDto.fromJson(_jsonObject(response.data));
+  }
+
+  /// Returns `true` when the report was created (201), `false` when this user
+  /// had reported the message before (200, the server keeps one report).
+  Future<bool> reportMessage(String messageId, ReportRequestDto request) =>
+      _report(ApiEndpoints.reportMessage(messageId), request);
+
+  /// As [reportMessage], for a Gallery image.
+  Future<bool> reportImage(String imageId, ReportRequestDto request) =>
+      _report(ApiEndpoints.reportImage(imageId), request);
+
+  Future<bool> _report(String path, ReportRequestDto request) async {
+    final response = await dio.post<Object?>(
+      path,
+      data: request.toJson(),
+      options: _authenticated(),
+    );
+    return response.statusCode == 201;
   }
 
   Future<UsageDto> getUsage() async {

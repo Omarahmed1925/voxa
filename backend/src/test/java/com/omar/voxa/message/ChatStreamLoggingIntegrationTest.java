@@ -7,6 +7,7 @@ import static org.awaitility.Awaitility.await;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.omar.voxa.PostgresIntegrationTestBase;
 import com.omar.voxa.support.SseTestClient;
+import com.omar.voxa.support.TestConsent;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
@@ -170,7 +171,7 @@ class ChatStreamLoggingIntegrationTest extends PostgresIntegrationTestBase {
                 .header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString("{\"email\":\"" + email + "\",\"password\":\"" + PASSWORD
                         + "\",\"displayName\":\"Sl\"}")).build(), HttpResponse.BodyHandlers.ofString());
-        return objectMapper.readTree(response.body()).get("accessToken").asText();
+        return TestConsent.grant(port, objectMapper.readTree(response.body()).get("accessToken").asText());
     }
 
     private String conversation(String token) throws Exception {

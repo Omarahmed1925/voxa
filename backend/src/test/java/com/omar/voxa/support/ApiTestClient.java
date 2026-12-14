@@ -76,6 +76,14 @@ public final class ApiTestClient {
     }
 
     public Account register(String email, String name, String password) throws IOException, InterruptedException {
+        Account account = registerWithoutConsent(email, name, password);
+        TestConsent.grant(port, account.accessToken());
+        return account;
+    }
+
+    /** Registration only: no AI consent and no other authenticated call (nothing cached for the user yet). */
+    public Account registerWithoutConsent(String email, String name, String password)
+            throws IOException, InterruptedException {
         Reply reply = send("POST", "/api/v1/auth/register", "{\"email\":\"" + email + "\",\"password\":\"" + password
                 + "\",\"displayName\":\"" + name + "\"}", null);
         if (reply.status() != 201) {

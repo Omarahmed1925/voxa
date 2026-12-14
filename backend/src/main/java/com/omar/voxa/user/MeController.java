@@ -17,6 +17,7 @@ import org.springframework.http.MediaType;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -32,12 +33,31 @@ public class MeController {
     private final UserService userService;
     private final AccountDeletionService accountDeletionService;
     private final ClientIpResolver clientIpResolver;
+    private final AiConsentService aiConsentService;
 
     public MeController(UserService userService, AccountDeletionService accountDeletionService,
-            ClientIpResolver clientIpResolver) {
+            ClientIpResolver clientIpResolver, AiConsentService aiConsentService) {
         this.userService = userService;
         this.accountDeletionService = accountDeletionService;
         this.clientIpResolver = clientIpResolver;
+        this.aiConsentService = aiConsentService;
+    }
+
+    @PostMapping(path = "/ai-consent", consumes = MediaType.APPLICATION_JSON_VALUE)
+    @Operation(summary = "Agree to the AI consent", description = "Records that the user agreed that their typed or "
+            + "transcribed messages, the conversation context and image prompts are sent to Google Gemini to answer. "
+            + "Idempotent: agreeing again keeps the first time. Until then the chat, assist and image endpoints "
+            + "answer 403 AI_CONSENT_REQUIRED.")
+    @ApiResponse(responseCode = "200", description = "The user, with aiConsent true",
+            content = @Content(schema = @Schema(implementation = UserResponse.class)))
+    @ApiResponse(responseCode = "400", description = "VALIDATION_ERROR: missing version, or not the current consent "
+            + "version (update the app), malformed JSON",
+            content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+    @ApiResponse(responseCode = "401", description = "UNAUTHORIZED / TOKEN_EXPIRED / TOKEN_INVALID",
+            content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+    public UserResponse agreeToAi(@AuthenticationPrincipal AuthenticatedUser principal,
+            @Valid @RequestBody AiConsentRequest request) {
+        return aiConsentService.agree(principal.id(), request.version());
     }
 
     @GetMapping

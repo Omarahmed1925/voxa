@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.omar.voxa.PostgresIntegrationTestBase;
+import com.omar.voxa.support.TestConsent;
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -82,7 +83,7 @@ class ConversationFlowIntegrationTest extends PostgresIntegrationTestBase {
                 + "\",\"displayName\":\"" + name + "\"}", null);
         assertThat(reply.status()).isEqualTo(201);
         return new Account(UUID.fromString(reply.body().at("/user/id").asText()),
-                reply.body().get("accessToken").asText());
+                TestConsent.grant(port, reply.body().get("accessToken").asText()));
     }
 
     private static String titleBody(String title) {

@@ -4,9 +4,12 @@ import 'package:flutter_test/flutter_test.dart';
 
 /// Spec 007 AC29 (and 004's rule): the app never talks to the AI provider.
 /// No Gemini key, host, model or SDK anywhere in the app's code, config or
-/// native projects; only the backend holds them.
+/// native projects; only the backend holds them. Spec 010: the product name
+/// itself ("Google Gemini" on the AI consent screen) is user-facing text and
+/// allowed; model ids (`gemini-…`) and key or config names (`GEMINI_…`,
+/// `gemini_…`) are not.
 final RegExp _provider = RegExp(
-  r'generativelanguage|googleapis\.com/v1|gemini|AIza[0-9A-Za-z_\-]{10,}|'
+  r'generativelanguage|googleapis\.com/v1|gemini[-_]|AIza[0-9A-Za-z_\-]{10,}|'
   r'google_generative_ai|firebase_vertexai|firebase_ai',
   caseSensitive: false,
 );
@@ -51,6 +54,16 @@ void main() {
     );
     expect(mentionsProvider('gemini-3.1-flash-lite-image'), isTrue);
     expect(mentionsProvider('google_generative_ai: ^0.4.0'), isTrue);
+    expect(
+      mentionsProvider("String.fromEnvironment('GEMINI_API_KEY')"),
+      isTrue,
+    );
+    expect(mentionsProvider('gemini_model: flash'), isTrue);
+    // The consent screen names the provider to the user (Apple 5.1.2(i)).
+    expect(
+      mentionsProvider('made by Gemini, an AI service from Google'),
+      isFalse,
+    );
     expect(
       mentionsProvider("static const images = '/api/v1/images';"),
       isFalse,

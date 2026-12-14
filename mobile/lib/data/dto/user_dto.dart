@@ -5,8 +5,15 @@ class UserDto {
   final String? email;
   final String? displayName;
   final String? createdAt;
+  final bool? aiConsent;
 
-  const UserDto({this.id, this.email, this.displayName, this.createdAt});
+  const UserDto({
+    this.id,
+    this.email,
+    this.displayName,
+    this.createdAt,
+    this.aiConsent,
+  });
 
   factory UserDto.fromJson(Map<String, dynamic> json) {
     return UserDto(
@@ -14,6 +21,7 @@ class UserDto {
       email: _stringOrNull(json['email']),
       displayName: _stringOrNull(json['displayName']),
       createdAt: _stringOrNull(json['createdAt']),
+      aiConsent: json['aiConsent'] is bool ? json['aiConsent'] as bool : null,
     );
   }
 

@@ -7,15 +7,27 @@ import 'package:voxa/core/theme/app_radius.dart';
 import 'package:voxa/core/theme/app_sizes.dart';
 import 'package:voxa/core/theme/app_spacing.dart';
 import 'package:voxa/presentation/images/image_viewer.dart';
+import 'package:voxa/presentation/report/report_button.dart';
 import 'package:voxa/widgets/api_image.dart';
 
 /// The assistant's bubble shape (start-aligned, small tail at the bottom
 /// start), with the image edge to edge on top and the prompt as a caption.
 class _ImageBubbleFrame extends StatelessWidget {
-  const _ImageBubbleFrame({required this.image, required this.caption});
+  const _ImageBubbleFrame({
+    required this.image,
+    required this.caption,
+    this.trailing,
+    this.wrap,
+  });
 
   final Widget image;
   final Widget caption;
+
+  /// Beside the bubble's bottom end (the report button), outside [wrap].
+  final Widget? trailing;
+
+  /// Wraps the bubble itself (its semantics), not [trailing].
+  final Widget Function(Widget bubble)? wrap;
 
   @override
   Widget build(BuildContext context) {
@@ -33,41 +45,49 @@ class _ImageBubbleFrame extends StatelessWidget {
       child: Align(
         alignment: AlignmentDirectional.centerStart,
         child: LayoutBuilder(
-          builder: (context, constraints) => ConstrainedBox(
-            // 004's rule (a share of the column), and never wider than a
-            // picture needs to be on a tablet.
-            constraints: BoxConstraints(
-              maxWidth: (constraints.maxWidth * AppSizes.bubbleMaxWidthFactor)
-                  .clamp(0, AppSizes.imageBubbleMaxWidth),
-            ),
-            // A hairline edge: an image with a light background still reads
-            // as a bubble, not as part of the page.
-            child: DecoratedBox(
-              position: DecorationPosition.foreground,
-              decoration: BoxDecoration(
-                border: Border.all(
-                  color: scheme.outlineVariant,
-                  width: AppSizes.hairline,
-                ),
-                borderRadius: shape,
+          builder: (context, constraints) => _withTrailing(
+            ConstrainedBox(
+              // 004's rule (a share of the column), and never wider than a
+              // picture needs to be on a tablet; room for [trailing] beside it.
+              constraints: BoxConstraints(
+                maxWidth: (constraints.maxWidth * AppSizes.bubbleMaxWidthFactor)
+                    .clamp(0, AppSizes.imageBubbleMaxWidth)
+                    .clamp(
+                      0,
+                      constraints.maxWidth -
+                          (trailing == null ? 0 : AppSizes.minTouchTarget),
+                    )
+                    .toDouble(),
               ),
-              child: ClipRRect(
-                borderRadius: shape,
-                child: ColoredBox(
-                  color: scheme.surfaceContainerHigh,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      AspectRatio(aspectRatio: 1, child: image),
-                      Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: AppSpacing.lg,
-                          vertical: AppSpacing.md,
+              // A hairline edge: an image with a light background still reads
+              // as a bubble, not as part of the page.
+              child: DecoratedBox(
+                position: DecorationPosition.foreground,
+                decoration: BoxDecoration(
+                  border: Border.all(
+                    color: scheme.outlineVariant,
+                    width: AppSizes.hairline,
+                  ),
+                  borderRadius: shape,
+                ),
+                child: ClipRRect(
+                  borderRadius: shape,
+                  child: ColoredBox(
+                    color: scheme.surfaceContainerHigh,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        AspectRatio(aspectRatio: 1, child: image),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: AppSpacing.lg,
+                            vertical: AppSpacing.md,
+                          ),
+                          child: caption,
                         ),
-                        child: caption,
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -75,6 +95,20 @@ class _ImageBubbleFrame extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+
+  Widget _withTrailing(Widget bubble) {
+    final wrapped = wrap == null ? bubble : wrap!(bubble);
+    final trailing = this.trailing;
+    if (trailing == null) return wrapped;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        Flexible(child: wrapped),
+        trailing,
+      ],
     );
   }
 }
@@ -95,11 +129,16 @@ class ImageBubble extends StatelessWidget {
     required this.messageId,
     required this.path,
     required this.prompt,
+    this.onReport,
   });
 
   final String messageId;
   final String path;
   final String prompt;
+
+  /// Shows the report button beside the bubble (spec 010); `null` hides it
+  /// (already reported).
+  final VoidCallback? onReport;
 
   static const String openHint = 'Open full screen';
 
@@ -109,48 +148,48 @@ class ImageBubble extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tag = imageHeroTag('chat', path);
-    return Semantics(
-      button: true,
-      label: generatedImageLabel(prompt),
-      onTapHint: openHint,
-      excludeSemantics: true,
-      child: _ImageBubbleFrame(
-        image: Material(
-          type: MaterialType.transparency,
-          child: InkWell(
-            onTap: () => unawaited(
-              ImageViewer.open(
-                context,
-                path: path,
-                prompt: prompt,
-                heroTag: tag,
-              ),
-            ),
-            child: HeroMode(
-              enabled: !AppMotion.reduced(context),
-              child: Hero(
-                tag: tag,
-                // Decoded at the bubble's size, not the file's (like the
-                // Gallery tiles); the viewer decodes the full image.
-                child: LayoutBuilder(
-                  builder: (context, constraints) => ApiImage(
-                    path: path,
-                    cacheWidth:
-                        (constraints.maxWidth *
-                                MediaQuery.devicePixelRatioOf(context))
-                            .round(),
-                  ),
+    final onReport = this.onReport;
+    return _ImageBubbleFrame(
+      wrap: (bubble) => Semantics(
+        button: true,
+        label: generatedImageLabel(prompt),
+        onTapHint: openHint,
+        excludeSemantics: true,
+        child: bubble,
+      ),
+      trailing: onReport == null
+          ? null
+          : ReportButton(isImage: true, onPressed: onReport),
+      image: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          onTap: () => unawaited(
+            ImageViewer.open(context, path: path, prompt: prompt, heroTag: tag),
+          ),
+          child: HeroMode(
+            enabled: !AppMotion.reduced(context),
+            child: Hero(
+              tag: tag,
+              // Decoded at the bubble's size, not the file's (like the
+              // Gallery tiles); the viewer decodes the full image.
+              child: LayoutBuilder(
+                builder: (context, constraints) => ApiImage(
+                  path: path,
+                  cacheWidth:
+                      (constraints.maxWidth *
+                              MediaQuery.devicePixelRatioOf(context))
+                          .round(),
                 ),
               ),
             ),
           ),
         ),
-        caption: Text(
-          prompt,
-          maxLines: captionMaxLines,
-          overflow: TextOverflow.ellipsis,
-          style: _captionStyle(context),
-        ),
+      ),
+      caption: Text(
+        prompt,
+        maxLines: captionMaxLines,
+        overflow: TextOverflow.ellipsis,
+        style: _captionStyle(context),
       ),
     );
   }

@@ -13,6 +13,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.omar.voxa.PostgresIntegrationTestBase;
 import com.omar.voxa.ai.AiProvider;
 import com.omar.voxa.support.SseTestClient;
+import com.omar.voxa.support.TestConsent;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -78,6 +79,7 @@ class ImageFlagOffIntegrationTest extends PostgresIntegrationTestBase {
         String token = send("POST", "/api/v1/auth/register", "{\"email\":\"" + email
                 + "\",\"password\":\"flag-off-pass-7\",\"displayName\":\"Fo\"}", null).body().get("accessToken")
                 .asText();
+        TestConsent.grant(port, token);
         String id = send("POST", "/api/v1/conversations", null, token).body().get("id").asText();
 
         assertThat(send("GET", "/api/v1/me/usage", null, token).body().get("imageGenerationEnabled").asBoolean())

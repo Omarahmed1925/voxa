@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:skeletonizer/skeletonizer.dart';
+import 'package:voxa/core/router/app_routes.dart';
 import 'package:voxa/core/theme/app_motion.dart';
 import 'package:voxa/core/theme/app_radius.dart';
 import 'package:voxa/core/theme/app_sizes.dart';
@@ -14,7 +15,13 @@ import 'package:voxa/core/theme/app_spacing.dart';
 import 'package:voxa/core/theme/status_colors.dart';
 import 'package:voxa/core/di/providers.dart';
 import 'package:voxa/core/validation/message_rules.dart';
+import 'package:voxa/domain/models/content_report.dart';
+import 'package:voxa/domain/models/message.dart';
 import 'package:voxa/presentation/images/image_bubble.dart';
+import 'package:voxa/presentation/report/report_button.dart';
+import 'package:voxa/presentation/report/report_sheet.dart';
+import 'package:voxa/presentation/report/reported_notice.dart';
+import 'package:voxa/presentation/providers/auth_state_notifier.dart';
 import 'package:voxa/presentation/providers/chat_view_model.dart';
 import 'package:voxa/presentation/providers/feature_flags_view_model.dart';
 import 'package:voxa/presentation/providers/tts_preference_view_model.dart';
@@ -108,6 +115,9 @@ class _AssistantScreenState extends ConsumerState<AssistantScreen> {
   final _scroll = ScrollController();
   late final AppLifecycleListener _lifecycle;
   bool _showJump = false;
+
+  /// Reported replies the user chose to show again (this screen only).
+  final Set<String> _revealed = {};
 
   ChatViewModel get _vm =>
       ref.read(chatViewModelProvider(widget.conversationId).notifier);
@@ -271,6 +281,19 @@ class _AssistantScreenState extends ConsumerState<AssistantScreen> {
         _announce(AssistantScreen.repliedAnnouncement);
       }
     });
+    // Spec 010: the server asked for AI consent again (403 AI_CONSENT_REQUIRED
+    // on a send): this chat is replaced by the consent screen, which reopens
+    // it after "Agree". The router's redirect covers opening a chat.
+    ref.listen(authStateProvider, (previous, next) {
+      final hadConsent = previous is Authenticated && previous.user.aiConsent;
+      if (hadConsent && next is Authenticated && !next.user.aiConsent) {
+        context.pushReplacement(
+          AppRoutes.aiConsentPath(
+            next: AppRoutes.chatPath(widget.conversationId),
+          ),
+        );
+      }
+    });
     final voiceProvider = voiceViewModelProvider(widget.conversationId);
     ref.listen(voiceProvider, _onVoiceChange);
     final chat = ref.watch(provider);
@@ -363,6 +386,15 @@ class _AssistantScreenState extends ConsumerState<AssistantScreen> {
     );
   }
 
+  /// The report sheet for an assistant message; hidden once it is reported.
+  Future<void> _report(Message message) async {
+    final reported = await reportContent(
+      context,
+      ReportedMessage(message.id, isImage: message.isImage),
+    );
+    if (reported && mounted) _vm.markReported(message.id);
+  }
+
   /// A turn ended with both messages stored (not on failure or discard).
   static bool _replyCompleted(ChatState? before, ChatState? after) {
     if (before == null || after == null || !before.awaitingReply) return false;
@@ -424,16 +456,29 @@ class _AssistantScreenState extends ConsumerState<AssistantScreen> {
         if (i < entries.length) {
           final entry = entries[entries.length - 1 - i];
           return switch (entry) {
+            StoredEntry(:final message)
+                when message.reported && !_revealed.contains(message.id) =>
+              ReportedNotice(
+                key: ValueKey('hidden-${message.id}'),
+                isImage: message.isImage,
+                onShow: () => setState(() => _revealed.add(message.id)),
+              ),
             StoredEntry(:final message) when message.isImage => ImageBubble(
               key: ValueKey(message.id),
               messageId: message.id,
               path: message.imageUrl!,
               prompt: message.content,
+              onReport: message.reported
+                  ? null
+                  : () => unawaited(_report(message)),
             ),
             StoredEntry(:final message) => _Bubble(
               key: ValueKey(message.id),
               isUser: message.isUser,
               text: message.content,
+              onReport: message.isUser || message.reported
+                  ? null
+                  : () => unawaited(_report(message)),
             ),
             PendingEntry(:final pending) => _PendingBubble(
               key: ValueKey(pending.localId),
@@ -466,10 +511,17 @@ class _AssistantScreenState extends ConsumerState<AssistantScreen> {
 
 /// The shape and color of a chat bubble; the caller supplies the text.
 class _BubbleFrame extends StatelessWidget {
-  const _BubbleFrame({required this.isUser, required this.child});
+  const _BubbleFrame({
+    required this.isUser,
+    required this.child,
+    this.trailing,
+  });
 
   final bool isUser;
   final Widget child;
+
+  /// Beside the bubble's bottom end (the report button of a reply).
+  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) {
@@ -483,31 +535,54 @@ class _BubbleFrame extends StatelessWidget {
             ? AlignmentDirectional.centerEnd
             : AlignmentDirectional.centerStart,
         child: LayoutBuilder(
-          builder: (context, constraints) => ConstrainedBox(
-            constraints: BoxConstraints(
-              maxWidth: constraints.maxWidth * AppSizes.bubbleMaxWidthFactor,
-            ),
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: isUser ? scheme.primary : scheme.surfaceContainerHigh,
-                borderRadius: BorderRadiusDirectional.only(
-                  topStart: radius,
-                  topEnd: radius,
-                  bottomStart: isUser ? radius : tail,
-                  bottomEnd: isUser ? tail : radius,
-                ),
+          builder: (context, constraints) => _withTrailing(
+            ConstrainedBox(
+              constraints: BoxConstraints(
+                maxWidth: trailing == null
+                    ? constraints.maxWidth * AppSizes.bubbleMaxWidthFactor
+                    // Room for the 48dp button beside it at any width.
+                    : (constraints.maxWidth * AppSizes.bubbleMaxWidthFactor)
+                          .clamp(
+                            0,
+                            constraints.maxWidth - AppSizes.minTouchTarget,
+                          )
+                          .toDouble(),
               ),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppSpacing.lg,
-                  vertical: AppSpacing.md,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: isUser ? scheme.primary : scheme.surfaceContainerHigh,
+                  borderRadius: BorderRadiusDirectional.only(
+                    topStart: radius,
+                    topEnd: radius,
+                    bottomStart: isUser ? radius : tail,
+                    bottomEnd: isUser ? tail : radius,
+                  ),
                 ),
-                child: child,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.lg,
+                    vertical: AppSpacing.md,
+                  ),
+                  child: child,
+                ),
               ),
             ),
           ),
         ),
       ),
+    );
+  }
+
+  Widget _withTrailing(Widget bubble) {
+    final trailing = this.trailing;
+    if (trailing == null) return bubble;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        Flexible(child: bubble),
+        trailing,
+      ],
     );
   }
 }
@@ -519,20 +594,37 @@ TextStyle? _bubbleStyle(BuildContext context, {required bool isUser}) {
 }
 
 class _Bubble extends StatelessWidget {
-  const _Bubble({super.key, required this.isUser, required this.text});
+  const _Bubble({
+    super.key,
+    required this.isUser,
+    required this.text,
+    this.onReport,
+  });
 
   final bool isUser;
   final String text;
 
+  /// An assistant reply's report button (spec 010); `null` shows none.
+  final VoidCallback? onReport;
+
   @override
-  Widget build(BuildContext context) => Semantics(
-    label: '${isUser ? 'You said' : 'Assistant said'} $text',
-    excludeSemantics: true,
-    child: _BubbleFrame(
+  Widget build(BuildContext context) {
+    final onReport = this.onReport;
+    return _BubbleFrame(
       isUser: isUser,
-      child: SelectableText(text, style: _bubbleStyle(context, isUser: isUser)),
-    ),
-  );
+      trailing: onReport == null
+          ? null
+          : ReportButton(isImage: false, onPressed: onReport),
+      child: Semantics(
+        label: '${isUser ? 'You said' : 'Assistant said'} $text',
+        excludeSemantics: true,
+        child: SelectableText(
+          text,
+          style: _bubbleStyle(context, isUser: isUser),
+        ),
+      ),
+    );
+  }
 }
 
 /// The reply while it streams. Only this widget listens to the text, behind a
@@ -673,7 +765,9 @@ class _FailureNote extends StatelessWidget {
               Flexible(
                 child: Text(
                   text,
-                  style: theme.textTheme.bodySmall?.copyWith(
+                  // bodyMedium (009 carry-forward): a failure is read, not a
+                  // caption.
+                  style: theme.textTheme.bodyMedium?.copyWith(
                     color: theme.colorScheme.error,
                   ),
                 ),
@@ -856,6 +950,25 @@ class _TurnActionsState extends State<_TurnActions> {
   @override
   void initState() {
     super.initState();
+    _arm();
+  }
+
+  /// A new 429 for the same turn (another Retry-After or reset time) starts
+  /// the wait again (009 carry-forward).
+  @override
+  void didUpdateWidget(_TurnActions oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.retryAfterSeconds != widget.retryAfterSeconds ||
+        oldWidget.availableAt != widget.availableAt) {
+      _timer?.cancel();
+      _resetTimer?.cancel();
+      _wait = 0;
+      _beforeReset = false;
+      _arm();
+    }
+  }
+
+  void _arm() {
     final availableAt = widget.availableAt;
     if (availableAt != null) {
       final left = availableAt.difference(DateTime.now());

@@ -14,6 +14,7 @@ import com.omar.voxa.ai.AiMessage;
 import com.omar.voxa.ai.AiProvider;
 import com.omar.voxa.ai.AiProviderBusyException;
 import com.omar.voxa.ai.AiProviderErrorException;
+import com.omar.voxa.support.TestConsent;
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -94,7 +95,7 @@ class ChatFlowIntegrationTest extends PostgresIntegrationTestBase {
         Reply reply = send("POST", "/api/v1/auth/register", "{\"email\":\"" + email + "\",\"password\":\"" + PASSWORD
                 + "\",\"displayName\":\"" + name + "\"}", null);
         assertThat(reply.status()).isEqualTo(201);
-        return reply.body().get("accessToken").asText();
+        return TestConsent.grant(port, reply.body().get("accessToken").asText());
     }
 
     private int count(String conversationId) {

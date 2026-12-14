@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.omar.voxa.PostgresIntegrationTestBase;
+import com.omar.voxa.support.TestConsent;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
@@ -154,6 +155,7 @@ class ChatLoggingIntegrationTest extends PostgresIntegrationTestBase {
         String email = "log-" + UUID.randomUUID() + "@example.com";
         String token = send("POST", "/api/v1/auth/register", "{\"email\":\"" + email + "\",\"password\":\""
                 + PASSWORD + "\",\"displayName\":\"Lo\"}", null).body().get("accessToken").asText();
+        TestConsent.grant(port, token);
         String id = send("POST", "/api/v1/conversations", null, token).body().get("id").asText();
 
         // Success: the reply is stored and read back (extract path).

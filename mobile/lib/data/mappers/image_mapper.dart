@@ -44,6 +44,7 @@ extension ImageItemMapper on ImageItemDto {
       conversationId: conversationId,
       prompt: prompt,
       createdAt: created,
+      reported: reported ?? false,
     );
   }
 }

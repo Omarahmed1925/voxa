@@ -13,6 +13,17 @@ class ApiEndpoints {
 
   static const String me = '/api/v1/me';
 
+  /// The first-use AI consent (spec 010).
+  static const String aiConsent = '/api/v1/me/ai-consent';
+
+  /// Report an assistant message (text or image).
+  static String reportMessage(String messageId) =>
+      '/api/v1/messages/${Uri.encodeComponent(messageId)}/report';
+
+  /// Report a Gallery image.
+  static String reportImage(String imageId) =>
+      '$images/${Uri.encodeComponent(imageId)}/report';
+
   /// Feature flags now; usage counts and limits from stage 8.
   static const String usage = '/api/v1/me/usage';
 

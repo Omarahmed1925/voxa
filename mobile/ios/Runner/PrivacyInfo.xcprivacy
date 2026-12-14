@@ -1,11 +1,14 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!--
-  App-level privacy manifest (stage 9 skeleton). The release job audits it on a Mac
-  (Xcode privacy report) together with the plugins' own manifests:
-  flutter_secure_storage_darwin, shared_preferences_foundation, sqflite_darwin and
-  permission_handler_apple ship one; flutter_tts, speech_to_text, path_provider_foundation
-  (at the locked versions) and the Dart-only cached_network_image / flutter_cache_manager do not.
+  App-level privacy manifest (spec 010 AC10). Collected types match docs/store-listing.md
+  "Apple App Privacy" row by row. Plugin audit at the locked versions (pub cache, build.md):
+  flutter_secure_storage_darwin 0.4.3, sqflite_darwin 2.4.6 and url_launcher_ios 6.4.2 ship an
+  empty manifest; shared_preferences_foundation 2.6.2 and permission_handler_apple 9.7.0 ship
+  UserDefaults 1C8F.1; flutter_tts 4.2.5, speech_to_text 7.5.0 and path_provider_foundation 2.6.0
+  (Dart FFI) ship none and use no required-reason API in their sources. The app's own entries below
+  cover shared_preferences (UserDefaults CA92.1) and the Dart image cache's file ages (C617.1).
+  The Xcode privacy report on a Mac (owner) confirms SystemBootTime / DiskSpace (Flutter engine).
 -->
 <plist version="1.0">
 <dict>
@@ -41,7 +44,20 @@
 				<string>NSPrivacyCollectedDataTypePurposeAppFunctionality</string>
 			</array>
 		</dict>
-		<!-- Messages and image prompts, stored for the history and sent to Google Gemini for the reply. -->
+		<!-- The account id the server assigns (sessions, limits, reports). -->
+		<dict>
+			<key>NSPrivacyCollectedDataType</key>
+			<string>NSPrivacyCollectedDataTypeUserID</string>
+			<key>NSPrivacyCollectedDataTypeLinked</key>
+			<true/>
+			<key>NSPrivacyCollectedDataTypeTracking</key>
+			<false/>
+			<key>NSPrivacyCollectedDataTypePurposes</key>
+			<array>
+				<string>NSPrivacyCollectedDataTypePurposeAppFunctionality</string>
+			</array>
+		</dict>
+		<!-- Messages, image prompts, generated images and report notes: stored for the history and moderation; messages and prompts are sent to Google Gemini for the reply. -->
 		<dict>
 			<key>NSPrivacyCollectedDataType</key>
 			<string>NSPrivacyCollectedDataTypeOtherUserContent</string>
@@ -54,12 +70,27 @@
 				<string>NSPrivacyCollectedDataTypePurposeAppFunctionality</string>
 			</array>
 		</dict>
-		<!-- Speech is recognized by the platform recognizer (it may send audio to Apple); Voxa itself stores no audio. Declared conservatively; the release job decides. -->
+		<!-- Daily counts of messages and images per account (the daily limits). -->
+		<dict>
+			<key>NSPrivacyCollectedDataType</key>
+			<string>NSPrivacyCollectedDataTypeProductInteraction</string>
+			<key>NSPrivacyCollectedDataTypeLinked</key>
+			<true/>
+			<key>NSPrivacyCollectedDataTypeTracking</key>
+			<false/>
+			<key>NSPrivacyCollectedDataTypePurposes</key>
+			<array>
+				<string>NSPrivacyCollectedDataTypePurposeAppFunctionality</string>
+			</array>
+		</dict>
+		<!-- Speech is turned into text by Apple's speech recognition, which may send audio to Apple. Voxa never
+		     receives, stores or links audio; declared conservatively as not linked (spec 010 decision, settled
+		     with the App Privacy answers in docs/store-listing.md). -->
 		<dict>
 			<key>NSPrivacyCollectedDataType</key>
 			<string>NSPrivacyCollectedDataTypeAudioData</string>
 			<key>NSPrivacyCollectedDataTypeLinked</key>
-			<true/>
+			<false/>
 			<key>NSPrivacyCollectedDataTypeTracking</key>
 			<false/>
 			<key>NSPrivacyCollectedDataTypePurposes</key>

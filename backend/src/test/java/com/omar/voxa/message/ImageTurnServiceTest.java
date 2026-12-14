@@ -96,7 +96,7 @@ class ImageTurnServiceTest {
         when(chat.storeImage(eq(USER), eq(CONVERSATION), eq("p"), any(), url.capture(), any())).thenAnswer(
                 invocation -> new ChatService.Stored(new com.omar.voxa.message.dto.ChatResponse(null,
                         new com.omar.voxa.message.dto.MessageResponse(UUID.randomUUID(), MessageRole.ASSISTANT,
-                                MessageType.IMAGE, "p", invocation.getArgument(4), null), null), true));
+                                MessageType.IMAGE, "p", invocation.getArgument(4), null, false), null), true));
 
         service(true).create(USER, CONVERSATION, "p", null);
 

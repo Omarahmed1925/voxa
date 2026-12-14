@@ -6,6 +6,7 @@ class ImageItemDto {
   final String? conversationId;
   final String? prompt;
   final String? createdAt;
+  final bool? reported;
 
   const ImageItemDto({
     this.id,
@@ -13,6 +14,7 @@ class ImageItemDto {
     this.conversationId,
     this.prompt,
     this.createdAt,
+    this.reported,
   });
 
   factory ImageItemDto.fromJson(Map<String, dynamic> json) => ImageItemDto(
@@ -21,6 +23,7 @@ class ImageItemDto {
     conversationId: _string(json['conversationId']),
     prompt: _string(json['prompt']),
     createdAt: _string(json['createdAt']),
+    reported: json['reported'] is bool ? json['reported'] as bool : null,
   );
 
   static String? _string(Object? value) => value is String ? value : null;

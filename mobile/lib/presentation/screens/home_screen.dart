@@ -48,6 +48,7 @@ class HomeScreen extends ConsumerStatefulWidget {
 }
 
 class _HomeScreenState extends ConsumerState<HomeScreen> {
+  final _memo = _GroupingMemo();
   final ScrollController _scroll = ScrollController();
   final GlobalKey<RefreshIndicatorState> _refreshKey = GlobalKey();
   bool _fabExtended = true;
@@ -335,6 +336,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             child: NotificationListener<ScrollNotification>(
               onNotification: _onScrollNotification,
               child: _ConversationList(
+                memo: _memo,
                 state: data,
                 controller: _scroll,
                 now: ref.watch(clockProvider)(),
@@ -393,8 +395,17 @@ class _RowEntry extends _Entry {
   final Conversation conversation;
 }
 
+/// A rebuild with the same page list on the same local day reuses the entries
+/// instead of regrouping every row.
+class _GroupingMemo {
+  List<Conversation>? items;
+  DateTime? day;
+  List<_Entry> entries = const [];
+}
+
 class _ConversationList extends StatelessWidget {
   const _ConversationList({
+    required this.memo,
     required this.state,
     required this.controller,
     required this.now,
@@ -416,17 +427,15 @@ class _ConversationList extends StatelessWidget {
   final ValueChanged<Conversation> onSwipeDeleted;
   final VoidCallback onRetryLoadMore;
 
-  // Grouping memo (003 carry-forward): a rebuild with the same page list on
-  // the same local day reuses the entries instead of regrouping every row.
-  static List<Conversation>? _memoItems;
-  static DateTime? _memoDay;
-  static List<_Entry> _memoEntries = const [];
+  /// Grouping memo (003 carry-forward), owned by the Home screen's state (009
+  /// carry-forward: no static fields shared between screens or tests).
+  final _GroupingMemo memo;
 
   List<_Entry> _entries() {
     final local = now.toLocal();
     final day = DateTime(local.year, local.month, local.day);
-    if (identical(_memoItems, state.items) && _memoDay == day) {
-      return _memoEntries;
+    if (identical(memo.items, state.items) && memo.day == day) {
+      return memo.entries;
     }
     final entries = <_Entry>[];
     RecencySection? current;
@@ -438,9 +447,11 @@ class _ConversationList extends StatelessWidget {
       }
       entries.add(_RowEntry(conversation));
     }
-    _memoItems = state.items;
-    _memoDay = day;
-    return _memoEntries = entries;
+    memo
+      ..items = state.items
+      ..day = day
+      ..entries = entries;
+    return entries;
   }
 
   FooterStatus get _footer => switch (state.loadMore) {

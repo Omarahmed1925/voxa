@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:voxa/core/error/app_exception.dart';
 import 'package:voxa/data/api/error_interceptor.dart';
 import 'package:voxa/domain/models/auth_session.dart';
+import 'package:voxa/presentation/screens/login_screen.dart';
 
 import '../helpers/app_harness.dart';
 import '../helpers/fakes.dart';
@@ -44,7 +45,7 @@ void main() {
     expect(find.text('Log in to your account'), findsOneWidget);
     expect(find.widgetWithText(TextFormField, 'Email'), findsOneWidget);
     expect(find.widgetWithText(TextFormField, 'Password'), findsOneWidget);
-    expect(find.text("Don't have an account? Sign up"), findsOneWidget);
+    expect(find.text('Sign up'), findsOneWidget);
   });
 
   testWidgets('email offers saved usernames to password managers', (
@@ -203,11 +204,11 @@ void main() {
   testWidgets('the Sign up link opens Register and back', (tester) async {
     await pumpLogin(tester);
 
-    await tester.tap(find.text("Don't have an account? Sign up"));
+    await tester.tap(find.text('Sign up'));
     await AppHarness.settle(tester);
     expect(find.widgetWithText(FilledButton, 'Create account'), findsOneWidget);
 
-    await tester.tap(find.text('Already have an account? Log in'));
+    await tester.tap(find.widgetWithText(TextButton, 'Log in'));
     await AppHarness.settle(tester);
     expect(_logInButton, findsOneWidget);
   });
@@ -328,12 +329,24 @@ void main() {
         await pumpLogin(tester);
         expect(tester.takeException(), isNull);
         expect(find.widgetWithText(FilledButton, 'Log in'), findsOneWidget);
-        // The Sign up link stays centred when it wraps (009 self-check).
+        // "Sign up" is one button that wraps whole under the question, never
+        // splitting into a lone "up" (009 carry-forward), centred.
+        final signUp = find.widgetWithText(TextButton, LoginScreen.signUp);
+        expect(signUp, findsOneWidget);
+        final question = find.text(LoginScreen.noAccount);
+        final sameLine =
+            (tester.getCenter(signUp).dy - tester.getCenter(question).dy)
+                .abs() <
+            8;
+        if (!sameLine) {
+          expect(
+            tester.getCenter(signUp).dy,
+            greaterThan(tester.getBottomLeft(question).dy),
+          );
+        }
         expect(
-          tester
-              .widget<Text>(find.text("Don't have an account? Sign up"))
-              .textAlign,
-          TextAlign.center,
+          tester.getSize(find.text(LoginScreen.signUp)).height,
+          lessThan(tester.getSize(signUp).height),
         );
       });
     }

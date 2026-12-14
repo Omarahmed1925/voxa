@@ -7,6 +7,7 @@ import 'package:voxa/core/util/breakable_email.dart';
 import 'package:voxa/core/theme/app_sizes.dart';
 import 'package:voxa/core/theme/app_spacing.dart';
 import 'package:voxa/domain/models/usage.dart';
+import 'package:voxa/presentation/legal/privacy_link.dart';
 import 'package:voxa/presentation/providers/auth_state_notifier.dart';
 import 'package:voxa/presentation/profile/delete_account_dialog.dart';
 import 'package:voxa/presentation/profile/profile_usage_section.dart';
@@ -161,6 +162,18 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                       loading: _loggingOut,
                       onPressed: () => unawaited(_logOut()),
                     ),
+                  ),
+                  // Spec 010 round 2 (Play User Data, Apple 5.1.1(i)): the
+                  // privacy policy stays one tap away after the first chat.
+                  const SizedBox(height: AppSpacing.sm),
+                  ListTile(
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.lg,
+                    ),
+                    leading: const Icon(Icons.privacy_tip_outlined),
+                    title: const Text(PrivacyLink.label),
+                    trailing: const Icon(Icons.open_in_new),
+                    onTap: () => unawaited(PrivacyLink.open(context, ref)),
                   ),
                   // Its own section, set apart and outlined: the filled
                   // danger verb is the dialog's confirm, not this entry.

@@ -2,6 +2,7 @@ package com.omar.voxa.message;
 
 import com.omar.voxa.common.error.ErrorResponse;
 import com.omar.voxa.config.OpenApiConfig;
+import com.omar.voxa.consent.RequiresAiConsent;
 import com.omar.voxa.message.dto.ChatRequest;
 import com.omar.voxa.message.dto.ChatResponse;
 import com.omar.voxa.message.dto.ImageRequest;
@@ -38,7 +39,9 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
         content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
 @ApiResponse(responseCode = "401", description = "UNAUTHORIZED / TOKEN_EXPIRED / TOKEN_INVALID",
         content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
-@ApiResponse(responseCode = "404", description = "CONVERSATION_NOT_FOUND (checked before anything else)",
+@ApiResponse(responseCode = "403", description = RequiresAiConsent.DOC_403,
+        content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+@ApiResponse(responseCode = "404", description = "CONVERSATION_NOT_FOUND (checked before anything else but consent)",
         content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
 @ApiResponse(responseCode = "429", description = "Stage 8, with Retry-After: DAILY_LIMIT_REACHED (kind CHAT or IMAGE "
         + "by the answer's kind; the classification is free; resetsAt = next 00:00 UTC), IMAGE_IN_PROGRESS (another "
@@ -72,6 +75,7 @@ public class AssistController {
             headers = @Header(name = "Retry-After", description = "Seconds (busy only)",
                     schema = @Schema(type = "integer")),
             content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+    @RequiresAiConsent
     public ChatResponse image(
             @AuthenticationPrincipal AuthenticatedUser principal,
             @PathVariable UUID id,
@@ -91,6 +95,7 @@ public class AssistController {
             content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     @ApiResponse(responseCode = "503", description = "AI_PROVIDER_BUSY, with Retry-After",
             content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+    @RequiresAiConsent
     public ChatResponse assist(
             @AuthenticationPrincipal AuthenticatedUser principal,
             @PathVariable UUID id,
@@ -109,6 +114,7 @@ public class AssistController {
     @ApiResponse(responseCode = "503", description = "AI_PROVIDER_BUSY: too many streams right now",
             content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
                     schema = @Schema(implementation = ErrorResponse.class)))
+    @RequiresAiConsent
     public ResponseEntity<SseEmitter> assistStream(
             @AuthenticationPrincipal AuthenticatedUser principal,
             @PathVariable UUID id,
