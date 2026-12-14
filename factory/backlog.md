@@ -10,20 +10,7 @@ Queue of features waiting for `/factory next` / `/flutter-factory next`. Each pr
     - the mobile log-capture test through `debugPrint`, with error paths and a negative control
     - the unexplained device-log line
     - Postgres `log_error_verbosity=terse`
-- [ ] **Release job** (`Release: yes`): all reviewers on opus over the full diff since the last `release-*` tag; reviewer-ui threshold ≥ 90.
-  - Release blockers to clear: privacy policy, Data safety / App Privacy, iOS privacy manifest, App Review demo account, release signing with an upload key, HTTPS, iOS deployment target 15.0, a fresh release-manifest check, Android auto-backup exclusion for secure storage.
-  - From jobs 004–005:
-    - an in-app report for AI replies and images (Play AI-content policy) — must ship no later than image generation is enabled in any release build (job 007 store review)
-    - privacy-manifest entries for cached_network_image / flutter_cache_manager (job 007)
-    - first-use consent naming Gemini (Apple 5.1.2(i))
-    - Data safety and App Privacy for message content and voice audio
-    - the content-rating questionnaire (generative AI)
-    - a UGC moderation stance
-    - the iOS privacy manifest, and CocoaPods for flutter_tts
-    - a physical-device check of speech recognition and spoken replies
-    - re-check permission_handler 13.1.1
-  - From job 008: database backup retention on /account-deletion and in the privacy policy; HTTPS deletion URL in Play Console; Data safety / App Privacy (email, name, messages, images, usage; deletion available); privacy policy matching the deletion page (30-day email path, size-limited logs); VOXA_SUPPORT_EMAIL set in prod.
-  - Tag `release-YYYY-MM-DD` on merge.
+- Follow-ups after the first release: factory/010-voxa-release/decision.md "Follow-ups after release" and "Owner actions before store submission".
 
 ## Improve Queue (`/improve`)
 
@@ -45,6 +32,7 @@ Queue of features waiting for `/factory next` / `/flutter-factory next`. Each pr
 
 ## Completed
 
+- [x] 010-voxa-release — Voxa first release: AI consent, content reports, store readiness (APPROVE round 2, squash-merged and tagged release-2026-12-14)
 - [x] 009-voxa-polish — Voxa stage 9: tests, CI, README, polish, login-lockout hardening (APPROVE round 2, squash-merged 2026-12-13)
 - [x] 008-voxa-usage — Voxa stage 8: usage limits, Profile, login throttling, account deletion (APPROVE round 2, squash-merged 2026-12-09)
 - [x] 007-voxa-images — Voxa stage 7: image generation, /assist routing, Gallery (APPROVE round 2, squash-merged 2026-12-09)

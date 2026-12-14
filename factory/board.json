@@ -199,11 +199,19 @@
       "type": "flutter",
       "branch": "factory/010-voxa-release",
       "worktree": ".wt/010",
-      "stage": "build",
-      "round": 1,
+      "stage": "merged",
+      "round": 2,
       "release": true,
-      "reviews": {},
-      "note": "builder started after 009 merged"
+      "reviews": {
+        "code": "PASS",
+        "security": "PASS",
+        "database": "PASS",
+        "performance": "PASS",
+        "ux": "PASS",
+        "ui": "PASS",
+        "store-compliance": "PASS"
+      },
+      "note": "squash 678885d; tag release-2026-12-14"
     }
   ],
   "improvements": [
