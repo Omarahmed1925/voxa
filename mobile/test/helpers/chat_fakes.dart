@@ -119,7 +119,9 @@ class FakeChatRemoteDataSource implements ChatRemoteDataSource {
     yield ChatStreamDone(result);
   }
 
-  ChatExchange exchange(String content) {
+  /// Stores [content] and its reply ([reply], or "Reply to ...").
+  ChatExchange exchange(String content, {String? reply}) {
+    final answer = reply ?? 'Reply to $content';
     final n = _ids++;
     final user = Message(
       id: 'u$n',
@@ -127,21 +129,21 @@ class FakeChatRemoteDataSource implements ChatRemoteDataSource {
       content: content,
       createdAt: chatT0.add(Duration(hours: 1, seconds: n * 2)),
     );
-    final reply = Message(
+    final assistant = Message(
       id: 'a$n',
       role: MessageRole.assistant,
-      content: 'Reply to $content',
+      content: answer,
       createdAt: chatT0.add(Duration(hours: 1, seconds: n * 2 + 1)),
     );
-    stored.addAll([user, reply]);
+    stored.addAll([user, assistant]);
     return ChatExchange(
       userMessage: user,
-      assistantMessage: reply,
+      assistantMessage: assistant,
       conversation: Conversation(
         id: 'c1',
         title: content,
         createdAt: chatT0,
-        updatedAt: reply.createdAt,
+        updatedAt: assistant.createdAt,
       ),
     );
   }

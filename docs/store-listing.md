@@ -19,7 +19,7 @@ no data is used for ads or analytics; no tracking SDKs (`mobile/pubspec.yaml`).
 | Messages: Other in-app messages (chat messages and replies) | Yes | Yes: Google Gemini | Required to chat | App functionality | Stored | `message/ChatService`, `ai/GeminiProvider` |
 | App activity: Other user-generated content (image prompts, generated images, report notes) | Yes | Prompts: Google Gemini | Optional | App functionality | Stored | `message/ImageTurnService`, `image/`, `report/ReportService` |
 | App activity: App interactions (daily usage counts) | Yes | No | Required | App functionality (daily limits) | Stored 30 days | `usage/UsageService` (`USAGE_RETENTION_DAYS`) |
-| Audio: Voice or sound recordings | Yes, declared conservatively | No | Optional (mic button) | App functionality | Ephemeral | `presentation/providers/voice_view_model.dart` via `speech_to_text`: audio goes to the device's speech service (Google on most Android phones), never to Voxa |
+| Audio: Voice or sound recordings | Yes, declared conservatively | No | Optional (mic button or Talk) | App functionality | Ephemeral | `presentation/providers/voice_view_model.dart` and `talk_view_model.dart` via `speech_to_text`: audio goes to the device's speech service (Google on most Android phones), never to Voxa |
 | Location, contacts, photos, files, calendar, health, financial, web history, device IDs, crash logs, diagnostics | No | | | | | no such permission (`tool/manifest_allowlist.txt`), no SDK; server logs hold no user content (`application.yml` logging) |
 
 Gemini sharing is declared as "shared" conservatively: Google receives message text, recent context and image prompts
@@ -75,7 +75,7 @@ shared with partners" note and the AI consent screen, `presentation/screens/ai_c
    a display name); no email confirmation is needed. A ready demo account can also be given in the console fields
    only (owner creates it on the production server before submission; never commit it).
 2. On the first chat Voxa shows the AI consent screen naming Google Gemini; tap "Agree and continue".
-3. Voice: tap the mic; the microphone and speech recognition prompts appear only then.
+3. Voice: tap the mic, or Talk in the chat's top bar for a hands-free back-and-forth; the microphone and speech recognition prompts appear only then.
 4. Report: tap the flag beside any reply or image. Delete account: Profile, Delete account.
 5. Images can be off on the server (`IMAGE_GENERATION_ENABLED`); the owner states whether they are on at review time.
 

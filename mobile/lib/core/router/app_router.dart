@@ -11,6 +11,7 @@ import 'package:voxa/presentation/screens/home_screen.dart';
 import 'package:voxa/presentation/screens/login_screen.dart';
 import 'package:voxa/presentation/screens/register_screen.dart';
 import 'package:voxa/presentation/screens/splash_screen.dart';
+import 'package:voxa/presentation/screens/talk/talk_screen.dart';
 
 /// Where [auth] allows the user to be, given the current [location]:
 /// `null` to stay, otherwise the path to go to.
@@ -43,9 +44,12 @@ String? authRedirect(AuthState auth, String location) {
   }
 }
 
-/// Only an in-app chat path is followed after consent, never another URL.
-String? _safeNext(String? next) =>
-    next != null && RegExp(r'^/chat/[^/?#]+$').hasMatch(next) ? next : null;
+/// Only an in-app chat (or its Talk view) is followed after consent, never
+/// another URL.
+String? safeConsentNext(String? next) =>
+    next != null && RegExp(r'^/chat/[^/?#]+(/talk)?$').hasMatch(next)
+    ? next
+    : null;
 
 /// Pokes the router to re-run [authRedirect] when the auth state changes.
 class _AuthRefreshListenable extends ChangeNotifier {
@@ -91,13 +95,21 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: AppRoutes.aiConsent,
-        builder: (context, state) =>
-            AiConsentScreen(next: _safeNext(state.uri.queryParameters['next'])),
+        builder: (context, state) => AiConsentScreen(
+          next: safeConsentNext(state.uri.queryParameters['next']),
+        ),
       ),
       GoRoute(
         path: AppRoutes.chat,
         builder: (context, state) =>
             AssistantScreen(conversationId: state.pathParameters['id']!),
+        routes: [
+          GoRoute(
+            path: AppRoutes.talk,
+            builder: (context, state) =>
+                TalkScreen(conversationId: state.pathParameters['id']!),
+          ),
+        ],
       ),
     ],
   );

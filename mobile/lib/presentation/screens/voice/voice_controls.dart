@@ -32,9 +32,9 @@ abstract final class VoiceCopy {
 
   static const String rationaleTitle = 'Talk to Voxa';
   static const String rationaleMessage =
-      'Voxa listens only while the mic is on, and your device’s speech '
-      'service turns what you say into a message. Voxa never stores audio. '
-      'Your device will ask for permission next.';
+      'Voxa listens only while the mic is on or Talk is open, and your '
+      'device’s speech service turns what you say into a message. Voxa '
+      'never stores audio. Your device will ask for permission next.';
   static const String rationaleContinue = 'Continue';
   static const String rationaleNotNow = 'Not now';
 
@@ -100,7 +100,7 @@ MicMode micModeFor(
 };
 
 /// The composer's big mic (56dp, the size of the text field).
-class MicButton extends StatefulWidget {
+class MicButton extends StatelessWidget {
   const MicButton({super.key, required this.mode, required this.onPressed});
 
   final MicMode mode;
@@ -116,10 +116,65 @@ class MicButton extends StatefulWidget {
   };
 
   @override
-  State<MicButton> createState() => _MicButtonState();
+  Widget build(BuildContext context) {
+    const size = Size.square(AppSizes.composerAction);
+    final style = IconButton.styleFrom(fixedSize: size, minimumSize: size);
+    final tooltip = MicButton.tooltipFor(mode);
+    final Widget button = switch (mode) {
+      MicMode.idle => IconButton.filled(
+        style: style,
+        tooltip: tooltip,
+        onPressed: onPressed,
+        icon: const Icon(Icons.mic_none_outlined),
+      ),
+      MicMode.starting || MicMode.finishing => Semantics(
+        value: AppButton.loadingValue,
+        child: IconButton.filled(
+          style: style,
+          tooltip: tooltip,
+          // Taps are ignored by the view model while busy.
+          onPressed: onPressed,
+          icon: const InlineSpinner(),
+        ),
+      ),
+      MicMode.listening => IconButton.filled(
+        style: style,
+        tooltip: tooltip,
+        onPressed: onPressed,
+        icon: const Icon(Icons.stop_outlined),
+      ),
+      MicMode.disabled => IconButton.filled(
+        style: style,
+        tooltip: tooltip,
+        onPressed: null,
+        icon: const Icon(Icons.mic_none_outlined),
+      ),
+      MicMode.unavailable => IconButton.filledTonal(
+        style: style,
+        tooltip: tooltip,
+        onPressed: onPressed,
+        icon: const Icon(Icons.mic_off_outlined),
+      ),
+    };
+    return ListeningRing(active: mode == MicMode.listening, child: button);
+  }
 }
 
-class _MicButtonState extends State<MicButton>
+/// The listening ring around a 56dp voice control (the composer's mic, the
+/// Talk view's Stop): a `primaryContainer` circle that pulses to
+/// [AppSizes.micRing] over the skeleton cycle, static at that size with
+/// reduced motion. Nothing extra while [active] is false.
+class ListeningRing extends StatefulWidget {
+  const ListeningRing({super.key, required this.active, required this.child});
+
+  final bool active;
+  final Widget child;
+
+  @override
+  State<ListeningRing> createState() => _ListeningRingState();
+}
+
+class _ListeningRingState extends State<ListeningRing>
     with SingleTickerProviderStateMixin {
   late final AnimationController _pulse = AnimationController(
     vsync: this,
@@ -133,14 +188,13 @@ class _MicButtonState extends State<MicButton>
   }
 
   @override
-  void didUpdateWidget(MicButton oldWidget) {
+  void didUpdateWidget(ListeningRing oldWidget) {
     super.didUpdateWidget(oldWidget);
     _syncPulse();
   }
 
   void _syncPulse() {
-    final pulse =
-        widget.mode == MicMode.listening && !AppMotion.reduced(context);
+    final pulse = widget.active && !AppMotion.reduced(context);
     if (pulse && !_pulse.isAnimating) {
       unawaited(_pulse.repeat(reverse: true));
     } else if (!pulse && _pulse.isAnimating) {
@@ -156,48 +210,9 @@ class _MicButtonState extends State<MicButton>
 
   @override
   Widget build(BuildContext context) {
+    if (!widget.active) return widget.child;
     final scheme = Theme.of(context).colorScheme;
-    final mode = widget.mode;
     const size = Size.square(AppSizes.composerAction);
-    final style = IconButton.styleFrom(fixedSize: size, minimumSize: size);
-    final tooltip = MicButton.tooltipFor(mode);
-    final Widget button = switch (mode) {
-      MicMode.idle => IconButton.filled(
-        style: style,
-        tooltip: tooltip,
-        onPressed: widget.onPressed,
-        icon: const Icon(Icons.mic_none_outlined),
-      ),
-      MicMode.starting || MicMode.finishing => Semantics(
-        value: AppButton.loadingValue,
-        child: IconButton.filled(
-          style: style,
-          tooltip: tooltip,
-          // Taps are ignored by the view model while busy.
-          onPressed: widget.onPressed,
-          icon: const InlineSpinner(),
-        ),
-      ),
-      MicMode.listening => IconButton.filled(
-        style: style,
-        tooltip: tooltip,
-        onPressed: widget.onPressed,
-        icon: const Icon(Icons.stop_outlined),
-      ),
-      MicMode.disabled => IconButton.filled(
-        style: style,
-        tooltip: tooltip,
-        onPressed: null,
-        icon: const Icon(Icons.mic_none_outlined),
-      ),
-      MicMode.unavailable => IconButton.filledTonal(
-        style: style,
-        tooltip: tooltip,
-        onPressed: widget.onPressed,
-        icon: const Icon(Icons.mic_off_outlined),
-      ),
-    };
-    if (mode != MicMode.listening) return button;
     const widest = AppSizes.micRing / AppSizes.composerAction;
     final reduced = AppMotion.reduced(context);
     final ring = IgnorePointer(
@@ -217,7 +232,7 @@ class _MicButtonState extends State<MicButton>
           Transform.scale(scale: widest, child: ring)
         else
           // Its own layer: the pulse repaints the ring only, never the
-          // composer next to it, and never lays anything out.
+          // controls next to it, and never lays anything out.
           RepaintBoundary(
             child: ScaleTransition(
               scale: _pulse.drive(
@@ -229,7 +244,7 @@ class _MicButtonState extends State<MicButton>
               child: ring,
             ),
           ),
-        button,
+        widget.child,
       ],
     );
   }

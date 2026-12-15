@@ -8,6 +8,7 @@ import 'package:voxa/domain/voice/speakable_text.dart';
 import 'package:voxa/domain/voice/speech_input.dart';
 import 'package:voxa/domain/voice/speech_output.dart';
 import 'package:voxa/presentation/providers/chat_view_model.dart';
+import 'package:voxa/presentation/providers/talk_view_model.dart';
 import 'package:voxa/presentation/providers/tts_preference_view_model.dart';
 
 /// Where the voice flow is. Only one of [listening] and [speaking] is ever
@@ -127,6 +128,9 @@ class VoiceViewModel extends Notifier<VoiceState> {
   bool _inBackground = false;
   int _utterance = 0;
 
+  /// The reply in flight was asked in Talk: Talk reads it, never this.
+  bool _talkTurn = false;
+
   @override
   VoiceState build() {
     _input = ref.read(speechInputProvider);
@@ -139,6 +143,10 @@ class VoiceViewModel extends Notifier<VoiceState> {
     return const VoiceState();
   }
 
+  /// Talk is open over this chat (spec 011 D5): it owns the mic and the
+  /// speech, so this view model neither listens nor reads aloud.
+  bool get _talkOpen => ref.read(talkViewModelProvider(conversationId).exists);
+
   bool get _awaitingReply =>
       ref.read(chatViewModelProvider(conversationId)).value?.awaitingReply ??
       false;
@@ -147,6 +155,7 @@ class VoiceViewModel extends Notifier<VoiceState> {
   /// stop and send. Speaking: stop reading and start listening. Ignored
   /// while busy or while a reply is pending.
   Future<void> onMicTap() async {
+    if (_talkOpen) return;
     switch (state.phase) {
       case VoicePhase.listening:
         return _stopListening();
@@ -353,6 +362,11 @@ class VoiceViewModel extends Notifier<VoiceState> {
   void _onChat(AsyncValue<ChatState>? previous, AsyncValue<ChatState> next) {
     final before = previous?.value;
     final after = next.value;
+    if (after != null &&
+        after.awaitingReply &&
+        !(before?.awaitingReply ?? false)) {
+      _talkTurn = _talkOpen;
+    }
     // A new send stops the previous reply being read aloud.
     if (after != null &&
         after.awaitingReply &&
@@ -373,7 +387,10 @@ class VoiceViewModel extends Notifier<VoiceState> {
   }
 
   Future<void> _speakReply(String content) async {
-    if (!ref.read(ttsPreferenceProvider.notifier).enabled || _inBackground) {
+    if (!ref.read(ttsPreferenceProvider.notifier).enabled ||
+        _inBackground ||
+        _talkOpen ||
+        _talkTurn) {
       return;
     }
     if (state.capturing ||
@@ -398,6 +415,17 @@ class VoiceViewModel extends Notifier<VoiceState> {
     _utterance++;
     if (state.phase == VoicePhase.speaking) _idle();
     await _output.stop();
+  }
+
+  /// Talk opens over this chat: stop reading aloud and listening now. The
+  /// stored read-aloud preference is not touched.
+  void yieldToTalk() {
+    _utterance++;
+    if (state.capturing) _releaseRecognizer();
+    if (state.phase != VoicePhase.idle && state.phase != VoicePhase.sending) {
+      _idle();
+    }
+    unawaited(_output.stop());
   }
 
   // ---- platform ----

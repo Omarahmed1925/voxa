@@ -24,11 +24,13 @@ import 'package:voxa/presentation/report/reported_notice.dart';
 import 'package:voxa/presentation/providers/auth_state_notifier.dart';
 import 'package:voxa/presentation/providers/chat_view_model.dart';
 import 'package:voxa/presentation/providers/feature_flags_view_model.dart';
+import 'package:voxa/presentation/providers/talk_view_model.dart';
 import 'package:voxa/presentation/providers/tts_preference_view_model.dart';
 import 'package:voxa/domain/models/usage.dart';
 import 'package:voxa/presentation/providers/usage_view_model.dart';
 import 'package:voxa/presentation/usage/reset_time.dart';
 import 'package:voxa/presentation/providers/voice_view_model.dart';
+import 'package:voxa/presentation/screens/talk/talk_action.dart';
 import 'package:voxa/presentation/screens/voice/voice_controls.dart';
 import 'package:voxa/widgets/app_dialog.dart';
 import 'package:voxa/widgets/app_button.dart';
@@ -183,6 +185,28 @@ class _AssistantScreenState extends ConsumerState<AssistantScreen> {
     unawaited(_voice.onMicTap());
   }
 
+  /// Opens Talk over this chat (spec 011). Voice here stops first; "Type
+  /// instead" comes back with the composer focused.
+  Future<void> _openTalk() async {
+    FocusScope.of(context).unfocus();
+    _voice.yieldToTalk();
+    final result = await context.push<TalkExit>(
+      AppRoutes.talkPath(widget.conversationId),
+    );
+    if (!mounted) return;
+    switch (result) {
+      case TalkExit.typeInstead:
+        _focus.requestFocus();
+      case TalkExit.gone:
+        AppToast.info(context, 'This conversation no longer exists.');
+        if (context.canPop()) context.pop();
+        return;
+      case _:
+        break;
+    }
+    _jumpToLatest();
+  }
+
   void _announce(String message) => unawaited(
     SemanticsService.sendAnnouncement(
       View.of(context),
@@ -272,6 +296,9 @@ class _AssistantScreenState extends ConsumerState<AssistantScreen> {
       return true;
     }());
     ref.listen(provider, (previous, next) {
+      // Under Talk, Talk closes first and reports it (no double pop).
+      final onTop = ModalRoute.of(context)?.isCurrent ?? true;
+      if (!onTop) return;
       if (next.value?.gone == true && previous?.value?.gone != true) {
         AppToast.info(context, 'This conversation no longer exists.');
         if (context.canPop()) context.pop();
@@ -304,6 +331,10 @@ class _AssistantScreenState extends ConsumerState<AssistantScreen> {
     );
     final readAloud = readRepliesAloud(ref);
     final awaiting = chat.value?.awaitingReply ?? false;
+    // Talk needs a loaded chat and a speech engine (spec 011 AC13).
+    final talkOffered =
+        chat.hasValue &&
+        (ref.watch(speechEngineAvailableProvider).value ?? false);
     // Voice owns the slot while it is busy; otherwise Send once there is text.
     final voiceActive = switch (phase) {
       VoicePhase.listening ||
@@ -323,6 +354,11 @@ class _AssistantScreenState extends ConsumerState<AssistantScreen> {
       appBar: AppBar(
         title: const Text(AssistantScreen.title),
         actions: [
+          if (talkOffered) ...[
+            TalkAction(onPressed: () => unawaited(_openTalk())),
+            // Two separate 48dp targets, never touching.
+            const SizedBox(width: AppSpacing.xs),
+          ],
           ReadAloudToggle(enabled: readAloud, onPressed: _toggleReadAloud),
           const SizedBox(width: AppSpacing.xs),
         ],

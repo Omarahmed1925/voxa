@@ -9,7 +9,9 @@ import 'package:voxa/core/di/providers.dart';
 import 'package:voxa/core/theme/app_motion.dart';
 import 'package:voxa/domain/models/usage.dart';
 import 'package:voxa/presentation/providers/usage_view_model.dart';
+import 'package:voxa/core/router/app_routes.dart';
 import 'package:voxa/presentation/screens/assistant_screen.dart';
+import 'package:voxa/presentation/screens/talk/talk_screen.dart';
 
 import 'chat_fakes.dart';
 import 'fakes.dart';
@@ -21,6 +23,9 @@ import 'widget_harness.dart';
 /// API ([remote]) and fake voice edges ([voice]).
 late FakeChatRemoteDataSource remote;
 late VoiceFakes voice;
+
+/// The router of the last [pumpAssistant] (Talk is `/chat/c1/talk`).
+late GoRouter assistantRouter;
 
 /// Today's counts as given; a refresh changes nothing.
 class FixedUsage extends UsageViewModel {
@@ -80,10 +85,18 @@ Future<void> pumpAssistant(
         path: '/chat/:id',
         builder: (_, state) =>
             AssistantScreen(conversationId: state.pathParameters['id']!),
+        routes: [
+          GoRoute(
+            path: AppRoutes.talk,
+            builder: (_, state) =>
+                TalkScreen(conversationId: state.pathParameters['id']!),
+          ),
+        ],
       ),
     ],
   );
   addTearDown(router.dispose);
+  assistantRouter = router;
   await pumpThemed(
     tester,
     const SizedBox(),

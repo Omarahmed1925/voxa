@@ -69,6 +69,30 @@ void main() {
         AppRoutes.login,
       );
     });
+
+    test('spec 011: Talk without AI consent goes to consent, then back', () {
+      final noConsent = Authenticated(testUserWithoutConsent);
+      final talk = AppRoutes.talkPath('c1');
+      expect(talk, '/chat/c1/talk');
+      expect(
+        authRedirect(noConsent, talk),
+        '${AppRoutes.aiConsent}?next=%2Fchat%2Fc1%2Ftalk',
+      );
+      expect(authRedirect(authenticated, talk), isNull);
+      expect(authRedirect(const Unauthenticated(), talk), AppRoutes.login);
+      // Only a chat or its Talk view is followed after consent.
+      expect(safeConsentNext(talk), talk);
+      expect(safeConsentNext(AppRoutes.chatPath('c1')), '/chat/c1');
+      for (final next in [
+        '/chat/c1/talk/x',
+        '/chat/c1/other',
+        'https://evil.test/chat/c1/talk',
+        '/chat/c1/talk?x=1',
+        null,
+      ]) {
+        expect(safeConsentNext(next), isNull, reason: next);
+      }
+    });
   });
 
   testWidgets('unauthenticated navigation to /home lands on Login', (

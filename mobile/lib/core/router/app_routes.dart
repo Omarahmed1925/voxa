@@ -20,6 +20,13 @@ class AppRoutes {
   static String chatPath(String conversationId) =>
       '/chat/${Uri.encodeComponent(conversationId)}';
 
+  /// Talk mode (spec 011): the full-screen voice loop over a chat, a child
+  /// route of [chat], so the consent and sign-in guards of the chat apply.
+  static const String talk = 'talk';
+
+  static String talkPath(String conversationId) =>
+      '${chatPath(conversationId)}/$talk';
+
   /// The first-use AI consent (spec 010), shown instead of a chat until the
   /// user agrees. `next` is the chat to open after "Agree".
   static const String aiConsent = '/ai-consent';

@@ -104,8 +104,11 @@ class FakeSpeechOutput implements SpeechOutput {
 
   bool get speaking => _current != null && !_current!.isCompleted;
 
+  /// What [isAvailable] reports (a device without a speech engine: false).
+  bool available = true;
+
   @override
-  Future<bool> get isAvailable async => true;
+  Future<bool> get isAvailable async => available;
 
   @override
   Future<void> speak(String text) {
@@ -165,10 +168,12 @@ class InMemoryTtsPreferenceStore implements TtsPreferenceStore {
 
 /// The voice edges, faked, for one test.
 class VoiceFakes {
-  VoiceFakes({FakeSpeechInput? input}) : input = input ?? FakeSpeechInput();
+  VoiceFakes({FakeSpeechInput? input, FakeSpeechOutput? output})
+    : input = input ?? FakeSpeechInput(),
+      output = output ?? FakeSpeechOutput();
 
   final FakeSpeechInput input;
-  final FakeSpeechOutput output = FakeSpeechOutput();
+  final FakeSpeechOutput output;
   final FakeSettingsOpener settings = FakeSettingsOpener();
   final InMemoryTtsPreferenceStore preference = InMemoryTtsPreferenceStore();
 
