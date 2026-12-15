@@ -47,7 +47,7 @@ The app only knows the backend URL. Every AI call, key, limit and stored file is
 | 7 | Image generation (feature-flagged) + `/assist` intent routing + Gallery | Done |
 | 8 | Daily limits, login throttling, stream cap, Profile usage screen, account deletion | Done |
 | 9 | Tests, CI, README, polish | Done |
-| Release | Report action, AI consent, store config, privacy policy, store answers (job 010) | Done when job 010 merges; owner steps in [`docs/release.md`](docs/release.md) |
+| Release | Report action, AI consent, store config, privacy policy, store answers (job 010) | Done when job 010 merges; owner steps in the release checklist (kept outside the public repo) |
 
 ## Screenshots
 
@@ -330,7 +330,7 @@ The backend refuses to start when `JWT_SECRET` or a database variable is missing
 
 The code, config and documents are ready (job 010): report action and hide/filter, AI consent naming Google Gemini,
 HTTPS-only release builds, `tool/check_manifest.dart`, the privacy policy ([`docs/privacy-policy.md`](docs/privacy-policy.md), served at
-`/privacy`), the store answers ([`docs/store-listing.md`](docs/store-listing.md)) and the release steps ([`docs/release.md`](docs/release.md)).
+`/privacy`), the store answers and the release steps (both kept outside the public repo).
 Only owner steps remain:
 
 - [ ] Upload keystore and `mobile/android/key.properties`; enrol in Play App Signing.
