@@ -173,3 +173,11 @@ request → preconditions → spec → build → (UI jobs) visual loop
   2+ jobs or has an official source.
 - Improvement cycles are bounded (≤ 10 rule changes and ≤ 3 skill edits), evaluated old-vs-new,
   and adopted only if nothing scores worse.
+
+## 10. Dashboard
+
+Give every factory a live board view from day one. `playbook/dashboard.html` is generic: copy it
+into `factory/`, serve the folder over HTTP, and it reads `board.json`, the job folders and
+`retro-log.md`. In-progress jobs show on the pipeline diagram at their current station, and Replay
+plays back every merged job with its real reviewer verdicts. See `playbook/dashboard.md` for the data
+contract, the design and how to verify changes.
