@@ -11,6 +11,7 @@ Queue of features waiting for `/factory next` / `/flutter-factory next`. Each pr
     - the unexplained device-log line
     - Postgres `log_error_verbosity=terse`
 - Follow-ups after the first release: factory/010-voxa-release/decision.md "Follow-ups after release" and "Owner actions before store submission".
+- Follow-ups after Talk mode: factory/011-voxa-talk-mode/decision.md (owner real-phone checklist; privacy-policy "mic button or Talk" wording in docs/privacy-policy.md and the backend policy page together).
 
 ## Improve Queue (`/improve`)
 
@@ -32,6 +33,7 @@ Queue of features waiting for `/factory next` / `/flutter-factory next`. Each pr
 
 ## Completed
 
+- [x] 011-voxa-talk-mode — Talk mode: hands-free voice conversation (APPROVE round 2, squash-merged 2026-12-15)
 - [x] 010-voxa-release — Voxa first release: AI consent, content reports, store readiness (APPROVE round 2, squash-merged and tagged release-2026-12-14)
 - [x] 009-voxa-polish — Voxa stage 9: tests, CI, README, polish, login-lockout hardening (APPROVE round 2, squash-merged 2026-12-13)
 - [x] 008-voxa-usage — Voxa stage 8: usage limits, Profile, login throttling, account deletion (APPROVE round 2, squash-merged 2026-12-09)
