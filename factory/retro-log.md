@@ -14,3 +14,4 @@ Format: `<date> <job-id> <decision> rounds=<n> — <one-line note>`. Full retros
 - 2026-12-13 009-voxa-polish APPROVE rounds=2 — full retro: factory/009-voxa-polish/retro.md (rework round)
 - 2026-12-14 010-voxa-release APPROVE rounds=2 — full retro: factory/010-voxa-release/retro.md (release job, rework round)
 - 2026-12-15 011-voxa-talk-mode APPROVE rounds=2 — full retro: factory/011-voxa-talk-mode/retro.md (rework round)
+- 2026-12-15 012-voxa-splash-animation APPROVE rounds=1 — full retro: factory/012-voxa-splash-animation/retro.md (12th merge)

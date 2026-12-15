@@ -157,7 +157,52 @@ Minimal does not mean empty. Don't copy another app: derive the identity from wh
 - Reduced motion: durations go to zero, shimmer becomes a solid tone, and transitions become a fade.
 - Every gesture has a visible or semantics alternative.
 
-## 7. Store-facing design items (before the first release)
+## 7. Animated splash / brand intro
+
+A short brand animation can carry the identity in the first two seconds, but only if it never costs the
+user time and never fights the platform's own launch screen.
+
+**Concept**
+- Derive it from what the app *does*, not from the logo alone. Tell one tiny story in 3–4 phases (for
+  example, for a voice app: a dot that pulses like a mic going live, then a waveform, then an ink
+  stroke, then the wordmark, i.e. "speech becomes words").
+- Calm, not gimmicky: one accent color, the brand typeface, no particles or bounces, no sound.
+- **2–2.5 s total, with a short hold on the final frame.** Longer feels like an ad, and both stores
+  frown on splash screens that look like adverts.
+
+**Timeline as a spec**
+- Write the timeline as a table: phase, start and end in ms, curve, what draws it. Overlap the phases
+  slightly so the motion flows.
+- Keep it deterministic: seeded "random" amplitudes and fixed constants, so every frame can be
+  reproduced for screenshots and tests.
+- Use only the motion tokens. Any new curve is a design-system proposal.
+
+**Never slow the app down**
+- Startup work (session check, config) runs in parallel. Leave the splash at
+  **max(animation end, ready)**.
+- **Ready late:** hold the final frame calmly, with no spinner and no "Connecting…" text.
+- **Error:** fast-forward to the final frame, then show the error and Retry state.
+- **Tap:** skip to the final frame. It never navigates on its own.
+- **Reduced motion:** a static final frame, then hand off as soon as the app is ready.
+- Same-process rebuilds and warm starts get a short fade, not the full animation.
+
+**Continuity with the native launch screen**
+- The native launch screen (Android launch theme and the Android 12+ SplashScreen API, iOS
+  LaunchScreen storyboard) must look like the animation's first frame: same background color, same
+  mark at the same position and size, in light and dark. No white or black flash, no jump.
+- On Android 12+ the system splash can cover the first frames, so the opening phases never show.
+  Remove it explicitly, without the default exit animation, and start the brand animation only once
+  it's gone. Cap that wait (about 1.5 s) so a missing signal never hangs the app.
+- The native colors must equal the theme tokens, checked by a test.
+
+**Verify like video**
+- Capture the key frames (one per phase) in light and dark, plus a frame sequence or screen
+  recording, plus native launch → first frame pairs. Use a debug-only time-scale or frame-step hook
+  that release builds never include.
+- Check smoothness on a real phone. Emulator GPUs often blow the frame budget even when the code
+  is cheap.
+
+## 8. Store-facing design items (before the first release)
 
 - A **persistent privacy-policy link** in the app (settings or profile, and the sign-up screen),
   not only on a one-time screen.

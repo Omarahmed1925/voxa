@@ -178,7 +178,42 @@ linter:
 - Use `^` constraints and commit the lockfile. Before a release, re-check plugins that raise
   `compileSdk` or the minimum OS.
 
-## 11. Backend contract the app relies on
+## 11. Animated splash: implementation pattern
+
+- **Use one `AnimationController` for the whole timeline,** with each phase an `Interval` over it,
+  drawn by a single `CustomPainter`. Prefer that over several controllers or `flutter_animate`
+  chains. Use a video or Lottie file only when the art truly can't be drawn in code, and justify
+  the package.
+  - **Painter:** the painter takes the controller as its `repaint:` listenable, so nothing rebuilds
+    per frame.
+  - **Reuse:** precompute paths and amplitudes once. Avoid `saveLayer`, `Opacity` over large areas,
+    and blur.
+- **Wordmark:** a normal `Text` in the theme's display style, revealed with a clip
+  (`ClipRect`/`CustomClipper` driven by the controller). Don't lay out text on every frame or
+  convert it to paths.
+- **Router join:** a small `splashReleasedProvider` (or similar) that the router's redirect checks,
+  together with the auth state. The splash route is left only when both the animation and the
+  session check are done. It must not bypass auth or consent redirects.
+- **Native hand-off on Android 12+:**
+  - In `MainActivity`, call `installSplashScreen()`/`setOnExitAnimationListener` and remove the
+    splash view with no animation.
+  - Tell Dart over a `MethodChannel` that it's gone. Dart starts the controller on that signal or
+    after a timeout (about 1.5 s), whichever comes first.
+  - Other platforms and tests start immediately.
+- **Launch resources:** keep `colors.xml` (plus `values-night`), `values-v31` styles
+  (`windowSplashScreenBackground`, an animated or static icon) and the iOS storyboard plus named
+  color sets in sync with the theme tokens. A test parses them and compares them with the palette.
+- **Lifecycle:** dispose the controller. Skip or shorten the animation with `AppMotion.reduced`.
+  Wrap the stage in a `RepaintBoundary`.
+- **Tests:** drive the controller with `tester.pump(duration)` to each phase's key frame, and cover
+  the join cases (ready early, ready late, error, reduced motion, tap-skip doesn't navigate).
+  Include an overflow matrix for the hold and error states. Add a dev-only demo entry with
+  `--dart-define` time controls for screenshots, and a test that `main.dart` never imports it.
+- **Hygiene after capturing evidence:** reinstall the real app build on the emulator, stop every
+  `flutter run`, and reset font scale, night mode and animation scales. A demo build left
+  installed can keep calling the backend and confuse the next person who opens the app.
+
+## 12. Backend contract the app relies on
 
 - One error body shape, `{code, message}`; the client branches on `code`.
 - Return 404 (not 403) for resources owned by someone else.

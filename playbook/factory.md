@@ -155,6 +155,13 @@ request → preconditions → spec → build → (UI jobs) visual loop
 - Integration tests use real databases (Testcontainers) from the first table, and fail loudly when
   Docker is missing instead of skipping.
 - Confirm pushes landed (`git ls-remote` or the CI run). Background pushes can fail silently.
+- **Leave the test device clean.** After evidence capture, the builder reinstalls the real app
+  build, stops every dev/demo run, and resets the device settings it changed. A demo build left
+  installed once looped against the backend, used up a test account's quota, and made the app look
+  hung to its owner. The orchestrator checks the installed build before handing back.
+- **Foldable or multi-display emulators:** screenshot the display that is actually lit
+  (`dumpsys SurfaceFlinger --display-id`, then `screencap -d <id>`). The default display can be
+  black.
 - Agents never read the secrets file. Real-provider smoke checks pass it to the runtime unread, then
   grep the logs for key and token patterns.
 - On Windows, deep worktree paths may refuse deletion. Prune git's record and delete the folder

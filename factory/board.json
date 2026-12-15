@@ -1,6 +1,6 @@
 {
   "version": "1.0",
-  "lastUpdated": "2026-12-15T01:17:12+00:00",
+  "lastUpdated": "2026-12-15T03:20:39+00:00",
   "jobs": [
     {
       "id": "001-voxa-scaffold",
@@ -230,6 +230,24 @@
         "store-compliance": "PASS"
       },
       "note": "squash a294712; visual 84→88, ui 89; round 2 after store CHANGES (mic purpose string)"
+    },
+    {
+      "id": "012-voxa-splash-animation",
+      "type": "flutter",
+      "branch": "factory/012-voxa-splash-animation",
+      "worktree": ".wt/012",
+      "stage": "merged",
+      "round": 1,
+      "reviews": {
+        "code": "PASS",
+        "security": "PASS",
+        "database": "skipped",
+        "performance": "PASS",
+        "ux": "PASS",
+        "ui": "PASS",
+        "store-compliance": "PASS"
+      },
+      "note": "squash 70a5318; visual 90, ui 89; round 1 all PASS"
     }
   ],
   "improvements": [
