@@ -414,10 +414,11 @@ let REVIEWERS = KNOWN_REVIEWERS.slice();
 function deriveReviewers(jobs) {
     const seen = new Set();
     jobs.forEach((j) => [j.reviews, ...(j.history || []).map((h) => h.reviews)].forEach((r) => Object.keys(r || {}).forEach((k) => seen.add(k))));
+    [...seen].forEach((k) => { if (!/^[a-z0-9-]{1,40}$/i.test(k)) seen.delete(k); });
     if (!seen.size) return KNOWN_REVIEWERS.slice();
     return [...KNOWN_REVIEWERS.filter((k) => seen.has(k)), ...[...seen].filter((k) => !KNOWN_REVIEWERS.includes(k)).sort()];
 }
-const reviewerName = (r) => REVIEWER_NAMES[r] || r.replace(/-/g, ' ').replace(/^./, (c) => c.toUpperCase());
+const reviewerName = (r) => esc(REVIEWER_NAMES[r] || String(r).replace(/-/g, ' ').replace(/^./, (c) => c.toUpperCase()));
 const REVIEWER_NAMES = { code: 'Code', security: 'Security', database: 'Database', performance: 'Performance', ux: 'UX', ui: 'UI', 'store-compliance': 'Store compliance' };
 const FILTERS = [['all', 'All'], ['active', 'In progress'], ['human', 'Waiting on you'], ['merged', 'Shipped']];
 const TABS = [['overview', 'Overview'], ['request', 'Request'], ['spec', 'Spec'], ['build', 'Build'], ['reviews', 'Reviews'], ['decision', 'Decision'], ['retro', 'Retro'], ['evidence', 'Evidence']];
@@ -836,7 +837,11 @@ async function poll() {
     if (raw !== state.raw) {
         state.raw = raw;
         try { state.board = JSON.parse(raw); } catch { return false; }
-        state.board.jobs ||= [];
+        state.board.jobs = (Array.isArray(state.board.jobs) ? state.board.jobs : []).filter((j) => j && typeof j.id === 'string');
+        state.board.jobs.forEach((j) => {
+            j.round = Number.parseInt(j.round, 10) || 1;
+            (j.history || []).forEach((h) => { h.round = Number.parseInt(h.round, 10) || 1; });
+        });
         const rv = deriveReviewers(state.board.jobs);
         if (!state.replaying && rv.join() !== REVIEWERS.join()) { REVIEWERS = rv; buildFlow(); }
         await loadTitles();
@@ -864,13 +869,18 @@ function updateSync() {
 }
 
 // ---------- markdown (escaped first, small subset) ----------
+function safeHref(u) {
+    const clean = u.replace(/[\u0000-\u0020\u007f-\u009f]/g, '');
+    if (/^(https?:|mailto:)/i.test(clean)) return true;
+    return !/^[a-z][a-z0-9+.-]*:/i.test(clean) && !clean.startsWith('//');
+}
 function inline(s) {
     return s.split(/(`[^`]+`)/).map((part) => {
         if (/^`[^`]+`$/.test(part)) return `<code>${esc(part.slice(1, -1))}</code>`;
         return esc(part)
             .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
             .replace(/(^|[\s(])\*([^*\s][^*]*)\*/g, '$1<em>$2</em>')
-            .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (m, t, u) => /^(javascript|data|vbscript):/i.test(u) ? t : `<a href="${u}" target="_blank" rel="noopener">${t}</a>`);
+            .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (m, t, u) => safeHref(u) ? `<a href="${u}" target="_blank" rel="noopener">${t}</a>` : t);
     }).join('');
 }
 function md(src) {
