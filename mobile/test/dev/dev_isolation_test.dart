@@ -40,4 +40,28 @@ void main() {
     expect(importsDev("import '../device/x.dart';"), isFalse);
     expect(importsDev('// see lib/dev/ for the specimen'), isFalse);
   });
+
+  test('spec 012 AC30: no splash demo hook outside lib/dev', () {
+    final hook = RegExp(
+      r'SPLASH_(T|STEP|SCALE|THEME|DEMO|ERROR|FAIL_MS)\b|timeDilation|'
+      r'main_splash_demo',
+    );
+    final offenders = [
+      for (final file in Directory('lib').listSync(recursive: true))
+        if (file is File &&
+            file.path.endsWith('.dart') &&
+            !file.uri.pathSegments.contains('dev') &&
+            hook.hasMatch(file.readAsStringSync()))
+          file.path,
+    ];
+    expect(offenders, isEmpty);
+    final main = File('lib/main.dart').readAsStringSync();
+    expect(importsDev(main), isFalse);
+    expect(hook.hasMatch(main), isFalse);
+    // Negative control: the demo itself does match.
+    expect(
+      hook.hasMatch(File('lib/dev/main_splash_demo.dart').readAsStringSync()),
+      isTrue,
+    );
+  });
 }

@@ -13,6 +13,7 @@
 
          This Theme is only used starting with V2 of Flutter's Android embedding. -->
     <style name="NormalTheme" parent="@android:style/Theme.Black.NoTitleBar">
-        <item name="android:windowBackground">?android:colorBackground</item>
+        <!-- Spec 012: graphite paper with the dot, so no black flash and no blink between launch and Flutter. -->
+        <item name="android:windowBackground">@drawable/splash_window</item>
     </style>
 </resources>

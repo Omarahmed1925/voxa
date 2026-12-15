@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Spec 012 AC24, Android 12+: the system splash is the splash's first
+         frame: paper background and only the dot (no icon background, no
+         icon animation). It is removed when Flutter draws its first frame,
+         which shows the same dot in the same place. -->
+    <style name="LaunchTheme" parent="@android:style/Theme.Black.NoTitleBar">
+        <item name="android:windowBackground">@drawable/launch_background</item>
+        <item name="android:windowSplashScreenBackground">@color/splash_paper</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/splash_dot</item>
+        <item name="android:windowSplashScreenAnimationDuration">0</item>
+    </style>
+</resources>

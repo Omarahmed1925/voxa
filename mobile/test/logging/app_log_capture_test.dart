@@ -9,6 +9,8 @@ import 'package:voxa/core/error/app_exception.dart';
 import 'package:voxa/core/error/error_reporting.dart';
 import 'package:voxa/data/api/api_endpoints.dart';
 import 'package:voxa/data/api/dio_factory.dart';
+import 'package:voxa/presentation/splash/launch_screen_gate.dart';
+import 'package:voxa/presentation/splash/splash_timeline.dart';
 
 import '../helpers/app_harness.dart';
 import '../helpers/capture_errors.dart';
@@ -88,6 +90,7 @@ void main() {
         healthRepoProvider.overrideWithValue(FakeHealthRepo(autoHealthy: true)),
         tokenStorageProvider.overrideWithValue(InMemoryTokenStorage()),
         clockProvider.overrideWithValue(() => testNow),
+        launchScreenGoneProvider.overrideWithValue(() => null),
         refreshDioProvider.overrideWith(
           (ref) =>
               DioFactory.createRefreshClient(baseUrl: 'http://stub.test')
@@ -109,6 +112,8 @@ void main() {
       await tester.pumpWidget(
         UncontrolledProviderScope(container: container, child: const VoxaApp()),
       );
+      // Spec 012: the splash animation plays before the hand-off.
+      await tester.pump(SplashTimeline.total);
       await _settle(tester);
 
       // Login: a wrong password, then the right one.

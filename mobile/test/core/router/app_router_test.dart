@@ -40,6 +40,62 @@ void main() {
       expect(authRedirect(authenticated, AppRoutes.home), isNull);
     });
 
+    test('spec 012: until the splash releases, a known state waits on /', () {
+      for (final state in [authenticated, const Unauthenticated()]) {
+        expect(
+          authRedirect(state, AppRoutes.splash, splashReleased: false),
+          isNull,
+        );
+      }
+      expect(
+        authRedirect(authenticated, AppRoutes.splash, splashReleased: true),
+        AppRoutes.home,
+      );
+      expect(
+        authRedirect(
+          const Unauthenticated(),
+          AppRoutes.splash,
+          splashReleased: true,
+        ),
+        AppRoutes.login,
+      );
+      expect(
+        authRedirect(
+          const AuthUnknown(),
+          AppRoutes.splash,
+          splashReleased: false,
+        ),
+        isNull,
+      );
+      // Every other location is unchanged by the gate.
+      for (final released in [true, false]) {
+        expect(
+          authRedirect(
+            const Unauthenticated(),
+            AppRoutes.home,
+            splashReleased: released,
+          ),
+          AppRoutes.login,
+        );
+        expect(
+          authRedirect(
+            authenticated,
+            AppRoutes.login,
+            splashReleased: released,
+          ),
+          AppRoutes.home,
+        );
+        expect(
+          authRedirect(
+            const AuthUnknown(),
+            AppRoutes.home,
+            splashReleased: released,
+          ),
+          AppRoutes.splash,
+        );
+      }
+    });
+
     test('/chat/:id: signed in stays, signed out goes to /login', () {
       final chat = AppRoutes.chatPath('c 1/x');
       expect(chat, '/chat/c%201%2Fx');

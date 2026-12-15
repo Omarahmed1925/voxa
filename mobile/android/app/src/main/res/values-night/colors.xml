@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Spec 012: AppPalette.dark surface (graphite) and primary (periwinkle). -->
+    <color name="splash_paper">#141311</color>
+    <color name="splash_dot">#B4B9FF</color>
+</resources>

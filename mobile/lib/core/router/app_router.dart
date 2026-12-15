@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:voxa/core/router/app_routes.dart';
 import 'package:voxa/presentation/providers/auth_state_notifier.dart';
+import 'package:voxa/presentation/providers/splash_gate.dart';
 import 'package:voxa/presentation/screens/ai_consent_screen.dart';
 import 'package:voxa/presentation/screens/assistant_screen.dart';
 import 'package:voxa/presentation/screens/gallery_screen.dart';
@@ -15,7 +16,16 @@ import 'package:voxa/presentation/screens/talk/talk_screen.dart';
 
 /// Where [auth] allows the user to be, given the current [location]:
 /// `null` to stay, otherwise the path to go to.
-String? authRedirect(AuthState auth, String location) {
+///
+/// Spec 012: while the splash animation runs ([splashReleased] false), a
+/// known auth state waits on the splash, so the hand-off happens at
+/// max(animation end, session ready). Nothing else changes.
+String? authRedirect(
+  AuthState auth,
+  String location, {
+  bool splashReleased = true,
+}) {
+  if (!splashReleased && location == AppRoutes.splash) return null;
   switch (auth) {
     case AuthUnknown():
       return location == AppRoutes.splash ? null : AppRoutes.splash;
@@ -51,7 +61,8 @@ String? safeConsentNext(String? next) =>
     ? next
     : null;
 
-/// Pokes the router to re-run [authRedirect] when the auth state changes.
+/// Pokes the router to re-run [authRedirect] when the auth state changes or
+/// the splash releases.
 class _AuthRefreshListenable extends ChangeNotifier {
   void authChanged() => notifyListeners();
 }
@@ -62,12 +73,16 @@ class _AuthRefreshListenable extends ChangeNotifier {
 final appRouterProvider = Provider<GoRouter>((ref) {
   final refresh = _AuthRefreshListenable();
   ref.listen<AuthState>(authStateProvider, (_, _) => refresh.authChanged());
+  ref.listen<bool>(splashReleasedProvider, (_, _) => refresh.authChanged());
 
   final router = GoRouter(
     initialLocation: AppRoutes.splash,
     refreshListenable: refresh,
-    redirect: (context, state) =>
-        authRedirect(ref.read(authStateProvider), state.matchedLocation),
+    redirect: (context, state) => authRedirect(
+      ref.read(authStateProvider),
+      state.matchedLocation,
+      splashReleased: ref.read(splashReleasedProvider),
+    ),
     routes: [
       GoRoute(
         path: AppRoutes.splash,

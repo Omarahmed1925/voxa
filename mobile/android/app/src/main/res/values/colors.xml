@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Spec 012: the launch screen is the splash's first frame. Paper and dot
+         equal AppPalette.light surface and primary (checked by
+         test/release/launch_screen_test.dart). -->
+    <color name="splash_paper">#F8F6F1</color>
+    <color name="splash_dot">#2B35C8</color>
+</resources>

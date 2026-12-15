@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Spec 012: the window behind Flutter (NormalTheme). On a cold start the
+     system splash goes before the Flutter surface is on screen; this keeps
+     the same 16dp dot on paper, on the window center, so the dot never
+     blinks out between the native screen and Flutter's first frame. Flutter
+     paints over it once it shows. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@color/splash_paper" />
+    <item
+        android:width="16dp"
+        android:height="16dp"
+        android:gravity="center">
+        <shape android:shape="oval">
+            <solid android:color="@color/splash_dot" />
+        </shape>
+    </item>
+</layer-list>
